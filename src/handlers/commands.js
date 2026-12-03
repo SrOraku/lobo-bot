@@ -170,6 +170,7 @@ function loadAllCommands() {
   require('../commands/quiz-expanded').register(r,commands);
   require('../commands/arcade-expanded').register(r,commands);
   require('../commands/forest').register(r);
+  require('../commands/community').register(r);
   commandsLoaded=true;
 
 }

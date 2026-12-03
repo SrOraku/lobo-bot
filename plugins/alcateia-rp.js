@@ -7,7 +7,7 @@ const { pathToFileURL } = require('node:url');
 const DIRECT_COMMANDS = Object.freeze([
   'start', 'treino', 'formacao', 'ataque', 'rank', 'clan', 'guerra', 'expedicao', 'oficina', 'evento', 'admin',
   'rp', 'profissoes', 'profissao', 'trabalhar', 'acao', 'carteira', 'transferir',
-  'rploja', 'rpcomprar', 'usar', 'inventario', 'familia', 'descansar',
+  'rploja', 'rpcomprar', 'usar', 'inventario', 'familia', 'descansar', 'feiraalcateia',
 ]);
 const DISTINCT_ALIASES = Object.freeze({
   perfilalcateia: 'perfil', lojaalcateia: 'loja', compraralcateia: 'comprar',
@@ -248,6 +248,9 @@ function createPlugin({ root = path.join(__dirname, '..'), loadModules = default
         return target;
       };
     }
+    if (command === 'feiraalcateia') return require('../src/services/community-market').market({
+      adapted, store: scopedStore, db: state.upstream.db.db?.[Symbol.for('lobo.rawDatabase')], now: now(),
+    });
     if (command === 'menu' || (command === 'rp' && (!args.length || args[0]?.toLowerCase() === 'menu'))) {
       try {
         const jid = state.modules.canonicalPlayerJid(adapted.senderPhone);

@@ -63,6 +63,7 @@ function createLifecycle({ reconnect, onState = () => {}, onDisconnect = () => {
       if (update.connection !== 'close') return;
       session.detach();
       const code = statusCode(update.lastDisconnect?.error);
+      require('./status').record(code);
       try { onDisconnect({ code }); } catch { /* A console failure must not prevent reconnection. */ }
       Promise.resolve().then(async () => {
         await session.flush();

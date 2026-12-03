@@ -189,3 +189,18 @@ A saudação e o relógio usam o horário de São Paulo. Nome, cargo, nível, sa
 As reações são opcionais para a execução: alternam 🌹/🐺 e contexto, depois marcam o fim do processamento com ✅. Falha ou demora na reação não impede o comando. Frases de batalha variadas usam aleatoriedade separada dos jogos e não mudam recompensas, cálculos ou estado.
 
 A versão oficial permanece `1.0.0` no pacote, no !ping e no manifesto. Cada atualização é identificada pelo commit do GitHub e pelos hashes dos arquivos; não depende de aumentar a versão. A geração e a verificação da release recusam outro número. Não há migration de banco nesta atualização visual.
+
+## Comunidade da Alcateia
+
+| Comando | Como usar |
+| --- | --- |
+| `!perfilgrupo` | Lista os perfis Jogos, RP e Moderação. Use `!perfilgrupo moderacao` para ver as ativações pendentes e copie o comando de confirmação. A moderação requer que o bot seja administrador. |
+| `!comecar` | Guia para concluir a primeira missão, consultar WOK e criar um perfil na Alcateia. A missão fica concluída no guia após o resgate. |
+| `!diagnostico` | Donos do bot podem consultar versão, estado da conexão, última falha do processo, SQLite e FFmpeg. |
+| `!resumomod 10` | Donos e administradores autorizados consultam até 20 ações recentes do grupo. O resumo mostra o resultado registrado no histórico de segurança. |
+| `!noitedaalcateia marcar às 20:00` | Administradores marcam uma sessão. Para repetição semanal, use `semanal` com data e hora da primeira sessão nos próximos 7 dias. Participantes usam `entrar ID` ou `sair ID`. Use `cancelar ID` para cancelar o evento e o lembrete. |
+| `!expedicaocoop votar floresta` | Vote em floresta, montanha ou ruínas antes de quarta-feira. De quarta a domingo, missões resgatadas contam para a meta do grupo. Quem contribuiu para uma meta concluída pode usar `resgatar` na semana seguinte. |
+| `!feiraalcateia anunciar pao 3 18` | Anuncia três pães pelo total de 18 WOK. Compradores usam `comprar ID`. O vendedor usa `meus` ou `cancelar ID`. O inventário é conferido na compra. |
+| `!temporadagrupo abrir 30` | Administradores abrem uma temporada de 7 a 90 dias. O ranking soma missões resgatadas e resultados de arcade. Use `historico ID` para consultar outra temporada. Os três primeiros do ranking final recebem títulos exibidos nesse painel. |
+
+Datas e horários da Noite da Alcateia e da expedição usam o horário de Brasília. O lembrete sai 15 minutos antes e a inscrição vale para uma ocorrência. No horário combinado, o anfitrião organiza a sessão no grupo.
