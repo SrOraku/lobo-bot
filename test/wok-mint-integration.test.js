@@ -129,3 +129,26 @@ test('minted balance and receipt survive a real SQLite reopen', async t => {
   const state = JSON.parse(again.prepare('SELECT state FROM universal_game_states WHERE chat_jid=?').get(G).state);
   assert.equal(state.players[TARGET].coins, 750); assert.equal(Object.keys(state.donations).length, 1);
 });
+test('addwok sem marcação credita só a carteira do dono verificado, uma vez, no chat certo e com auditoria', async t => {
+  const f = await fixture(t), own = (extra = {}) => { const c = f.ctx({ target: OWNER, ...extra }); c.args = ['100']; c.msg.message.extendedTextMessage.contextInfo.mentionedJid = []; return c; };
+  context.run(H, () => f.db.prepare('INSERT INTO users(jid,name,gold) VALUES(?,?,?)').run(OWNER, 'Dono', 55));
+  await f.command(f.sock, own({ event: 'self-1' }));
+  assert.equal(f.wallet(OWNER), 841, '741 + 100 na própria carteira');
+  assert.equal(f.wallet(OWNER, H), 55, 'outro grupo não recebe nada');
+  assert.equal(f.wallet(TARGET), undefined, 'ninguém mais é creditado');
+  const audit = f.raw.prepare("SELECT actor,details FROM security_audit WHERE action='wok.issue'").all();
+  assert.equal(audit.length, 1); assert.equal(audit[0].actor, OWNER);
+  assert.deepEqual([JSON.parse(audit[0].details).target, JSON.parse(audit[0].details).amount, JSON.parse(audit[0].details).source], [OWNER, 100, 'addwok']);
+  await f.command(f.sock, own({ event: 'self-1' })); // a mesma mensagem entregue de novo
+  assert.equal(f.wallet(OWNER), 841, 'repetição não duplica');
+  assert.match(f.sent.at(-1).text, /já processada/);
+  assert.equal(f.raw.prepare("SELECT count(*) n FROM security_audit WHERE action='wok.issue'").get().n, 1);
+  await f.command(f.sock, own({ event: 'self-2' }));
+  assert.equal(f.wallet(OWNER), 941);
+});
+test('quem não é dono não consegue creditar a si mesmo com addwok sem marcação', async t => {
+  const f = await fixture(t), c = f.ctx({ sender: SECOND, target: SECOND }); c.args = ['100']; c.msg.message.extendedTextMessage.contextInfo.mentionedJid = [];
+  await f.command(f.sock, c);
+  assert.equal(f.wallet(SECOND), undefined); assert.match(f.sent.at(-1).text, /Somente donos cadastrados/);
+  assert.equal(f.raw.prepare("SELECT count(*) n FROM security_audit WHERE action='wok.issue'").get().n, 0);
+});

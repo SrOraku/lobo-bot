@@ -79,6 +79,76 @@ for (const mentions of [[], [TARGET, OTHER]]) test(`command requires exactly one
   await f.handler(f.sock, f.ctx); assert.equal(f.calls.length, 0); assert.equal(f.resolved.length, 0);
 });
 
+// ── !addwok QUANTIDADE: o dono credita a própria carteira, sem marcar o próprio número ──
+function selfFixture(options = {}) {
+  const f = fixture({ target: { jid: OWNER, phoneNumber: OWNER, aliases: [OWNER], inGroup: true, name: 'Dono' }, ...options });
+  f.ctx.args = ['1000000']; f.ctx.msg.message.extendedTextMessage.contextInfo.mentionedJid = [];
+  return f;
+}
+test('addwok sem marcação credita a própria carteira do dono, uma vez, sem debitar ninguém', async () => {
+  const f = selfFixture({ result: { amount: 1000000, after: 1000750 } });
+  await f.handler(f.sock, f.ctx);
+  assert.deepEqual(f.resolved, [OWNER], 'resolve quem enviou, não uma menção');
+  assert.deepEqual(f.calls, [{ chat: GROUP, actor: OWNER, target: OWNER, targetAliases: [OWNER], targetName: 'Dono', amount: 1000000, event: 'message-1', source: 'addwok' }]);
+  assert.equal(Object.hasOwn(f.calls[0], 'debit'), false);
+  assert.match(f.sent.at(-1).text, /Emissão concluída/); assert.match(f.sent.at(-1).text, /sua carteira/);
+  assert.ok(f.sent.at(-1).text.includes('`+1000000`'));
+});
+test('addwok sem marcação reconhece o dono mesmo quando o WhatsApp o identifica por LID', async () => {
+  const f = selfFixture({ target: { jid: LID, phoneNumber: OWNER, aliases: [LID, OWNER], inGroup: true, name: 'Dono' } });
+  f.ctx.sender = LID; f.ctx.msg.key.participant = LID;
+  await f.handler(f.sock, f.ctx);
+  assert.deepEqual(f.resolved, [LID]); assert.equal(f.calls.length, 1); assert.equal(f.calls[0].target, OWNER);
+  assert.deepEqual(f.calls[0].targetAliases, [LID, OWNER]);
+});
+test('addwok sem marcação nunca credita outra carteira: o número verificado tem de ser o do dono', async () => {
+  const f = selfFixture({ target: { jid: LID, phoneNumber: TARGET, aliases: [LID, TARGET], inGroup: true, name: 'Outro' } });
+  await f.handler(f.sock, f.ctx);
+  assert.equal(f.calls.length, 0); assert.match(f.sent.at(-1).text, /sua carteira/);
+});
+test('addwok sem marcação exige dono cadastrado, presença no grupo e contexto de chat confirmado', async () => {
+  const stranger = selfFixture({ actor: { owner: false, phone: OTHER } });
+  Object.assign(stranger.ctx, { owner: true, isOwner: true, senderLevel: 99 });
+  await stranger.handler(stranger.sock, stranger.ctx);
+  assert.equal(stranger.calls.length, 0); assert.equal(stranger.resolved.length, 0); assert.match(stranger.sent.at(-1).text, /Somente donos cadastrados/);
+  const absent = selfFixture({ target: { jid: OWNER, phoneNumber: OWNER, inGroup: false } });
+  await absent.handler(absent.sock, absent.ctx);
+  assert.equal(absent.calls.length, 0); assert.match(absent.sent.at(-1).text, /presença/);
+  const forged = selfFixture(); forged.ctx.jid = '120001@g.us';
+  await forged.handler(forged.sock, forged.ctx);
+  assert.equal(forged.calls.length, 0); assert.match(forged.sent.at(-1).text, /confirmar o chat/);
+});
+for (const amount of ['0', '-5', '1.5', '1e3', '1000001', '9007199254740992', 'abc', '']) test(`addwok sem marcação mantém o limite: recusa ${JSON.stringify(amount)} antes de resolver ou gravar`, async () => {
+  const f = selfFixture(); f.ctx.args = amount === '' ? [] : [amount];
+  await f.handler(f.sock, f.ctx);
+  assert.equal(f.calls.length, 0); assert.equal(f.resolved.length, 0); assert.match(f.sent.at(-1).text, /1 a 1000000/);
+});
+test('addwok aceita exatamente 1 e 1000000 na própria carteira e recusa valores extras', async () => {
+  for (const amount of ['1', '1000000']) { const f = selfFixture(); f.ctx.args = [amount]; await f.handler(f.sock, f.ctx); assert.equal(f.calls[0].amount, Number(amount)); }
+  const f = selfFixture(); f.ctx.args = ['1000', '2000']; await f.handler(f.sock, f.ctx); assert.equal(f.calls.length, 0);
+});
+test('uma marcação digitada à mão, sem menção real, nunca vira crédito para si mesmo', async () => {
+  const f = selfFixture(); f.ctx.args = ['1000', '@5511999999999'];
+  await f.handler(f.sock, f.ctx);
+  assert.equal(f.calls.length, 0); assert.equal(f.resolved.length, 0); assert.match(f.sent.at(-1).text, /1 a 1000000/);
+});
+test('com marcação real o addwok continua emitindo para o participante marcado, inclusive o próprio dono', async () => {
+  const f = fixture(); await f.handler(f.sock, f.ctx);
+  assert.equal(f.calls[0].target, TARGET); assert.deepEqual(f.resolved, [TARGET]); assert.doesNotMatch(f.sent.at(-1).text, /sua carteira/);
+  const own = fixture({ target: { jid: OWNER, phoneNumber: OWNER, inGroup: true } }); own.ctx.msg.message.extendedTextMessage.contextInfo.mentionedJid = [OWNER];
+  await own.handler(own.sock, own.ctx); assert.equal(own.calls[0].target, OWNER);
+});
+test('doarwok continua exigindo uma marcação: a carteira própria só existe no addwok', async () => {
+  const f = fixture({ command: 'doarwok', target: { jid: OWNER, phoneNumber: OWNER, inGroup: true } });
+  f.ctx.args = ['1000']; f.ctx.msg.message.extendedTextMessage.contextInfo.mentionedJid = [];
+  await f.handler(f.sock, f.ctx);
+  assert.equal(f.calls.length, 0); assert.equal(f.resolved.length, 0); assert.match(f.sent.at(-1).text, /1 a 1000000/);
+});
+test('a ajuda do addwok mostra a marcação como opcional', async () => {
+  const f = selfFixture(); f.ctx.args = ['0']; await f.handler(f.sock, f.ctx);
+  assert.match(f.sent.at(-1).text, /\*!!addwok\* `quantidade \[@participante\]`/); assert.match(f.sent.at(-1).text, /própria carteira/);
+});
+
 test('extra numeric arguments cannot be silently ignored', async () => {
   const f = fixture(); f.ctx.args.push('2000'); await f.handler(f.sock, f.ctx);
   assert.equal(f.calls.length, 0);
