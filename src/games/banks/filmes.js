@@ -1,0 +1,26 @@
+'use strict';
+
+module.exports = Object.freeze([
+  { name: 'O Rei Leão', answers: ['o rei leao', 'rei leao', 'the lion king'], clues: ['Um filhote perde o pai e foge do próprio reino.', 'O tio invejoso, Scar, planeja tomar o trono.', 'A filosofia de vida do filme é "Hakuna Matata".'] },
+  { name: 'Titanic', answers: ['titanic'], clues: ['Uma história de amor entre jovens de classes sociais diferentes.', 'Jack e Rose se conhecem a bordo de um transatlântico.', 'O navio bate num iceberg em 1912.'] },
+  { name: 'Matrix', answers: ['matrix', 'the matrix'], clues: ['Um programador descobre que a realidade é uma simulação.', 'Ele precisa escolher entre a pílula vermelha e a azul.', 'O escolhido se chama Neo.'] },
+  { name: 'Jurassic Park', answers: ['jurassic park', 'parque dos dinossauros'], clues: ['Um parque temático exibe animais pré-históricos recriados.', 'Os sistemas de segurança falham numa noite de tempestade.', 'O DNA foi tirado de insetos presos em âmbar.'] },
+  { name: 'Star Wars', answers: ['star wars', 'guerra nas estrelas'], clues: ['Tudo se passa numa galáxia muito, muito distante.', 'Sabres de luz e a Força movem a história.', 'Luke, Leia e Han Solo enfrentam Darth Vader.'] },
+  { name: 'Harry Potter', answers: ['harry potter', 'harry potter e a pedra filosofal'], clues: ['Um garoto descobre aos 11 anos que é bruxo.', 'Ele estuda na escola de magia de Hogwarts.', 'Tem uma cicatriz em forma de raio na testa.'] },
+  { name: 'O Senhor dos Anéis', answers: ['o senhor dos aneis', 'senhor dos aneis', 'the lord of the rings', 'a sociedade do anel'], clues: ['Um hobbit recebe a missão de destruir um anel perigoso.', 'Gandalf, Aragorn e Legolas formam a companhia.', 'O anel precisa ser lançado na Montanha da Perdição.'] },
+  { name: 'Shrek', answers: ['shrek'], clues: ['Um ogro de pântano só queria ficar em paz.', 'Ele resgata uma princesa e ganha um amigo falante.', 'O companheiro é um burro tagarela.'] },
+  { name: 'Toy Story', answers: ['toy story', 'toy story brinquedos'], clues: ['Brinquedos ganham vida quando os humanos saem do quarto.', 'Um caubói de pano e um astronauta rivalizam pela atenção do dono.', 'Woody e Buzz Lightyear são os protagonistas.'] },
+  { name: 'Procurando Nemo', answers: ['procurando nemo', 'finding nemo'], clues: ['Um pai atravessa o oceano para reencontrar o filho.', 'Ele é um peixe-palhaço muito protetor.', 'A amiga Dory, um peixe azul, esquece tudo rápido.'] },
+  { name: 'Frozen', answers: ['frozen', 'frozen uma aventura congelante'], clues: ['Duas irmãs separadas por um segredo.', 'Uma delas tem o poder de criar gelo e neve.', 'A canção mais famosa do filme fala em "deixar ir".'] },
+  { name: 'Avatar', answers: ['avatar'], clues: ['Humanos exploram um planeta distante atrás de um minério raro.', 'Os nativos são altos, azuis e vivem conectados à natureza.', 'O planeta se chama Pandora e o povo, Na\'vi.'] },
+  { name: 'Os Vingadores', answers: ['os vingadores', 'vingadores', 'avengers', 'the avengers'], clues: ['Heróis muito diferentes se unem contra uma ameaça comum.', 'O vilão invasor é Loki.', 'Homem de Ferro, Capitão América e Thor fazem parte da equipe.'] },
+  { name: 'Homem-Aranha', answers: ['homem aranha', 'homemaranha', 'spider man', 'spiderman'], clues: ['Um jovem é picado por uma aranha especial.', 'Ele é Peter Parker, estudante e fotógrafo.', 'Com grandes poderes vêm grandes responsabilidades.'] },
+  { name: 'Batman', answers: ['batman', 'o cavaleiro das trevas', 'the dark knight'], clues: ['Um milionário órfão combate o crime à noite.', 'A cidade dele se chama Gotham.', 'Seu maior inimigo é o Coringa.'] },
+  { name: 'Monstros S.A.', answers: ['monstros sa', 'monstros s a', 'monsters inc', 'monstros'], clues: ['Uma cidade de monstros funciona com a energia de crianças.', 'Os portais são portas de armários.', 'Sulley e Mike Wazowski são a dupla principal.'] },
+  { name: 'A Viagem de Chihiro', answers: ['a viagem de chihiro', 'viagem de chihiro', 'spirited away', 'chihiro'], clues: ['Uma menina entra sem querer num mundo de espíritos.', 'Os pais dela viram porcos.', 'Ela trabalha numa casa de banhos da bruxa Yubaba.'] },
+  { name: 'Meu Amigo Totoro', answers: ['meu amigo totoro', 'totoro', 'tonari no totoro'], clues: ['Duas irmãs se mudam para o campo.', 'Elas encontram um espírito gigante e fofo na floresta.', 'O ônibus da história é um gato enorme.'] },
+  { name: 'Zootopia', answers: ['zootopia', 'zootopia cidade dos bichos', 'zootropolis'], clues: ['Numa cidade de animais, uma novata sonha ser policial.', 'Ela é uma coelha cheia de determinação.', 'A raposa Nick Wilde vira seu parceiro.'] },
+  { name: 'Divertida Mente', answers: ['divertida mente', 'inside out'], clues: ['As emoções de uma menina conversam dentro da cabeça dela.', 'Alegria e Tristeza ficam perdidas longe do painel de controle.', 'A garota se chama Riley.'] },
+  { name: 'Moana', answers: ['moana', 'moana um mar de aventuras'], clues: ['Uma jovem navega o oceano para salvar sua ilha.', 'Ela conta com o semideus Maui.', 'O oceano escolheu a heroína quando ela era criança.'] },
+  { name: 'Up: Altas Aventuras', answers: ['up', 'up altas aventuras'], clues: ['Um senhor viúvo cumpre a promessa feita à esposa.', 'A casa dele voa presa a milhares de balões.', 'Um escoteiro curioso, Russell, vai junto.'] },
+]);

@@ -49,7 +49,7 @@ test('sorteio: a raridade segue o peso, a rara é de fato rara e o filtro de ál
 });
 
 test('pacote grátis do dia: uma vez por dia, três cartas, sem repetir a abertura', async t => {
-  const f = make(t);
+  const f = make(t, { random: seeded('pacote-gratis') }); // sorteio fixo: sem medalhas de sorte no meio da conta
   const first = f.plain(await f.run('cartas', 'ana'));
   assert.match(first, /PACOTE GRÁTIS DO DIA/);
   assert.equal((first.match(/◈/g) || []).length, 3, 'três cartas');

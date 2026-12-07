@@ -236,7 +236,18 @@ Cartas de 10 raridades, álbuns, trocas e medalhas. Interruptor: `!colecoes on/o
 
 Charadas, lógica, sudoku, labirinto e mais. Interruptor: `!minijogos on/off` • categoria do menu: `jogos`.
 
-_Ainda sem comandos nesta versão._
+| Comando | Apelidos | O que faz | Origem |
+|---|---|---|---|
+| `!termo` | `!palavrasecreta` | Descubra a palavra secreta de 5 letras | expansão |
+| `!adivinheemoji` | `!emojis` | Interprete sequências de emojis | expansão |
+| `!adivinheanime` | — | Descubra o anime por pistas originais | expansão |
+| `!adivinhefilme` | — | Descubra o filme por pistas originais | expansão |
+| `!adivinhepersonagem` | — | Descubra o personagem por pistas originais | expansão |
+| `!charada` | `!charadas` | Resolva cinco charadas populares | expansão |
+| `!logica` | `!raciocinio` | Descubra o próximo número da sequência | expansão |
+| `!labirinto` | `!maze` | Encontre a saída do labirinto | expansão |
+| `!sudoku` | — | Preencha a grade sem repetir números | expansão |
+| `!verdadeirooufalso` | `!vouf` `!verdadeirofalso` `!vof` | Responda se cada afirmação é verdadeira ou falsa | expansão |
 
 ## ⚔️ ARENA MULTIPLAYER — `!menuarena`
 

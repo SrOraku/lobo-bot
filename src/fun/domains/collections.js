@@ -211,8 +211,8 @@ async function estatisticasjogos(fun, sock, ctx) {
     title: '📈 ESTATÍSTICAS DE JOGOS', mentions: [target.jid],
     sections: [
       `👤 ${handle(target.jid)}`,
-      `🎮 *Minijogos clássicos:* ${arcade.played} partidas • ${arcade.wins} vitórias • ${arcade.points} pontos`,
-      `🧩 *Minijogos novos:* ${stat('minijogos_partidas')} partidas • ${stat('minijogos_vitorias')} vitórias`,
+      `🎮 *Placar geral de minijogos:* ${arcade.played} partidas • ${arcade.wins} vitórias • ${arcade.points} pontos`,
+      `🧩 *Menu de minijogos (termo, sudoku, labirinto...):* ${stat('minijogos_partidas')} partidas • ${stat('minijogos_vitorias')} vitórias`,
       `⚔️ *Arena:* ${stat('arena_partidas')} partidas • ${stat('arena_vitorias')} vitórias • ${arenaLosses} derrotas • ${arenaDraws} empates`,
       `🎉 *Coletivas:* ${stat('coletivas_jogadas')} jogadas • ${stat('coletivas_vitorias')} vitórias`,
       `🏟️ *Eventos:* ${stat('eventos_participados')} participações • ${stat('eventos_vitorias')} vitórias`,

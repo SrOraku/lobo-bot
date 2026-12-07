@@ -14,7 +14,8 @@ const GROUPS = Object.freeze({
   previsoes: { category: 'fortuna', feature: 'previsoes', emoji: '🔮', title: 'SORTE & PREVISÕES', menu: 'menuprevisoes', about: 'Sorte do dia, oráculo, destino, nomes e títulos' },
   multimidia: { category: 'entretenimento', feature: 'multimidia', emoji: '🎞️', title: 'ENTRETENIMENTO', menu: 'menumultimidia', about: 'Memes, GIFs de lobo, fofura, curiosidades e mais' },
   colecoes: { category: 'baralho', feature: 'colecoes', emoji: '🃏', title: 'CARTAS & COLEÇÕES', menu: 'menucolecoes', about: 'Cartas de 10 raridades, álbuns, trocas e medalhas' },
-  minijogos: { category: 'jogos', feature: 'minijogos', emoji: '🧩', title: 'MINIJOGOS', menu: 'menuminijogos', about: 'Charadas, lógica, sudoku, labirinto e mais' },
+  minijogos: { category: 'jogos', feature: 'minijogos', emoji: '🧩', title: 'MINIJOGOS', menu: 'menuminijogos', about: 'Charadas, lógica, sudoku, labirinto e mais',
+    existing: ['forca', 'quiz', 'anagrama', 'matematica', 'memoria', 'adivinhar', 'cacapalavras', '2048', 'reacao', 'digitacao'] },
   arena: { category: 'arenas', feature: 'multiplayer', emoji: '⚔️', title: 'ARENA MULTIPLAYER', menu: 'menuarena', about: 'Partidas entre membros com convite, turnos e placar' },
   coletivas: { category: 'festa', feature: 'coletivas', emoji: '🎉', title: 'BRINCADEIRAS COLETIVAS', menu: 'menucoletivas', about: 'Jogos para o grupo todo: verdade, lobisomem, bingo...' },
   eventos: { category: 'liga', feature: 'eventosalcateia', emoji: '🏆', title: 'EVENTOS DA ALCATEIA', menu: 'menueventos', about: 'Desafios, temporada, hall da fama e calendário' },
@@ -31,6 +32,7 @@ const DOMAINS = [
   require('./domains/utilities'),
   require('./domains/multimedia'),
   require('./domains/collections'),
+  require('./domains/minigames'),
 ];
 
 let cache = null;

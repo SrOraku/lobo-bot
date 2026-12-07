@@ -1,0 +1,25 @@
+'use strict';
+
+// Dicas escritas para este bot (sem trechos de obras): da mais difícil para a mais fácil.
+module.exports = Object.freeze([
+  { name: 'Naruto', answers: ['naruto', 'naruto shippuden'], clues: ['Um jovem ninja sonha em ser o líder da sua vila.', 'Ele carrega uma raposa de nove caudas selada dentro do corpo.', 'A vila fica escondida na Folha e o nome dele é o título da obra.'] },
+  { name: 'Dragon Ball', answers: ['dragon ball', 'dragon ball z', 'dbz', 'dragon ball super'], clues: ['Um garoto com cauda de macaco treina artes marciais.', 'Sete esferas mágicas realizam um desejo quando reunidas.', 'O herói se chama Goku e vira Super Saiyajin.'] },
+  { name: 'One Piece', answers: ['one piece', 'onepiece'], clues: ['Um jovem de chapéu de palha quer ser o Rei dos Piratas.', 'Ele comeu uma fruta do diabo e seu corpo estica como borracha.', 'O tesouro lendário que todos procuram dá nome à obra.'] },
+  { name: 'Attack on Titan', answers: ['attack on titan', 'shingeki no kyojin', 'ataque dos titas'], clues: ['A humanidade vive atrás de muralhas gigantes.', 'Seres enormes devoram as pessoas sem nenhum motivo aparente.', 'O título japonês é Shingeki no Kyojin.'] },
+  { name: 'Death Note', answers: ['death note', 'deathnote'], clues: ['Um estudante encontra um caderno deixado por um deus da morte.', 'Quem tem o nome escrito nele morre.', 'Light Yagami e o detetive L travam um duelo de inteligência.'] },
+  { name: 'Fullmetal Alchemist', answers: ['fullmetal alchemist', 'fullmetal alchemist brotherhood', 'fma'], clues: ['Dois irmãos tentam trazer a mãe de volta com alquimia.', 'Um deles ficou com a alma presa em uma armadura.', 'A lei da troca equivalente rege toda a alquimia.'] },
+  { name: 'Demon Slayer', answers: ['demon slayer', 'kimetsu no yaiba', 'guardioes da noite'], clues: ['Um jovem vendedor de carvão perde a família para demônios.', 'A irmã dele virou demônio, mas guarda a humanidade.', 'Ele usa técnicas de respiração e uma espada de lâmina escura.'] },
+  { name: 'My Hero Academia', answers: ['my hero academia', 'boku no hero academia', 'boku no hero'], clues: ['Um garoto sem superpoder sonha em ser herói num mundo cheio deles.', 'Seu ídolo passa a ele um poder que vai de herdeiro em herdeiro.', 'A escola de heróis se chama U.A.'] },
+  { name: 'Pokémon', answers: ['pokemon', 'pokemon the series'], clues: ['Um garoto de boné quer ser mestre de criaturas guardadas em esferas.', 'O parceiro dele é amarelo e solta raios pelas bochechas.', 'O nome da obra vem de "monstros de bolso".'] },
+  { name: 'Sailor Moon', answers: ['sailor moon', 'a guerreira sailor moon'], clues: ['Uma estudante desastrada se transforma em guerreira.', 'Ela e as amigas lutam em nome de um astro do céu noturno.', 'A gata falante Luna guia a equipe.'] },
+  { name: 'Hunter x Hunter', answers: ['hunter x hunter', 'hunterxhunter', 'hxh'], clues: ['Um garoto parte em busca do pai, um famoso caçador.', 'Ele faz amizade com Killua, Kurapika e Leorio.', 'O exame para virar Hunter é cheio de provas perigosas.'] },
+  { name: 'Jujutsu Kaisen', answers: ['jujutsu kaisen', 'jjk'], clues: ['Um estudante engole um dedo amaldiçoado.', 'Ele passa a dividir o corpo com uma maldição poderosa chamada Sukuna.', 'Os feiticeiros estudam em uma escola de jujutsu.'] },
+  { name: 'Bleach', answers: ['bleach'], clues: ['Um adolescente que vê fantasmas vira ceifeiro de almas.', 'Sua espada é enorme e se chama Zangetsu.', 'Os monstros que ele combate se chamam Hollows.'] },
+  { name: 'Cavaleiros do Zodíaco', answers: ['cavaleiros do zodiaco', 'os cavaleiros do zodiaco', 'saint seiya'], clues: ['Guerreiros usam armaduras inspiradas em constelações.', 'Eles protegem uma deusa grega chamada Atena.', 'Seiya é o cavaleiro de Pégaso.'] },
+  { name: 'Yu Yu Hakusho', answers: ['yu yu hakusho', 'yuyu hakusho'], clues: ['Um delinquente morre salvando uma criança e vira detetive espiritual.', 'Seu golpe principal é a Pistola do Espírito.', 'Kuwabara, Kurama e Hiei formam a equipe.'] },
+  { name: 'Spy x Family', answers: ['spy x family', 'spy family', 'spyxfamily'], clues: ['Um espião monta uma família falsa para cumprir uma missão.', 'A filha adotiva consegue ler pensamentos.', 'A esposa é uma assassina profissional.'] },
+  { name: 'Cowboy Bebop', answers: ['cowboy bebop'], clues: ['Caçadores de recompensa viajam pelo sistema solar numa nave.', 'Spike, Jet, Faye e o cão Ein formam a tripulação.', 'A trilha sonora é famosa pelo jazz.'] },
+  { name: 'Evangelion', answers: ['evangelion', 'neon genesis evangelion'], clues: ['Adolescentes pilotam robôs gigantes contra ameaças misteriosas.', 'Shinji, Rei e Asuka são os pilotos.', 'Os inimigos são chamados de Anjos.'] },
+  { name: 'Doraemon', answers: ['doraemon'], clues: ['Um gato-robô azul vem do futuro para ajudar um garoto.', 'Ele tira gadgets incríveis de um bolso mágico.', 'O garoto desastrado se chama Nobita.'] },
+  { name: 'Digimon', answers: ['digimon', 'digimon adventure'], clues: ['Crianças são levadas a um mundo digital.', 'Seus parceiros são criaturas que evoluem em batalha.', 'O nome mistura "digital" com "monstro".'] },
+]);
