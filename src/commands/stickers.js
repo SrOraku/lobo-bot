@@ -45,19 +45,9 @@ async function downloadMedia(node, type) {
   return Buffer.concat(chunks);
 }
 
-async function renderVideo(input, output, animated) {
-  const ffmpeg = require('fluent-ffmpeg');
-  ffmpeg.setFfmpegPath(require('@ffmpeg-installer/ffmpeg').path);
-  await new Promise((resolve, reject) => {
-    const job = ffmpeg(input)
-      .inputOptions([animated ? '-t 6' : '-t 3'])
-      .outputOptions([
-        '-vf', `${animated ? 'fps=15,' : ''}scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:-1:-1:color=0x00000000`,
-        '-loop', '0', '-preset', 'default', '-an', '-vsync', '0'
-      ])
-      .toFormat('webp');
-    job.on('end', resolve).on('error', reject).save(output);
-  });
+// Vídeos de até 30 s viram figurinha animada; a qualidade desce em degraus até caber no limite.
+function renderVideo(input, output, animated, info = {}) {
+  return require('../media/sticker-video').renderStickerVideo(input, output, { seconds: info.seconds });
 }
 
 function createStickerHandlers({ download = downloadMedia, temporaryRoot = os.tmpdir(), convertVideo = renderVideo } = {}) {
@@ -83,12 +73,13 @@ function createStickerHandlers({ download = downloadMedia, temporaryRoot = os.tm
         directory = fs.mkdtempSync(path.join(temporaryRoot, 'lobo-sticker-'));
         const input = path.join(directory, 'input');
         const output = path.join(directory, 'sticker.webp');
+        let rendered;
         if (media.type === 'stickerMessage' && media.node.isAnimated) {
           // An existing WhatsApp animation is already WebP; retain all its frames.
           fs.writeFileSync(output, buffer);
         } else if (media.type === 'videoMessage') {
           fs.writeFileSync(input, buffer);
-          await convertVideo(input, output, animated);
+          rendered = await convertVideo(input, output, animated, { seconds: Number(media.node.seconds) || undefined });
         } else {
           // Existing PNG/WebP alpha is preserved; ordinary !s never removes backgrounds.
           const canvas = await require('sharp')(buffer, { limitInputPixels: 25000000 })
@@ -102,6 +93,9 @@ function createStickerHandlers({ download = downloadMedia, temporaryRoot = os.tm
         // próprio WebP, inclusive nas animadas ("!s pacote | autor").
         const metadata = await metadataFor(sock, ctx, parseStickerArgs(args));
         await sock.sendMessage(jid, { sticker: withMetadata(fs.readFileSync(output), metadata) }, { quoted: msg });
+        if (rendered?.truncated) {
+          await sock.sendMessage(jid, { text: `✂️ _Seu vídeo passa de ${rendered.seconds} segundos; usei só o começo para a figurinha caber no WhatsApp._` }, { quoted: msg });
+        }
       } catch (err) {
         await sock.sendMessage(jid, {
           text: `❌ *Ação inválida!* _Erro ao criar figurinha${animated ? ' animada' : ''}: ${err.message}_`
@@ -147,4 +141,4 @@ async function stickerParaImagem(sock, ctx) {
   }
 }
 
-module.exports = { criarSticker, criarStickerAnimado, stickerParaImagem, createStickerHandlers, selectStickerMedia };
+module.exports = { criarSticker, criarStickerAnimado, stickerParaImagem, createStickerHandlers, selectStickerMedia, downloadMedia };

@@ -117,6 +117,16 @@ add('autodownload', 'Download automático de redes sociais', 'sistemas',
     description: 'Baixa links públicos das redes suportadas pela API Bronxys.',
     isConfigured: () => !!require('../integrations/bronxys/key').getKey(),
   });
+add('autofigurinha', 'Auto Figurinha', 'sistemas',
+  (...args) => require('../handlers/sticker-automation').handleStickerAutomation(...args), {
+    default: false, bulkSafe: false, aliases: ['autofig', 'autosticker'],
+    description: 'Toda foto ou vídeo de até 30 s vira figurinha com o nome do grupo e de quem enviou.',
+  });
+add('figurinhasom', 'Figurinhas de som', 'sistemas',
+  (...args) => require('../handlers/sticker-automation').handleStickerAutomation(...args), {
+    default: true, bulkSafe: true,
+    description: 'Toca o som vinculado quando alguém envia uma figurinha cadastrada em !figsom.',
+  });
 for (const id of [
   'jogos',
   'alcateia',

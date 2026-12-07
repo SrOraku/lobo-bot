@@ -1,4 +1,6 @@
 > **Mídia local:** `!sfundo [sticker|png|contorno|blur|cor]` (recorte de precisão: figurinha + PNG transparente), `!toimg`, `!tomp3`, `!qc`, `!efeito` e `!hidetag` integrados aos menus. Toda figurinha leva pacote e autor de verdade (`STICKER_PACK`/`STICKER_AUTHOR` ou `!s pacote | autor`). [Dependências, modos, remoção local sem Python e limites](src/ui/MIDIA-LOCAL.md).
+>
+> **Estúdio de figurinhas:** `!s` aceita vídeo de até 30 s (a qualidade desce sozinha para caber no WhatsApp); `!roubar AUTOR|NOME` (respondendo a uma figurinha) reassina sem recomprimir; `!legendafig` define a legenda do grupo com `#nomegp#`, `#nomedele#`, `#nomebot#`, `#dono#` e `#data#`; `!ativar autofigurinha` cria figurinhas automáticas; `!figsom` vincula figurinhas a sons curtos (até 20 s, 25 por grupo).
 
 > **LOBO-BOT v1.0.0:** a versão oficial permanece fixa em `1.0.0`; as atualizações são identificadas pelo commit e pela integridade dos arquivos, sem depender de aumentar esse número.
 

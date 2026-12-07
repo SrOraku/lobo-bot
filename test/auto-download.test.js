@@ -67,6 +67,7 @@ test('message pipeline applies protection before automatic downloads and keeps p
   './protection':{handleProtection:async()=>{calls.push('protection');return blocked;}},
   './autoReply':{handleAutoReply:async()=>calls.push('reply')},'./xp':{handleXP:async()=>{}},
   './autoDownload':{handleAutoDownload:async()=>{calls.push('download');return true;}},
+  './sticker-automation':{handleStickerAutomation:async()=>false},
   '../isolation/context':{run:(jid,callback)=>callback()},
   // Cache de nomes vazio: o nome do grupo vem do banco ('Grupo de teste').
   '../utils/group-names':{groupNames:{nameOf:()=>null,lookup(){}}},

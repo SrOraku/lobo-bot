@@ -121,7 +121,7 @@ function createMenu({
         );
       if (category === 'figurinhas')
         sections.push(
-          '✨ _Crie stickers a partir de imagens, vídeos e emojis._\n🎭 _Stickers animados e planos de fundo também!_',
+          `✨ _Crie stickers de imagens e vídeos de até 30 segundos._\n🏴‍☠️ _Roube uma figurinha com seu nome:_ ${p}roubar AUTOR|NOME\n🏷️ _Legenda do grupo:_ ${p}legendafig • 🤖 _Auto Figurinha:_ ${p}ativar autofigurinha\n🔊 _Figurinhas que tocam som:_ ${p}figsom`,
         );
       if (category === 'midia')
         sections.push(

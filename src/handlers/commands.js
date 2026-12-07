@@ -171,6 +171,7 @@ function loadAllCommands() {
   require('../commands/arcade-expanded').register(r,commands);
   require('../commands/forest').register(r);
   require('../commands/lineage').register(r);
+  require('../commands/sticker-studio').register(r);
   commandsLoaded=true;
 
 }
