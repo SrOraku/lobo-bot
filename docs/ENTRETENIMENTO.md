@@ -215,7 +215,22 @@ Memes, GIFs de lobo, fofura, curiosidades e mais. Interruptor: `!multimidia on/o
 
 Cartas de 10 raridades, álbuns, trocas e medalhas. Interruptor: `!colecoes on/off` • categoria do menu: `baralho`.
 
-_Ainda sem comandos nesta versão._
+| Comando | Apelidos | O que faz | Origem |
+|---|---|---|---|
+| `!colecao` | `!minhacolecao` `!collection` | Seu progresso de cartas, álbuns e fichas | expansão |
+| `!cartas` | `!abrircartas` `!pacote` | Abrir o pacote grátis do dia (ou com fichas) | expansão |
+| `!cartalobo` | `!cartadelobo` | Sortear 1 carta de lobo, floresta, céu ou lenda (1 ficha) | expansão |
+| `!cartaanime` | `!cartadeanime` | Sortear 1 carta de guerreiro de anime (1 ficha) | expansão |
+| `!minhascartas` | `!inventariocartas` `!cartasinventario` | Listar as cartas que você tem | expansão |
+| `!trocarcartas` | `!trocarcarta` | Propor uma troca de cartas (a pessoa aceita) | expansão |
+| `!albuns` | — | Progresso dos álbuns e lista de cada álbum | expansão |
+| `!raridades` | `!raridade` | As 10 raridades, suas chances e seu progresso | expansão |
+| `!medalhas` | `!medalha` | Medalhas conquistadas jogando e participando | expansão |
+| `!trofeus` | — | Troféus de eventos e campeonatos (!trofeus diversao) | expansão |
+| `!conquistas` | — | Medalhas e troféus da diversão (!conquistas diversao) | expansão |
+| `!exibirtitulo` | `!titulosdiversao` `!meustitulos` | Escolher o título que aparece no seu perfil | expansão |
+| `!perfildiversao` | `!perfilfun` `!perfilsocial` | Seu perfil de diversão: vínculos, cartas, medalhas e jogos | expansão |
+| `!estatisticasjogos` | `!statsjogos` `!estatisticasfun` | Estatísticas dos seus jogos e eventos | expansão |
 
 ## 🧩 MINIJOGOS — `!menuminijogos`
 
@@ -245,7 +260,7 @@ _Ainda sem comandos nesta versão._
 
 Cada comando visual escolhe uma mídia de um **grupo** temático de lobo: `uivo`, `matilha`, `carinho`, `filhotes`, `dormindo`, `olhar`, `neve`, `corrida`, `retrato`, e também `gato`, `cachorro`, `paisagem` e `arte`. As fontes, em ordem:
 
-1. **Semente curada** (`src/fun/media/wolf-media.json`): imagens de lobo da Wikimedia Commons com autor, licença (CC0, domínio público, CC BY ou CC BY-SA) e página de origem. O crédito segue na legenda. Itens por grupo hoje: uivo 14, retrato 8, olhar 5, filhotes 7, neve 4, matilha 6, carinho 2, dormindo 1.
+1. **Semente curada** (`src/fun/media/wolf-media.json`): imagens de lobo da Wikimedia Commons com autor, licença (CC0, domínio público, CC BY ou CC BY-SA) e página de origem. O crédito segue na legenda. Itens por grupo hoje: uivo 14, retrato 9, olhar 6, filhotes 7, neve 4, matilha 7, carinho 2, dormindo 1, corrida 1.
 2. **Links do dono** (`!midiasocial adicionar GRUPO URL [crédito]`): só `https`, endereço público, tamanho e tipo checados no download. Use apenas mídia sua ou com licença que permita o uso.
 3. **Arquivos locais** em `src/assets/social/<grupo>/` (`.mp4`, `.webm`, `.gif`, `.jpg`, `.png`, `.webp`).
 4. **Provedor de GIFs de anime** opcional (nekos.best) só para `!gifanime` e `!memeanime`, desligável com `FUN_ANIME_GIFS=off`.

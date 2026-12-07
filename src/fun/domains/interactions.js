@@ -6,6 +6,7 @@ const { handle } = require('../core/identity');
 const { choose, fill, bar, tierOf, dayOf, fold, formatDay } = require('../core/text');
 const { seeded, pick, between } = require('../core/random');
 const { LEVELS } = require('../../middlewares/permissions');
+const proposals = require('../core/proposals');
 
 const PROPOSAL_TTL = 5 * 60_000;
 const DECLINE_PAUSE = 30 * 60_000;
@@ -115,7 +116,10 @@ function pickProposal(fun, ctx, me, sock) {
 }
 
 async function accept(fun, sock, ctx, me) {
-  const proposal = pickProposal(fun, ctx, me, sock), spec = INTERACTIONS[proposal.kind], chat = ctx.jid;
+  const proposal = pickProposal(fun, ctx, me, sock), chat = ctx.jid;
+  const custom = proposals.find(proposal.kind);
+  if (custom) return custom.accept(fun, sock, ctx, me, proposal);
+  const spec = INTERACTIONS[proposal.kind];
   const from = { key: proposal.fromKey, jid: proposal.fromJid };
   if (spec.relation) relationRules(fun.store, chat, spec.relation, from, me);
   fun.store.answer(chat, proposal.id, 'aceito');
@@ -144,7 +148,10 @@ async function accept(fun, sock, ctx, me) {
 }
 
 async function decline(fun, sock, ctx, me) {
-  const proposal = pickProposal(fun, ctx, me, sock), spec = INTERACTIONS[proposal.kind];
+  const proposal = pickProposal(fun, ctx, me, sock);
+  const custom = proposals.find(proposal.kind);
+  if (custom) return custom.decline(fun, sock, ctx, me, proposal);
+  const spec = INTERACTIONS[proposal.kind];
   fun.store.answer(ctx.jid, proposal.id, 'recusado');
   return fun.say(sock, ctx, { title: `${spec.emoji} ${spec.title}`, sections: [choose(spec.declined, { a: handle(proposal.fromJid), b: handle(me.jid) }, fun.random)], mentions: [proposal.fromJid, me.jid] });
 }

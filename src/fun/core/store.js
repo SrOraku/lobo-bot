@@ -61,6 +61,12 @@ function createFunStore(api, { now = Date.now } = {}) {
     const changes = db.prepare("UPDATE fun_proposals SET status=?,answered_at=? WHERE chat_jid=? AND id=? AND status='pendente'").run(status, now(), chatOf(chat), proposalId).changes;
     if (!changes) fail('FUN_PROPOSAL_GONE', 'Este pedido já foi respondido ou expirou.');
   }
+  // Extra data of a request (which cards, which game, ...).
+  const setProposalData = (id, data) => db.prepare('INSERT OR REPLACE INTO fun_proposal_data(proposal_id,data) VALUES(?,?)').run(id, JSON.stringify(data));
+  function proposalData(id) {
+    const row = db.prepare('SELECT data FROM fun_proposal_data WHERE proposal_id=?').get(id);
+    try { return row ? JSON.parse(row.data) : null; } catch { return null; }
+  }
   const recentDeclines = (chat, fromKey, toKey, kind, since) => db.prepare("SELECT count(*) AS n FROM fun_proposals WHERE chat_jid=? AND from_key=? AND to_key=? AND kind=? AND status='recusado' AND answered_at>=?")
     .get(chatOf(chat), fromKey, toKey, kind, since).n;
   const proposalsSince = (chat, fromKey, since) => db.prepare('SELECT count(*) AS n FROM fun_proposals WHERE chat_jid=? AND from_key=? AND created_at>=?').get(chatOf(chat), fromKey, since).n;
@@ -105,7 +111,7 @@ function createFunStore(api, { now = Date.now } = {}) {
   return {
     DEFAULT_COOLDOWN, cooldown, setCooldown,
     member, remember, setStatus, setAdminBlock, isBlocked, participants,
-    propose, pendingFor, answer, recentDeclines, proposalsSince,
+    propose, pendingFor, answer, recentDeclines, proposalsSince, setProposalData, proposalData,
     addRelation, removeRelation, relationsOf, friendCounts,
     bump, stat, topStats,
     addLink, removeLink, links,

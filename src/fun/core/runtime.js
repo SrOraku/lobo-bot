@@ -6,6 +6,7 @@
 const { card } = require('../../ui/text');
 const { frameNotice } = require('../../menus/render');
 const { createFunStore } = require('./store');
+const { createCards } = require('./cards');
 const { createIdentity, handle } = require('./identity');
 const { createGuard } = require('./guard');
 const { secure } = require('./random');
@@ -23,7 +24,8 @@ function createFun({
   const identity = createIdentity({ store, db: api.db, random });
   const guard = createGuard({ store, manager, now, prefix });
   const raw = api.db?.[Symbol.for('lobo.rawDatabase')] || api.db;
-  const fun = { api, raw, store, identity, guard, now, random, prefix, media: null, handle, services: {} };
+  const cards = createCards({ raw, store, now, random });
+  const fun = { api, raw, store, identity, guard, now, random, prefix, media: null, handle, cards, services: {} };
   fun.media = typeof media === 'function' ? media({ store, api }) : media || null;
 
   // One reply: text with real mentions, optionally with a themed media attached.
@@ -39,12 +41,26 @@ function createFun({
   };
   fun.notice = (sock, ctx, title, lines) => sock.sendMessage(ctx.jid, { text: frameNotice(title, lines) }, { quoted: ctx.msg });
 
+  // After a successful command: count the participation (it earns cards) and announce new medals once.
+  async function afterRun(sock, ctx, me, def) {
+    if (!ctx.isGroup || def.group === 'menus') return;
+    try {
+      cards.participation(ctx.jid, me.key);
+      const fresh = cards.sync(ctx.jid, me.key);
+      if (fresh.length) {
+        await fun.say(sock, ctx, { title: '🏅 NOVA CONQUISTA', sections: [`${handle(me.jid)} ganhou:`, ...fresh.map(item => `${item.emoji} *${item.name}* — título "${item.title}"\n_${item.about}_`)], mentions: [me.jid], quote: false });
+      }
+    } catch { /* rewards never block the command that was just answered */ }
+  }
+
   fun.wrap = def => async (sock, ctx) => {
     try {
       const me = identity.actor(ctx);
       if (ctx.isGroup) store.remember(ctx.jid, me.key, me.jid);
       guard.enter(ctx, def, me);
-      return await def.run(fun, sock, ctx, me);
+      const result = await def.run(fun, sock, ctx, me);
+      await afterRun(sock, ctx, me, def);
+      return result;
     } catch (error) {
       if (error?.silent) return undefined;
       if (isFun(error)) return fun.notice(sock, ctx, error.code === 'FUN_DISABLED' ? '🔕 DESLIGADO' : error.code === 'FUN_COOLDOWN' ? '⏳ CALMA, LOBO(A)' : '🐺 BRINCADEIRA', [error.message]).catch(() => {});

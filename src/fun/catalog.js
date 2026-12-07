@@ -30,6 +30,7 @@ const DOMAINS = [
   require('./domains/oracle'),
   require('./domains/utilities'),
   require('./domains/multimedia'),
+  require('./domains/collections'),
 ];
 
 let cache = null;

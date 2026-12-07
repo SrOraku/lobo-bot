@@ -24,6 +24,8 @@ function createFixture(t, options = {}) {
   const off = new Set(options.off || []);
   const manager = { isEnabled: (jid, feature) => !off.has(feature) };
   const fun = createFun({ api, now: () => time, manager: () => manager, random: options.random, media: options.media });
+  // Medalhas e fichas pós-comando mandam uma mensagem extra; só os testes de coleções as ligam (`rewards: true`).
+  if (!options.rewards) { fun.cards.sync = () => []; fun.cards.participation = () => {}; }
   const sent = [];
   const sock = {
     user: { id: USERS.bot },
