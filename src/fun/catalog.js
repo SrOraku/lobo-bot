@@ -33,6 +33,7 @@ const DOMAINS = [
   require('./domains/multimedia'),
   require('./domains/collections'),
   require('./domains/minigames'),
+  require('./domains/arena'),
 ];
 
 let cache = null;

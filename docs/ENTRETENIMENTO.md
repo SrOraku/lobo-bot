@@ -253,7 +253,29 @@ Charadas, lógica, sudoku, labirinto e mais. Interruptor: `!minijogos on/off` �
 
 Partidas entre membros com convite, turnos e placar. Interruptor: `!multiplayer on/off` • categoria do menu: `arenas`.
 
-_Ainda sem comandos nesta versão._
+| Comando | Apelidos | O que faz | Origem |
+|---|---|---|---|
+| `!jogodavelha` | — | Três em linha no tabuleiro 3×3 | expansão |
+| `!damas` | — | Damas brasileiras: captura obrigatória e dama voadora | expansão |
+| `!xadrez` | — | Xadrez completo com todas as regras (lances em coordenadas) | expansão |
+| `!batalhanaval` | — | Frota secreta 8×8: 5 navios (4, 3, 3, 2 e 2 casas) | expansão |
+| `!pedrapapeltesoura` | — | Melhor de três, com escolhas secretas no privado | expansão |
+| `!conecte4` | `!connect4` `!ligue4` `!conectequatro` | Ligue quatro peças em linha, coluna ou diagonal | expansão |
+| `!trivia` | — | Quem responder certo primeiro marca o ponto | expansão |
+| `!domino` | — | Dois jogadores, 28 peças e mão secreta (!mao) | expansão |
+| `!uno` | — | Cartas coloridas para dois, com mão secreta (!mao) | expansão |
+| `!corridalobos` | `!corridadelobos` | Duas alcateias disputam quem chega primeiro à toca | expansão |
+| `!corridacarros` | `!corridadecarros` | Gerencie nitro e motor para cruzar a linha primeiro | expansão |
+| `!duelomatematico` | — | Resolva a conta antes do adversário | expansão |
+| `!duelodeemojis` | — | Descubra primeiro o que os emojis representam | expansão |
+| `!duelodecharadas` | — | Resolva a charada antes do adversário | expansão |
+| `!duelodepalavras` | — | Desembaralhe a palavra primeiro | expansão |
+| `!batalhadememes` | — | Cada lobo escreve uma legenda e o grupo vota | expansão |
+| `!desistir` | `!abandonarpartida` | Desistir da sua partida atual | expansão |
+| `!mao` | `!minhamao` `!maosecreta` | Receber no privado sua mão ou frota secreta | expansão |
+| `!partida` | `!mesa` `!partidaatual` | Ver a mesa da sua partida ou as partidas do grupo | expansão |
+| `!partidas` | `!historicopartidas` `!minhaspartidas` | Histórico das partidas da arena | expansão |
+| `!placararena` | `!rankarena` `!placarpartidas` | Placar da arena (vitórias, empates e derrotas) | expansão |
 
 ## 🎉 BRINCADEIRAS COLETIVAS — `!menucoletivas`
 
