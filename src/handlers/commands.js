@@ -42,7 +42,7 @@ function loadAllCommands() {
   // 100 Lobisomens
   r({name:'estrategia',aliases:['strategy'],  description:'Ver estratégia',      category:'lobo',   usage:'!estrategia',                            example:'!estrategia',                 handler:wolf.verEstrategia});
   r({name:'mudar',                             description:'Mudar estratégia',   category:'lobo',   usage:'!mudar estrategia ataque:X defesa:Y contra:Z', example:'!mudar estrategia ataque:40 defesa:35 contra:25', handler:wolf.mudarEstrategia});
-  r({name:'atacar',                            description:'Atacar guerreiro',   category:'lobo',   usage:'!atacar @usuário',                       example:'!atacar @membro',             handler:wolf.atacar,    groupOnly:true});
+  r({name:'atacar',                            description:'Atacar guerreiro (marque, responda ou envie o número)',   category:'lobo',   usage:'!atacar @usuário',                       example:'!atacar @membro',             handler:wolf.atacar,    groupOnly:true});
   r({name:'lobos',   aliases:['matilha'],      description:'Ver sua matilha',    category:'lobo',   usage:'!lobos',                                 example:'!lobos',                      handler:async(sock,ctx)=>{await wolf.meusLobos(sock,ctx);if(ctx.command==='matilha')return require('../commands/expansion').handler('atividadegrupo')(sock,ctx);}});
   r({name:'ranklobos',                         description:'Ranking batalhas',   category:'lobo',   usage:'!ranklobos',                             example:'!ranklobos',                  handler:wolf.rankLobos});
   r({name:'curarlobos',aliases:['curar'],      description:'Curar lobos (200💰)',category:'lobo',   usage:'!curarlobos',                            example:'!curarlobos',                 handler:wolf.curarLobos});
@@ -154,11 +154,12 @@ function loadAllCommands() {
   r({name:'ativar',activationControl:true,description:'Ativar recurso do grupo',category:'adm',groupOnly:true,usage:'!ativar recurso',handler:activation.createActivationHandler({forcedAction:'enable'})});
   r({name:'desativar',activationControl:true,description:'Desativar recurso do grupo',category:'adm',groupOnly:true,usage:'!desativar recurso',handler:activation.createActivationHandler({forcedAction:'disable'})});
   const commands = require('../core/commandRegistry').registry;
+  const { FEATURE_CATEGORY } = require('../fun/catalog');
   for (const feature of require('../activations/registry').list()) {
     if (feature.source==='sector') continue;
     const existing=commands.get(feature.id);
     if (existing && !['antilink','antifake','anticontato','antimarcacao','antiinatividade'].includes(feature.id)) continue;
-    r({...existing,replace:true,name:feature.id,activationControl:true,aliases:[...new Set([...(existing?.aliases||[]),...feature.aliases.filter(alias=>!commands.has(alias))])],description:feature.description,category:'adm',groupOnly:true,minLevel:LEVELS.USER,usage:'!'+feature.id+(['antilink','antilinkgrupo','antilinkexterno'].includes(feature.id)?' on/off/delete/warn/kick':' on/off'),handler:activation.createActivationHandler({featureId:feature.id})});
+    r({...existing,replace:true,name:feature.id,activationControl:true,aliases:[...new Set([...(existing?.aliases||[]),...feature.aliases.filter(alias=>!commands.has(alias))])],description:feature.description,category:FEATURE_CATEGORY[feature.id]||'adm',groupOnly:true,minLevel:LEVELS.USER,usage:'!'+feature.id+(['antilink','antilinkgrupo','antilinkexterno'].includes(feature.id)?' on/off/delete/warn/kick':' on/off'),handler:activation.createActivationHandler({featureId:feature.id})});
   }
   require('../integrations/bronxys/register').registerBronxys(r,commands);
   require('../commands/expansion').register(r);
@@ -172,6 +173,7 @@ function loadAllCommands() {
   require('../commands/forest').register(r);
   require('../commands/lineage').register(r);
   require('../commands/sticker-studio').register(r);
+  require('../fun/catalog').register(r);
   commandsLoaded=true;
 
 }

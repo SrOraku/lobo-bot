@@ -33,6 +33,8 @@ Novos filtros ficam OFF por padrão. Configurações já existentes são preserv
 
 **Figurinhas (2):** *Auto Figurinha* (`!ativar autofigurinha`, desligada por padrão) transforma fotos e vídeos de até 30 s em figurinha assinada com o nome do grupo, quem enviou e o autor; no máximo 8 por minuto em cada grupo e um intervalo de 5 s por pessoa. *Figurinhas de som* (`figurinhasom`, ligada por padrão) toca o áudio vinculado com `!figsom` quando alguém envia a figurinha cadastrada; só age em grupos com sons configurados.
 
+**Entretenimento (11):** `brincadeiras`, `interacoes`, `medidores`, `rankings`, `previsoes`, `minijogos`, `multiplayer`, `coletivas`, `multimidia`, `colecoes` e `eventosalcateia` (todas ligadas por padrão, `!<nome> on/off`). Cada uma liga ou desliga só a sua parte; `brincadeiras` é a chave geral. Quem não quer participar usa `!bloquearinteracoes`, e `!cooldownsocial` ajusta o intervalo do grupo. Detalhes e lista de comandos em [docs/ENTRETENIMENTO.md](docs/ENTRETENIMENTO.md).
+
 AntiDelete, AutoReact e AntiPalavrão não são anunciados como implementados. Eles não tinham handlers/configurações completos no projeto e não foram preenchidos com funções vazias. AutoSticker e AutoDownload já têm handlers próprios (veja acima e o recurso `autodownload`).
 
 ## Arquitetura, persistência e auditoria

@@ -126,23 +126,41 @@ function getTacticLabel(atk, def, ctr) {
 // ============================
 const activeBattles = new Set();
 
+// Quem é o alvo: menção real (qualquer tipo de mensagem) > resposta a uma mensagem > número digitado de alguém já conhecido.
+function resolveOpponent(sock, ctx) {
+  const { mentionsOf, replyOf, botJids } = require('../fun/core/identity');
+  const bots = botJids(sock), self = cleanJid(ctx.sender);
+  const usable = jid => jid && !bots.includes(jid);
+  const mentions = mentionsOf(ctx.msg).filter(usable);
+  const fromMention = mentions.find(jid => jid !== self) || mentions[0];
+  if (fromMention) return fromMention;
+  const replied = replyOf(ctx.msg);
+  if (usable(replied)) return replied;
+  for (const word of ctx.args || []) {
+    const digits = String(word).replace(/^@/, '').replace(/^\+/, '');
+    if (!/^\d{8,15}$/.test(digits)) continue;
+    const phone = `${digits}@s.whatsapp.net`;
+    const known = db.getUser(phone) || db.db.prepare('SELECT 1 FROM universal_wallet_aliases WHERE chat_jid=? AND (user_jid=? OR wallet_jid=?) LIMIT 1').get(require('../isolation/context').current() || ctx.jid, phone, phone);
+    if (known) return phone;
+  }
+  return null;
+}
+
 async function atacar(sock, ctx) {
   const { jid, sender, msg } = ctx;
   if (!ctx.isGroup) {
     return sock.sendMessage(jid, { text: `❌ *Ação Inválida!* _Este comando só pode ser usado em grupos._` }, { quoted: msg });
   }
 
-  // Verificar se há menção
-  const mentioned = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0];
-  if (!mentioned) {
+  // O oponente pode ser marcado (@), indicado respondendo a uma mensagem dele ou digitado pelo número.
+  const defender = resolveOpponent(sock, ctx);
+  if (!defender) {
     return sock.sendMessage(jid, {
-      text: `❌ *Ação Inválida!* _Mencione seu oponente._\n> 💡 *Use assim:* ${command('!atacar @usuário')}`
+      text: `❌ *Ação Inválida!* _Marque seu oponente, responda a uma mensagem dele ou envie o número._\n> 💡 *Use assim:* ${command('!atacar @usuário')} _ou respondendo:_ ${command('!atacar')}`
     }, { quoted: msg });
   }
 
-  const defender = cleanJid(mentioned);
-
-  if (defender === sender) {
+  if (defender === cleanJid(sender)) {
     return sock.sendMessage(jid, {
       text: `❌ *Ação Inválida!* _Lobo, escolha outro oponente; você não pode atacar a si mesmo._`
     }, { quoted: msg });
@@ -422,7 +440,7 @@ async function infoJogo(sock, ctx) {
       ]),
       block('COMANDOS', [
         `▸ ${command('!mudar estrategia ataque:X defesa:Y contra:Z')}\n_Define sua estratégia de batalha._`,
-        `▸ ${command('!atacar @usuário')}\n_Ataca outro jogador._`,
+        `▸ ${command('!atacar @usuário')}\n_Ataca outro jogador: marque a pessoa, responda a uma mensagem dela ou envie o número._`,
         `▸ ${command('!lobos')} — _Ver sua matilha._`,
         `▸ ${command('!estrategia')} — _Ver estratégia atual._`,
         `▸ ${command('!curarlobos')} — _Curar lobos._\n*Custo:* ${mono(`${CURE_COST} WoK coin`)}`,
@@ -465,4 +483,4 @@ async function fasesDaLua(sock, ctx) {
   }, { quoted: msg });
 }
 
-module.exports = { verEstrategia, mudarEstrategia, atacar, meusLobos, rankLobos, curarLobos, resetarLobos, infoJogo, fasesDaLua };
+module.exports = { verEstrategia, mudarEstrategia, atacar, resolveOpponent, meusLobos, rankLobos, curarLobos, resetarLobos, infoJogo, fasesDaLua };

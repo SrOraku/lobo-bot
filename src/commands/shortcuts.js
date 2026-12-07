@@ -58,6 +58,14 @@ function resolveInput(input, originalArgs, exists, names = []) {
   const normalized=fold(input);
   let command=exists(input)?input:exists(normalized)?normalized:availableShortcuts(exists, names).get(normalized) || input;
   let args=[...(originalArgs || [])];
+  // "!hall da fama" e "!quem sou eu" viram halldafama e quemsoueu quando o nome junto existe.
+  if(!exists(command)&&args.length){
+    let joined=fold(command);
+    for(let take=0;take<Math.min(3,args.length);take++){
+      joined+=fold(args[take]).replace(/[^a-z0-9]/g,'');
+      if(exists(joined)){command=joined;args=args.slice(take+1);break;}
+    }
+  }
   const actions=(name,values)=>{
     if(!values.length) return values;
     const first=fold(values[0]);

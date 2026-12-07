@@ -122,6 +122,19 @@ add('autofigurinha', 'Auto Figurinha', 'sistemas',
     default: false, bulkSafe: false, aliases: ['autofig', 'autosticker'],
     description: 'Toda foto ou vídeo de até 30 s vira figurinha com o nome do grupo e de quem enviou.',
   });
+for (const [id, name, description] of [
+  ['brincadeiras', 'Brincadeiras', 'Liga ou desliga todas as brincadeiras: interações, medidores, rankings, sorteios, jogos sociais e cartas.'],
+  ['interacoes', 'Interações entre membros', 'Beijo, abraço, namoro, amizade, duelo e outras interações com marcação.'],
+  ['medidores', 'Medidores divertidos', 'Porcentagens fictícias como sigmômetro, lobômetro e fofurômetro.'],
+  ['rankings', 'Rankings divertidos', 'Rankings de brincadeira (por participação voluntária) e de estatísticas reais.'],
+  ['previsoes', 'Sorte e previsões', 'Sorte do dia, oráculo, profecias, destino, nomes e títulos fictícios.'],
+  ['minijogos', 'Minijogos sociais', 'Charadas, lógica, sudoku, labirinto, emojis e outros minijogos.'],
+  ['multiplayer', 'Arena multiplayer', 'Partidas entre membros com convite, turnos, desistência e placar.'],
+  ['coletivas', 'Brincadeiras coletivas', 'Jogos para o grupo todo: verdade, lobisomem, bingo, torneio e mais.'],
+  ['multimidia', 'Entretenimento multimídia', 'Memes, GIFs de lobo, fofura, curiosidades e figurinhas aleatórias.'],
+  ['colecoes', 'Coleções de cartas', 'Cartas de 10 raridades, álbuns, trocas e medalhas conquistadas jogando.'],
+  ['eventosalcateia', 'Eventos da alcateia', 'Desafios do dia, temporadas, hall da fama e calendário de eventos.'],
+]) add(id, name, 'sistemas', async () => false, { default: true, bulkSafe: true, description });
 add('figurinhasom', 'Figurinhas de som', 'sistemas',
   (...args) => require('../handlers/sticker-automation').handleStickerAutomation(...args), {
     default: true, bulkSafe: true,

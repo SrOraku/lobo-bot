@@ -26,6 +26,16 @@ const CATEGORY_DESC = {
   trabalho: 'Missões & renda',
   conquistas: 'Troféus & títulos',
   gartic: 'Desenho coletivo',
+  social: 'Beijo, abraço, namoro e mais',
+  lazer: 'Dados, sorteios e utilidades',
+  medidor: 'Porcentagens fictícias',
+  classificacao: 'Rankings de zoeira e reais',
+  fortuna: 'Sorte, oráculo e destino',
+  baralho: 'Cartas, álbuns e trocas',
+  arenas: 'Partidas entre membros',
+  festa: 'Jogos para o grupo todo',
+  entretenimento: 'Memes, GIFs e fofura',
+  liga: 'Desafios, temporada e hall',
 };
 function getCatalog() {
   return buildCatalog(
