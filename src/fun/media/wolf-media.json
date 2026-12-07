@@ -180,6 +180,14 @@
         "credit": "zoofanatic",
         "license": "CC BY 2.0",
         "source": "https://commons.wikimedia.org/wiki/File:-7237-_Howling_wolf_(20823670579).jpg"
+      },
+      {
+        "id": "commons:Tierpark_Wolf_Hellabrunn_20.gif",
+        "kind": "image",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Tierpark_Wolf_Hellabrunn_20.gif",
+        "credit": "Contxt instructed by Tierpark Hellabrunn",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tierpark_Wolf_Hellabrunn_20.gif"
       }
     ],
     "olhar": [
@@ -222,6 +230,14 @@
         "credit": "Yellowstone National Park",
         "license": "Public domain",
         "source": "https://commons.wikimedia.org/wiki/File:Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_(16238721901).jpg"
+      },
+      {
+        "id": "commons:Tierpark_Wolf_Hellabrunn_20.gif",
+        "kind": "image",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Tierpark_Wolf_Hellabrunn_20.gif",
+        "credit": "Contxt instructed by Tierpark Hellabrunn",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tierpark_Wolf_Hellabrunn_20.gif"
       }
     ],
     "filhotes": [
@@ -364,6 +380,14 @@
         "credit": "Jack de Nijs for Anefo / Anefo",
         "license": "CC0",
         "source": "https://commons.wikimedia.org/wiki/File:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes,_Bestanddeelnr_915-2804.jpg"
+      },
+      {
+        "id": "commons:Wolf_Moving_Amination.gif",
+        "kind": "video",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Wolf_Moving_Amination.gif",
+        "credit": "Aviram7",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_Moving_Amination.gif"
       }
     ],
     "carinho": [
@@ -392,6 +416,16 @@
         "credit": "Farhan",
         "license": "CC BY 2.0",
         "source": "https://commons.wikimedia.org/wiki/File:Wolf_Islamabad_Pakistan.jpg"
+      }
+    ],
+    "corrida": [
+      {
+        "id": "commons:Wolf_Moving_Amination.gif",
+        "kind": "video",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Wolf_Moving_Amination.gif",
+        "credit": "Aviram7",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_Moving_Amination.gif"
       }
     ]
   }
