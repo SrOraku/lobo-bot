@@ -26,6 +26,8 @@ function createFixture(t, options = {}) {
   const fun = createFun({ api, now: () => time, manager: () => manager, random: options.random, media: options.media });
   // Medalhas e fichas pós-comando mandam uma mensagem extra; só os testes de coleções as ligam (`rewards: true`).
   if (!options.rewards) { fun.cards.sync = () => []; fun.cards.participation = () => {}; }
+  // Eventos automáticos (desafio do dia, missão, temporada) e seus anúncios só entram nos testes que pedem `events: true`.
+  if (!options.events) { fun.events.touch = () => {}; fun.events.drain = () => null; }
   const sent = [];
   const sock = {
     user: { id: USERS.bot },

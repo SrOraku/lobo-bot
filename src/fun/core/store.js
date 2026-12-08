@@ -91,9 +91,14 @@ function createFunStore(api, { now = Date.now } = {}) {
       UNION ALL SELECT b_key,count(*) FROM fun_relations WHERE chat_jid=? AND kind IN ('amizade','amizade_eterna') GROUP BY b_key) GROUP BY key`).all(chatOf(chat), chatOf(chat));
 
   // ── counters ──
+  // Quem precisa reagir a cada contagem (os eventos da alcateia) se registra aqui; um observador com erro nunca quebra o contador.
+  const bumpListeners = new Set();
+  const onBump = listener => { bumpListeners.add(listener); return () => bumpListeners.delete(listener); };
   function bump(chat, key, metric, amount = 1) {
+    const id = chatOf(chat);
     db.prepare(`INSERT INTO fun_stats(chat_jid,member_key,metric,value) VALUES(?,?,?,?)
-      ON CONFLICT(chat_jid,member_key,metric) DO UPDATE SET value=value+excluded.value`).run(chatOf(chat), key, metric, amount);
+      ON CONFLICT(chat_jid,member_key,metric) DO UPDATE SET value=value+excluded.value`).run(id, key, metric, amount);
+    for (const listener of bumpListeners) { try { listener(id, key, metric, amount); } catch { /* observers never break the counter */ } }
   }
   const stat = (chat, key, metric) => db.prepare('SELECT value FROM fun_stats WHERE chat_jid=? AND member_key=? AND metric=?').get(chatOf(chat), key, metric)?.value ?? 0;
   const topStats = (chat, metric, limit = 10) => db.prepare(`SELECT s.member_key AS key,s.value,m.jid FROM fun_stats s LEFT JOIN fun_members m ON m.chat_jid=s.chat_jid AND m.member_key=s.member_key
@@ -113,7 +118,7 @@ function createFunStore(api, { now = Date.now } = {}) {
     member, remember, setStatus, setAdminBlock, isBlocked, participants,
     propose, pendingFor, answer, recentDeclines, proposalsSince, setProposalData, proposalData,
     addRelation, removeRelation, relationsOf, friendCounts,
-    bump, stat, topStats,
+    bump, onBump, stat, topStats,
     addLink, removeLink, links,
   };
 }

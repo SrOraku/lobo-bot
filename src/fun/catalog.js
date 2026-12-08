@@ -36,6 +36,7 @@ const DOMAINS = [
   require('./domains/minigames'),
   require('./domains/arena'),
   require('./domains/collective'),
+  require('./domains/events'),
 ];
 
 let cache = null;

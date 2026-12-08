@@ -7,6 +7,7 @@ const { card } = require('../../ui/text');
 const { frameNotice } = require('../../menus/render');
 const { createFunStore } = require('./store');
 const { createCards } = require('./cards');
+const { createEvents } = require('../events/service');
 const { createIdentity, handle } = require('./identity');
 const { createGuard } = require('./guard');
 const { secure } = require('./random');
@@ -25,8 +26,13 @@ function createFun({
   const guard = createGuard({ store, manager, now, prefix });
   const raw = api.db?.[Symbol.for('lobo.rawDatabase')] || api.db;
   const cards = createCards({ raw, store, now, random });
-  const fun = { api, raw, store, identity, guard, now, random, prefix, media: null, handle, cards, services: {} };
+  const events = createEvents({ raw, store, cards, now });
+  const fun = { api, raw, store, identity, guard, now, random, prefix, media: null, handle, cards, events, services: {} };
   fun.media = typeof media === 'function' ? media({ store, api }) : media || null;
+  // Consulta sem efeito colateral (não gasta o "aviso uma vez" do guard): a categoria e a chave geral estão ligadas?
+  fun.enabled = (chat, feature) => {
+    try { const active = manager ? manager() : require('../../activations/manager').manager; return active.isEnabled(chat, 'brincadeiras') && active.isEnabled(chat, feature); } catch { return true; }
+  };
 
   // One reply: text with real mentions, optionally with a themed media attached.
   fun.say = async (sock, ctx, { title, sections = [], tip, mentions = [], pool, kinds, animeKind, quote = true }) => {
@@ -51,6 +57,8 @@ function createFun({
         await fun.say(sock, ctx, { title: '🏅 NOVA CONQUISTA', sections: [`${handle(me.jid)} ganhou:`, ...fresh.map(item => `${item.emoji} *${item.name}* — título "${item.title}"\n_${item.about}_`)], mentions: [me.jid], quote: false });
       }
     } catch { /* rewards never block the command that was just answered */ }
+    // Eventos da alcateia: mantém o calendário em dia e anuncia (uma mensagem só) o que aconteceu durante o comando.
+    try { await require('../domains/events').afterRun(fun, sock, ctx); } catch { /* announcements never block the command either */ }
   }
 
   fun.wrap = def => async (sock, ctx) => {

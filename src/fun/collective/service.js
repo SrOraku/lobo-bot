@@ -9,7 +9,7 @@ const { fill } = require('./common');
 const OPEN_LIMIT = 4, OPEN_WINDOW = 30 * 60_000, DEFAULT_WINDOW = 5 * 60_000, IDLE_RETRY = 60_000, MAX_PLAYERS = 40;
 const handle = jid => '@' + String(jid).split('@')[0];
 
-function createCollective({ raw, store, cards = null, now = Date.now, random = Math.random }) {
+function createCollective({ raw, store, cards = null, events = null, now = Date.now, random = Math.random }) {
   const hydrate = row => row && ({
     id: row.id, chat: row.chat_jid, game: row.game, status: row.status, host: { key: row.host_key, jid: row.host_jid },
     players: JSON.parse(row.players), state: JSON.parse(row.state), createdAt: row.created_at, updatedAt: row.updated_at,
@@ -113,6 +113,10 @@ function createCollective({ raw, store, cards = null, now = Date.now, random = M
       for (const player of session.players) store.bump(session.chat, player.key, 'coletivas_jogadas');
       for (const key of winners) { store.bump(session.chat, key, 'coletivas_vitorias'); store.bump(session.chat, key, `coletiva_${engine.id}_vitorias`); }
       for (const extra of over.bumps || []) store.bump(session.chat, extra.key, extra.metric, extra.amount || 1);
+      for (const entry of over.hall || []) {
+        const jid = session.players.find(player => player.key === entry.key)?.jid;
+        if (jid) events?.addHall(session.chat, null, { category: entry.category, key: entry.key, jid, title: entry.title, points: entry.points || 0 });
+      }
       for (const item of over.trophies || []) {
         const medal = cards?.award(session.chat, item.key, item.id);
         if (medal) trophies.push({ key: item.key, medal });

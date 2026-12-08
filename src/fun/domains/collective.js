@@ -14,7 +14,7 @@ const SWEEP_EVERY = 10_000;
 const OPEN_VERBS = new Set(['abrir', 'novo', 'nova', 'criar', 'sortear']);
 const ALIASES = Object.freeze({ quemmais: ['quemehmais', 'maisprovavel'], eununca: ['eununcafiz'], batataquente: ['batata'], telefone: ['telefonesemfio'], cacatesouro: ['tesouro'], quizgrupo: ['quizdogrupo'], olimpiadas: ['olimpiada'], stop: ['adedonha'], torneiolendario: ['torneiodalenda'] });
 
-const serviceOf = fun => (fun.services.collective ||= createCollective({ raw: fun.raw, store: fun.store, cards: fun.cards, now: fun.now, random: fun.random }));
+const serviceOf = fun => (fun.services.collective ||= createCollective({ raw: fun.raw, store: fun.store, cards: fun.cards, events: fun.events, now: fun.now, random: fun.random }));
 const isAdmin = ctx => (ctx.senderLevel ?? 0) >= LEVELS.GROUP_ADMIN;
 const titleOf = (engine, session) => `${engine.emoji} ${engine.title}${session ? ` #${session.id}` : ''}`;
 const rosterOf = session => (session.state?.people?.length ? session.state.people : session.players);

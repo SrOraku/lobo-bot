@@ -67,8 +67,10 @@ function tournament({ id, title, emoji, about, usage, lobby, legendary = false, 
       const champion = advance(state, env);
       if (!champion) return { text: head, show: true };
       const second = loser === champion ? null : loser;
+      const bumps = [{ key: champion, metric: 'torneios_vencidos' }];
+      if (legendary) for (const person of state.people) bumps.push({ key: person.key, metric: 'eventos_participados' }, ...(person.key === champion ? [{ key: champion, metric: 'eventos_vitorias' }] : []));
       return {
-        over: over([champion], legendary ? 'campeão lendário' : 'campeão do torneio', { trophies: [{ key: champion, id: trophy }], bumps: [{ key: champion, metric: legendary ? 'torneios_lendarios' : 'torneios_vencidos' }] }),
+        over: over([champion], legendary ? 'campeão lendário' : 'campeão do torneio', { trophies: [{ key: champion, id: trophy }], bumps, hall: [{ key: champion, category: legendary ? 'Torneio Lendário' : 'Torneio da Alcateia', title: legendary ? 'Campeão do Torneio Lendário' : 'Campeão do Torneio' }] }),
         text: `${head}\n🏁 *Fim do ${title.toLowerCase()}!* ${tag(state, champion)} é o grande campeão${second ? ` e ${tag(state, second)} fica com o vice` : ''}! 👑`,
       };
     },

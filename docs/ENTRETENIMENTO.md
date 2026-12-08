@@ -281,13 +281,67 @@ Partidas entre membros com convite, turnos e placar. Interruptor: `!multiplayer 
 
 Jogos para o grupo todo: verdade, lobisomem, bingo.... Interruptor: `!coletivas on/off` • categoria do menu: `festa`.
 
-_Ainda sem comandos nesta versão._
+| Comando | Apelidos | O que faz | Origem |
+|---|---|---|---|
+| `!verdade` | — | Uma pergunta sincera para você ou para quem você marcar | expansão |
+| `!desafio` | — | Uma missão divertida e segura para você ou para quem você marcar | expansão |
+| `!eununca` | `!eununcafiz` | Todos respondem se já fizeram ou nunca fizeram | expansão |
+| `!quemmais` | `!quemehmais` `!maisprovavel` | Votação divertida: quem do grupo é mais provável de... | expansão |
+| `!quemsoueu` | — | Descubra o personagem, anime ou filme com poucas pistas | expansão |
+| `!impostor` | — | Todos recebem a palavra secreta, menos o impostor: descubra quem é | expansão |
+| `!lobisomem` | — | A vila contra os lobisomens: noites secretas, dias de votação | expansão |
+| `!batataquente` | `!batata` | Passe a batata antes que ela exploda: o último de pé vence | expansão |
+| `!detetive` | — | Quem fez o quê, onde? Descarte pistas e acuse o culpado | expansão |
+| `!telefone` | `!telefonesemfio` | Frase vira emojis, emojis viram frase... e no fim a risada | expansão |
+| `!historiacoletiva` | — | Cada um escreve uma frase e a história nasce — depois todos votam na melhor | expansão |
+| `!escape` | — | Todo o grupo resolve 4 enigmas em 10 minutos para escapar da sala | expansão |
+| `!stop` | `!adedonha` | Uma letra, quatro categorias: respostas únicas valem 10, repetidas 5 | expansão |
+| `!quizgrupo` | `!quizdogrupo` | 8 perguntas de múltipla escolha: quem acerta primeiro leva os pontos | expansão |
+| `!enigma` | — | Charadas com dicas progressivas: quanto menos dicas, mais pontos | expansão |
+| `!cacatesouro` | `!tesouro` | Cavem o mapa 5×5 seguindo as pistas de quente e frio | expansão |
+| `!bingo` | — | Bingo recreativo (sem apostas): cartela 5×5, sorteio automático e grito de bingo | expansão |
+| `!olimpiadas` | `!olimpiada` | Quatro provas relâmpago (matemática, palavras, emojis e digitação) com quadro de medalhas | expansão |
+| `!torneio` | — | Mata-mata de 4 a 8 jogadores com duelos relâmpago | expansão |
+| `!sessao` | `!jogoatual` `!salacoletiva` | Ver (ou cancelar) a brincadeira coletiva do grupo, histórico e placar | expansão |
 
 ## 🏆 EVENTOS DA ALCATEIA — `!menueventos`
 
 Desafios, temporada, hall da fama e calendário. Interruptor: `!eventosalcateia on/off` • categoria do menu: `liga`.
 
-_Ainda sem comandos nesta versão._
+| Comando | Apelidos | O que faz | Origem |
+|---|---|---|---|
+| `!torneiolendario` | `!torneiodalenda` | O grande mata-mata da alcateia: até 16 jogadores, semifinais e final melhor de 3 | expansão |
+| `!eventolobo` | `!eventodolobo` | Eventos temáticos de admin com pontos reais e pódio (!eventolobo regras) | expansão |
+| `!festivalalcateia` | `!festival` | Festival de vários dias em que tudo vale ponto | expansão |
+| `!campeonatolobo` | `!ligalobo` | Campeonato da arena: vitória 3, empate 1, derrota 0 | expansão |
+| `!desafiododia` | `!desafiodiario` | O desafio de hoje, seu progresso e quem já cumpriu | expansão |
+| `!desafiosemanal` | `!desafiodasemana` | O desafio da semana, seu progresso e quem já cumpriu | expansão |
+| `!missaocoletiva` | `!missaodogrupo` | Missão da semana: o grupo inteiro soma para bater a meta | expansão |
+| `!temporada` | — | Classificação da temporada do mês e pódio da anterior | expansão |
+| `!placar` | — | Placar geral: temporada, eventos, coletivas e arena | expansão |
+| `!halldafama` | `!salaodafama` | Campeões de eventos, temporadas e torneios | expansão |
+| `!recordesalcateia` | `!recordesdaalcateia` | Recordes reais da alcateia em jogos e eventos | expansão |
+| `!premiacao` | — | Últimos campeões e premiações virtuais (admins entregam) | expansão |
+| `!calendarioeventos` | `!agendaeventos` | Eventos ativos, agendados e os que acontecem sempre | expansão |
+
+## Como funcionam as brincadeiras coletivas
+
+- **Uma sala pesada por grupo** (impostor, lobisomem, torneio, quiz, bingo...) e uma sala por vez de cada brincadeira leve (verdade, desafio, eu nunca, quem é mais). Quem abre uma sala não consegue abrir mais de 4 em 30 minutos, e `!sessao cancelar` (autor ou admin) libera o grupo.
+- **Salas com lobby** (`entrar`, `sair`, `iniciar`): impostor, lobisomem, telefone sem fio, história coletiva, torneio e torneio lendário. As demais são abertas: quem responder já participa.
+- **Papéis secretos por mensagem privada** (impostor, lobisomem, telefone sem fio): se o WhatsApp não entregar o privado de alguém, o grupo é avisado para mandar uma mensagem ao bot e pedir o papel de novo.
+- **Prazos e persistência**: cada fase tem relógio; o estado fica no SQLite (`fun_sessions`) e sobrevive a reinício do bot. Fases vencidas são encerradas por um varredor de 10 s e também no primeiro comando seguinte do grupo.
+- **Sem spam**: erros, votos e respostas de baixo valor viram só uma reação do WhatsApp; menções de texto livre são removidas; quem responde errado não gera mensagem.
+- **Estatísticas e troféus**: `coletivas_jogadas`, `coletivas_vitorias` e `coletiva_<jogo>_vitorias` por grupo, além de troféus (detetive, fuga perfeita, bingo, torneio, olimpíadas...). `!sessao historico` e `!sessao placar` mostram o que aconteceu.
+- **Sem aposta**: bingo, torneios e todo o resto valem só pontos, estatísticas e troféus virtuais.
+
+## Como funcionam os eventos da alcateia
+
+- **Automáticos** (criados sozinhos, uma vez por período, se a categoria `eventosalcateia` estiver ligada): desafio do dia, desafio semanal, missão coletiva da semana e temporada do mês. Os anúncios saem em **uma** mensagem só, na primeira atividade do dia ou da semana, e no fim.
+- **Iniciados por admins**: `!eventolobo` (predefinições `duelos`, `mentes`, `festa`, `social`), `!festivalalcateia` e `!campeonatolobo` (vitória 3, empate 1, derrota 0) e `!torneiolendario`. Dá para `agendar` com data e hora de Brasília, `encerrar` antes do prazo e `cancelar`. Um evento de cada tipo por vez, no máximo 4 por semana por grupo, de 1 hora a 14 dias.
+- **Pontos vêm de ações reais** (vitórias e partidas da arena, minijogos, brincadeiras coletivas, interações, torneios...), com **limite diário por tipo de ação e por pessoa**, então repetir comandos à toa não rende nada.
+- **Recompensas só virtuais**: troféus exclusivos (Campeão do Dia/Semana/Evento/Festival/Campeonato/Temporada, Missão Cumprida, Campeão Lendário), fichas de carta e vaga no hall da fama. Nada mexe em moedas, economia, RPG ou Guerra entre Alcateias.
+- **Temporada**: pódio com mínimo de 10 pontos; ao virar o mês, abre outra e a anterior fica em `!temporada anterior` e no `!halldafama`.
+- **Premiação manual** (`!premiacao dar ficha|trofeu @pessoa`): só admins, no máximo 3 fichas por vez e apenas troféus de evento; tudo fica registrado no histórico.
 
 ## Mídias
 

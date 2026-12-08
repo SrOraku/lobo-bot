@@ -41,6 +41,9 @@ const TROPHIES = Object.freeze([
   { id: 'impostor-mestre', emoji: '🕵️', name: 'Mestre do Disfarce', title: 'Mestre do Disfarce', about: 'Venceu como impostor.' },
   { id: 'detetive-mestre', emoji: '🔎', name: 'Detetive Mestre', title: 'Detetive Mestre', about: 'Desvendou o mistério.' },
   { id: 'fuga-perfeita', emoji: '🗝️', name: 'Fuga Perfeita', title: 'Mestre da Fuga', about: 'Escapou da sala secreta.' },
+  { id: 'campeao-do-evento', emoji: '🐺', name: 'Campeão do Evento', title: 'Campeão do Evento', about: 'Venceu um evento da alcateia.' },
+  { id: 'campeao-do-festival', emoji: '🎪', name: 'Rei do Festival', title: 'Rei do Festival', about: 'Venceu o festival da alcateia.' },
+  { id: 'campeao-do-campeonato', emoji: '🏟️', name: 'Campeão do Campeonato', title: 'Campeão da Liga', about: 'Venceu o campeonato da alcateia.' },
   { id: 'bingo-da-alcateia', emoji: '🎱', name: 'Bingo da Alcateia', title: 'Bingo!', about: 'Completou a cartela do bingo.' },
 ]);
 
