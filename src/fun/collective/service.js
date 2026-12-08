@@ -128,7 +128,7 @@ function createCollective({ raw, store, cards = null, now = Date.now, random = M
     return { session: get(session.chat, session.id), result, over: result.over || null, trophies };
   }
 
-  const act = raw.transaction((chat, game, who, verb, input, { admin = false } = {}) => {
+  const act = raw.transaction((chat, game, who, verb, input, { admin = false, dm = false, raw: original = '' } = {}) => {
     const session = liveOf(chat, game);
     if (!session) fail('FUN_COLETIVA', 'Não há essa brincadeira em andamento. Abra uma com o nome do comando.');
     const engine = BY_ID[game];
@@ -142,7 +142,7 @@ function createCollective({ raw, store, cards = null, now = Date.now, random = M
       if (session.players.length >= MAX_PLAYERS) fail('FUN_COLETIVA', 'Essa brincadeira já tem participantes demais.');
       session.players.push({ key: who.key, jid: who.jid });
     }
-    const result = guarded(() => engine.act(session.state, who, verb, input, environment({ admin })), session);
+    const result = guarded(() => engine.act(session.state, who, verb, input, environment({ admin, dm, raw: original })), session);
     return apply(session, result || {});
   });
 

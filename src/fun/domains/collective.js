@@ -10,7 +10,7 @@ const { fold, formatDay, dayOf, duration } = require('../core/text');
 const { LEVELS } = require('../../middlewares/permissions');
 const { fill } = require('../collective/common');
 
-const SWEEP_EVERY = 30_000;
+const SWEEP_EVERY = 10_000;
 const OPEN_VERBS = new Set(['abrir', 'novo', 'nova', 'criar', 'sortear']);
 const ALIASES = Object.freeze({ quemmais: ['quemehmais', 'maisprovavel'], eununca: ['eununcafiz'], batataquente: ['batata'], telefone: ['telefonesemfio'], cacatesouro: ['tesouro'], quizgrupo: ['quizdogrupo'], olimpiadas: ['olimpiada'] });
 
@@ -78,7 +78,7 @@ async function announceStarted(fun, sock, ctx, session, header) {
 // Fases que venceram o prazo: o varredor e cada comando do grupo chamam isto.
 async function announceDue(fun, sock, due) {
   for (const item of due) {
-    const { session } = item, engine = BY_ID[session.game], ctx = { jid: session.chat };
+    const { session } = item, ctx = { jid: session.chat };
     try {
       if (item.cancelled) await say(fun, sock, ctx, session, ['⌛ A sala fechou sem jogadores suficientes. Abram de novo quando a galera chegar!']);
       else if (item.started) await announceStarted(fun, sock, ctx, session, '⏰ *Hora de começar!* A sala fechou e a partida começou.');
@@ -145,7 +145,7 @@ function gameCommand(engine) {
     if (verb === 'status' || (!verb && !engine.act)) return say(fun, sock, ctx, session, [engine.view(session.state)], { tip: engine.tip?.(session.state) });
     if (['entrar', 'sair', 'iniciar', 'comecar'].includes(verb) && !engine.open) fail('FUN_COLETIVA', 'A partida já está rolando. Quem chegou depois assiste e entra na próxima!');
     if (!verb && engine.open) return say(fun, sock, ctx, session, [engine.view(session.state)]);
-    const applied = service.act(chat, engine.id, who, verb, rest, { admin });
+    const applied = service.act(chat, engine.id, who, verb, rest, { admin, raw: words.join(' ') });
     if (applied.expired) { await present(fun, sock, ctx, applied); fail('FUN_COLETIVA_TIMEOUT', 'O prazo dessa fase acabou agora. Veja o resultado acima.'); }
     return present(fun, sock, ctx, applied);
   };
@@ -164,7 +164,7 @@ async function privateAct(fun, sock, ctx, me, engine) {
   if (due.length) await announceDue(fun, sock, due);
   const who = { key, jid: ctx.sender }, verb = fold(words[0] || ''), rest = words.slice(1).join(' ');
   if (!verb) return sock.sendMessage(ctx.jid, { text: `${titleOf(engine, session)}\n${render(session, engine.hand?.(session.state, key) || engine.view(session.state)).text}` }, { quoted: ctx.msg });
-  const applied = service.act(session.chat, engine.id, who, verb, rest, { dm: true });
+  const applied = service.act(session.chat, engine.id, who, verb, rest, { dm: true, raw: words.join(' ') });
   await sock.sendMessage(ctx.jid, { text: applied.result?.dmReply || '🤫 Registrado em segredo. O resultado sai no grupo.' }, { quoted: ctx.msg });
   return present(fun, sock, { jid: session.chat }, applied);
 }

@@ -4,7 +4,7 @@
 const C = require('../common');
 const B = require('../banks');
 
-const { bad, over, tag, pickFresh, pickFrom, int, fold, same, MIN } = C;
+const { bad, over, tag, pickFresh, pickFrom, fold, same, MIN } = C;
 const mem = (state, who) => { let index = C.indexOf(state, who.key); if (index < 0) { state.people.push({ key: who.key, jid: who.jid }); index = state.people.length - 1; } return index; };
 const word = text => fold(text).replace(/[^a-z0-9]/g, '');
 

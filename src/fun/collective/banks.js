@@ -86,3 +86,38 @@ const CHARACTERS = () => ({
 });
 
 module.exports = { TRUTHS, DARES, NUNCA, QUEMMAIS, CHARACTERS };
+
+// ── Dedução social e cooperação ──
+const IMPOSTOR_CATEGORIES = Object.freeze([
+  { name: 'Animais', words: ['leão', 'golfinho', 'coruja', 'tartaruga', 'lobo', 'girafa', 'pinguim', 'cavalo', 'abelha', 'raposa'] },
+  { name: 'Comidas', words: ['pizza', 'brigadeiro', 'lasanha', 'sushi', 'pipoca', 'feijoada', 'sorvete', 'tapioca', 'hambúrguer', 'pastel'] },
+  { name: 'Lugares', words: ['praia', 'biblioteca', 'aeroporto', 'hospital', 'cinema', 'montanha', 'floresta', 'museu', 'estádio', 'circo'] },
+  { name: 'Profissões', words: ['médico', 'professor', 'bombeiro', 'cantor', 'padeiro', 'astronauta', 'jardineiro', 'piloto', 'detetive', 'cozinheiro'] },
+  { name: 'Objetos', words: ['guarda-chuva', 'violão', 'óculos', 'relógio', 'bicicleta', 'mochila', 'espelho', 'lanterna', 'chave', 'travesseiro'] },
+  { name: 'Esportes', words: ['futebol', 'natação', 'vôlei', 'skate', 'xadrez', 'boxe', 'surfe', 'ciclismo', 'basquete', 'judô'] },
+  { name: 'Natureza', words: ['vulcão', 'cachoeira', 'arco-íris', 'deserto', 'tempestade', 'cometa', 'oceano', 'neve', 'trovão', 'aurora'] },
+  { name: 'Filmes e fantasia', words: ['dragão', 'castelo', 'varinha', 'fantasma', 'vampiro', 'sereia', 'robô', 'pirata', 'tesouro', 'bruxa'] },
+]);
+const SUSPECTS = Object.freeze(['Dona Lobélia', 'Barão Uivo', 'Chef Presas', 'Professora Garra', 'Capitão Focinho', 'Dr. Rabo-de-Raposa', 'Sra. Pelagem', 'Mestre Matilha', 'Tio Ululante', 'Lady Lua']);
+const WEAPONS = Object.freeze(['Candelabro', 'Corda', 'Chave inglesa', 'Vaso antigo', 'Adaga de prata', 'Tesoura', 'Livro pesado', 'Pá de jardim', 'Maçã envenenada', 'Estatueta']);
+const PLACES = Object.freeze(['Biblioteca', 'Cozinha', 'Jardim', 'Sótão', 'Adega', 'Torre do relógio', 'Estufa', 'Salão de festas', 'Porão', 'Observatório']);
+const STORY_STARTS = Object.freeze([
+  'Numa noite de lua cheia, um lobo curioso encontrou um mapa antigo.', 'Quando o relógio da torre parou, toda a alcateia percebeu que algo estranho acontecia.',
+  'Era uma vez uma floresta onde as árvores sussurravam segredos.', 'O bot acordou de manhã e descobriu que todas as figurinhas tinham sumido.',
+  'Ninguém imaginava que a velha cabana escondia um portal para outro mundo.', 'No dia em que o grupo ganhou um tesouro, começou a maior confusão da história.',
+  'Um uivo distante anunciou a chegada de um visitante misterioso.', 'A alcateia decidiu fazer uma viagem, mas o mapa estava de cabeça para baixo.',
+  'Havia um castelo no alto da montanha e uma chave perdida no fundo do lago.', 'Tudo começou quando alguém clicou no botão que dizia "não aperte".',
+]);
+const PHRASES = Object.freeze([
+  'O lobo uivou para a lua enquanto comia pipoca', 'A raposa pulou a cerca para salvar o bolo de aniversário', 'Três gatos dançaram samba na chuva de verão',
+  'O pirata escondeu o tesouro debaixo da cama da vovó', 'A tartaruga ganhou a corrida de patinete', 'O dragão cozinhou macarrão para toda a vila',
+  'Uma baleia voou de balão até a cidade vizinha', 'O astronauta esqueceu o lanche na lua', 'A coruja ensinou matemática para os pinguins',
+  'O robô aprendeu a tocar violão e fez um show', 'A princesa trocou a coroa por um skate', 'O cachorro dirigiu o ônibus da escola em silêncio',
+  'Os morcegos abriram uma sorveteria na caverna', 'O mágico transformou a chuva em confete', 'A girafa precisou de uma escada para tomar banho',
+  'O fantasma ficou com medo do próprio reflexo', 'A abelha rainha organizou um baile de máscaras', 'O urso preguiçoso ganhou a maratona por engano',
+  'Um tubarão vegetariano abriu uma loja de saladas', 'O sapo cantor lotou o teatro da lagoa', 'A bruxa perdeu a vassoura e foi de bicicleta',
+  'O bombeiro salvou o bolo que estava pegando fogo', 'O vento levou o chapéu do rei até a montanha', 'A alcateia fez um piquenique debaixo da lua cheia',
+]);
+const CIPHER_WORDS = Object.freeze(['lobo', 'floresta', 'matilha', 'uivo', 'lua', 'aurora', 'tesouro', 'caverna', 'segredo', 'montanha', 'estrela', 'aventura', 'raposa', 'coruja', 'castelo']);
+
+module.exports = { ...module.exports, IMPOSTOR_CATEGORIES, SUSPECTS, WEAPONS, PLACES, STORY_STARTS, PHRASES, CIPHER_WORDS };
