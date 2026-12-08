@@ -70,7 +70,7 @@ const GROUPS = {
   figurinhas: 'sticker stickeranim toimg',
   diversao: 'dado moeda 8ball piada fato sorteio azar escolher ship',
   jogos: 'akinator',
-  dono: 'atualizar addadmin removeadmin broadcast',
+  dono: 'atualizar painel addadmin removeadmin broadcast',
   info: 'ping uptime plugins',
 };
 const ADDON = {

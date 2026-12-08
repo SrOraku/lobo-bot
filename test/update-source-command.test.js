@@ -458,7 +458,7 @@ test('a falha mostra o motivo e aponta o diagnóstico completo', async () => {
 });
 
 // Substitui o antigo scripts/check-expansion-startup.js (sem nenhum uso) e mantém a lista de arquivos gerenciados
-// abaixo do teto de 500 arquivos das versões antigas do atualizador, que já estão instaladas nos servidores.
+// com folga no teto de arquivos do atualizador (2000 desde o commit 43ee925; as versões anteriores aceitavam só 500).
 test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos essenciais, inclusive !atualizarbot', () => {
   require('../src/handlers/commands').loadAllCommands();
   const { registry } = require('../src/core/commandRegistry');
@@ -466,12 +466,14 @@ test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos esse
     assert.equal(typeof registry.get(command)?.handler, 'function', `comando essencial ausente: ${command}`);
 });
 
-test('a lista de arquivos gerenciados continua dentro do teto que os atualizadores já instalados aceitam (500)', () => {
+test('a lista de arquivos gerenciados cabe com folga no teto do atualizador atual (MAX_FILES)', () => {
   const { execFileSync } = require('node:child_process');
+  const { MAX_FILES } = require('../src/updater/source');
   let listed;
   try { listed = execFileSync('git', ['ls-files'], { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); }
   catch (error) { if (error.code === 'ENOENT' || error.status) return; throw error; } // sem git ou sem repositório (pasta instalada pelo atualizador)
   const count = listed.filter(name => managedPath(name) && require('node:fs').existsSync(path.join(__dirname, '..', name))).length;
   assert.ok(count > 400, `a lista tem de existir (${count})`);
-  assert.ok(count <= 500, `${count} arquivos gerenciados: o atualizador antigo recusa mais de 500. Remova arquivos sem uso antes de publicar.`);
+  // Atualizadores anteriores ao commit 43ee925 recusavam mais de 500 arquivos; o atual aceita MAX_FILES. A folga evita chegar ao teto sem aviso.
+  assert.ok(count <= MAX_FILES * 0.6, `${count} arquivos gerenciados: perto do teto de ${MAX_FILES} do atualizador. Remova arquivos sem uso ou aumente o teto com teste.`);
 });

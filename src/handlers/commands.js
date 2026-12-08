@@ -125,6 +125,8 @@ function loadAllCommands() {
   // Admin do bot
   // O handler confirma PN/LID do dono pelo Baileys; nunca usa senderNumber como autorização.
   r({name:'atualizar', description:'Atualizar bot e Baileys (dono)', category:'admin', usage:'!atualizar [status|bot|baileys]', example:'!atualizar status', handler:updater.update});
+  // Painel web: só dono, só no privado (o handler também confere o dono pelo WhatsApp e recusa grupos).
+  r({name:'painel', aliases:['panel'], description:'Link temporário do painel web (dono, no privado)', category:'dono', usage:'!painel [sessoes|status|sair]', example:'!painel', handler:require('../commands/panel').painel, minLevel:LEVELS.OWNER});
   r({name:'addadmin',   aliases:['botadmin'],   description:'Add admin do bot',    category:'admin',  usage:'!addadmin @usuário',                    example:'!addadmin @pessoa',           handler:admin.addAdmin,    minLevel:LEVELS.OWNER});
   r({name:'removeadmin',                        description:'Remover admin do bot',category:'admin',  usage:'!removeadmin @usuário',                 example:'!removeadmin @pessoa',        handler:admin.removeAdmin, minLevel:LEVELS.OWNER});
   r({name:'broadcast',   aliases:['bc'],        description:'Broadcast para todos',category:'admin',  usage:'!broadcast [msg]',                      example:'!broadcast Olá matilha!',     handler:admin.broadcast,   minLevel:LEVELS.OWNER});

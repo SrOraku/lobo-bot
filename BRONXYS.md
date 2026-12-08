@@ -12,6 +12,10 @@ Uma instalação com o inicializador antigo precisa receber esta correção uma 
 
 Os testes executam o inicializador e o ponto de entrada reais em instalações temporárias, substituindo apenas a rede, o instalador e o supervisor WhatsApp. Cobrem cadastro único, reinício com dono salvo, prioridade de ambiente, recusa da licença antes do cadastro, console fechado e preservação de arquivos privados. Outros testes usam as mídias oficiais reais e verificam os hashes e os limites de download. Isso não representa um teste no servidor Bronxys do usuário.
 
+## Painel web (Fase 1, somente leitura) — configuração
+
+O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANEL_PUBLIC_URL` (endereço `https://` que você abre no navegador) e reinicie. No privado, `!painel` entrega um link de uso único (5 minutos); `!painel sair` encerra tudo. Precisa de uma porta liberada na aba Rede/Network da hospedagem e de HTTPS na frente (proxy ou túnel); `PANEL_ALLOW_HTTP=1` existe só para teste. Passo a passo, verificação, limitações e o que não foi confirmado na Bronxys: `docs/PAINEL-WEB.md`. Antes de atualizar para esta versão, confira com `!atualizar status` que o commit instalado é `43ee925` ou mais novo (mais de 500 arquivos).
+
 ## Atualização pelo WhatsApp: diagnóstico e commit instalado — 08/12/2026
 
 `!atualizar status` mostra o commit instalado, o commit em execução e o mais recente do GitHub (a versão do pacote fica sempre em 1.0.0). `!atualizar diagnostico` resume a última tentativa: etapa, testes que reprovaram (arquivo, linha e motivo), tempos e memória. O arquivo completo fica em `updates/last-report.json` e, para os testes, em `updates/last-test-report.json`. O aviso final "ATUALIZAÇÃO ATIVA" só é enviado pelo processo novo, depois do reinício, informando o commit que está de fato rodando. Se o `!atualizar bot` falhar em *testes críticos*, o motivo aparece na própria mensagem (`TESTS_FAILED`, `TESTS_TIMEOUT` ou `TESTS_KILLED`) e nada é aplicado. Para forçar um teste por vez em servidores com pouca memória, defina `LOBO_TEST_CONCURRENCY=1`. Procedimento completo de recuperação: `docs/ATUALIZACAO-BRONXYS.md`.
