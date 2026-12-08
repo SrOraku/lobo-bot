@@ -46,3 +46,13 @@ test('conexão recusada ou DNS temporário contam como falha de rede', () => {
     assert.equal(d.code, code); assert.match(d.reason, /Falha de rede/);
   }
 });
+
+test('nos testes críticos a falha diz quais testes reprovaram, sem vazar o texto bruto do erro', () => {
+  const stdout = ['ok 1 - test/a.test.js', 'not ok 2 - test/fun-docs.test.js', 'not ok 3 - test/b.test.js', 'not ok 4 - test/b.test.js',
+    'not ok 5 - ../../.env', 'not ok 6 - segredo-token', 'not ok 7 - test/c.test.js', 'not ok 8 - test/d.test.js'].join('\n');
+  const d = describeFailure({ stdout, stderr: 'token-secreto' }, 'testes críticos');
+  assert.deepEqual(d.tests, ['test/fun-docs.test.js', 'test/b.test.js', 'test/c.test.js'], 'só caminhos de teste, sem repetir, no máximo 3');
+  assert.doesNotMatch(JSON.stringify(d), /token-secreto|segredo|\.env/);
+  assert.equal(describeFailure({ stdout }, 'instalação de dependências').tests, undefined, 'só vale nos testes críticos');
+  assert.equal(describeFailure({ stdout: 'ok 1 - test/a.test.js' }, 'testes críticos').tests, undefined);
+});
