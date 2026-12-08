@@ -17,7 +17,8 @@ const GROUPS = Object.freeze({
   minijogos: { category: 'jogos', feature: 'minijogos', emoji: '🧩', title: 'MINIJOGOS', menu: 'menuminijogos', about: 'Charadas, lógica, sudoku, labirinto e mais',
     existing: ['forca', 'quiz', 'anagrama', 'matematica', 'memoria', 'adivinhar', 'cacapalavras', '2048', 'reacao', 'digitacao'] },
   arena: { category: 'arenas', feature: 'multiplayer', emoji: '⚔️', title: 'ARENA MULTIPLAYER', menu: 'menuarena', about: 'Partidas entre membros com convite, turnos e placar' },
-  coletivas: { category: 'festa', feature: 'coletivas', emoji: '🎉', title: 'BRINCADEIRAS COLETIVAS', menu: 'menucoletivas', about: 'Jogos para o grupo todo: verdade, lobisomem, bingo...' },
+  coletivas: { category: 'festa', feature: 'coletivas', emoji: '🎉', title: 'BRINCADEIRAS COLETIVAS', menu: 'menucoletivas', about: 'Jogos para o grupo todo: verdade, lobisomem, bingo...',
+    existing: ['gartic'] },
   eventos: { category: 'liga', feature: 'eventosalcateia', emoji: '🏆', title: 'EVENTOS DA ALCATEIA', menu: 'menueventos', about: 'Desafios, temporada, hall da fama e calendário' },
 });
 const HUB = Object.freeze({ name: 'menusocial', category: 'lazer' });
@@ -34,6 +35,7 @@ const DOMAINS = [
   require('./domains/collections'),
   require('./domains/minigames'),
   require('./domains/arena'),
+  require('./domains/collective'),
 ];
 
 let cache = null;
