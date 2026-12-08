@@ -7,6 +7,8 @@ const API = `https://api.github.com/repos/${REPOSITORY}`;
 const ROOT_FILES = new Set(['.version','manifest.json','manifest.sig','EXPANSAO.md','atualizar.sh', 'package.json', 'package-lock.json', 'README.md', 'DEPLOY.md',
   'MENUS.md', 'BRONXYS.md', 'MODERNIZACAO.md', 'MOEDA-UNIVERSAL.md', 'eslint.config.js', 'ATALHOS.md', 'ATIVACOES.md', 'ISOLAMENTO.md', 'SECURITY.md', '.dockerignore', 'Dockerfile', 'docker-compose.yml', 'ecosystem.config.js', '.gitignore', '.env.example', 'INICIAR-AQUI.txt']);
 const ROOT_DIRS = ['src', 'scripts', 'plugins', 'addons', 'test'];
+// Folga para o projeto crescer: versões antigas do atualizador (instaladas nos servidores) paravam em 500 arquivos.
+const MAX_FILES = 2000;
 const MAX_FILE_SIZE = 2 * 1024 * 1024;
 const MAX_MENU_GIF_SIZE = 64 * 1024 * 1024;
 const MEDIA_LIMITS = new Map([
@@ -72,6 +74,12 @@ async function retryRequest(run, wait) {
   }
 }
 
+// Commit mais recente da main (uma consulta só), para comparar com o commit instalado.
+async function remoteHead({ get = request } = {}) {
+  const commit = await get(`${API}/commits/main`);
+  return /^[a-f0-9]{40}$/.test(commit?.sha || '') ? commit.sha : null;
+}
+
 async function githubSnapshot({ get = request, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   const fetch = (url, binary = false) => retryRequest(() => get(url, binary), wait);
   const commit = await fetch(`${API}/commits/main`);
@@ -105,7 +113,7 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
         throw new Error(item.type === 'tree' ? 'Diretório inválido na atualização.' : 'Estrutura de diretórios inválida na atualização.');
       }
       if (item.type !== 'tree') add(item, '', name);
-      if (files.length > 500) throw new Error('Manifesto de atualização inválido.');
+      if (files.length > MAX_FILES) throw new Error('Manifesto de atualização inválido.');
     }
     return finish();
   }
@@ -146,7 +154,7 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
             : managedPath(normalizedName) ? normalizedName : directName;
           add(item, prefix, resolvedName);
         }
-        if (files.length > 500) throw new Error('Manifesto de atualização inválido.');
+        if (files.length > MAX_FILES) throw new Error('Manifesto de atualização inválido.');
       }
     };
     await walk(directory.sha, `${name}/`);
@@ -154,7 +162,7 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
   return finish();
 
   function finish() {
-  if (files.length > 500 || new Set(files.map(f => f.path)).size !== files.length) throw new Error('Manifesto de atualização inválido.');
+  if (files.length > MAX_FILES || new Set(files.map(f => f.path)).size !== files.length) throw new Error('Manifesto de atualização inválido.');
   for (const name of ['package.json', 'package-lock.json', 'src/index.js', 'src/bootstrap.js', 'scripts/check-startup.js']) {
     if (!files.some(f => f.path === name)) throw new Error('A atualização não contém todos os arquivos necessários.');
   }
@@ -189,4 +197,4 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
   }
 }
 
-module.exports = { REPOSITORY, ROOT_FILES, ROOT_DIRS, managedPath, githubSnapshot, retryRequest };
+module.exports = { REPOSITORY, ROOT_FILES, ROOT_DIRS, MAX_FILES, managedPath, githubSnapshot, remoteHead, retryRequest };

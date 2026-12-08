@@ -166,6 +166,9 @@ async function startBot() {
     // Agendamentos usam sempre o socket atual; a carga do banco acontece uma vez por processo.
     try { const scheduler = require('./scheduler/service').scheduler(); scheduler.attach(currentSocket); scheduler.start(); }
     catch (error) { logger.error({ component: 'scheduler', code: error.code || 'SCHEDULER_START_FAILED' }, 'Falha ao carregar os agendamentos.'); }
+    // Se acabamos de reiniciar por uma atualização, quem pediu recebe a confirmação do commit que está de fato rodando.
+    try { await require('./updater/service').deliverRestartNotice(currentSocket); }
+    catch (error) { logger.warn({ component: 'updater', code: error.code || 'RESTART_NOTICE_FAILED' }, 'Não foi possível confirmar a atualização ao dono.'); }
     await announceOnline(currentSocket, user);
     if (!session.isActive()) return;
     const ownerJid = config.get('BOT_OWNER');

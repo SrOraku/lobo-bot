@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { managedPath, githubSnapshot } = require('../src/updater/source');
 const { createUpdateHandler } = require('../src/commands/update');
@@ -287,7 +288,7 @@ test('atualização concluída avisa antes de solicitar reinício automático', 
 test('failed completion notice cannot prevent automatic restart or claim the application failed', async () => {
   const f = commandFixture(); f.ctx.args = ['bot']; let restarted = 0;
   const send = f.sock.sendMessage;
-  f.sock.sendMessage = async (jid, content) => { if (readable(content.text).includes('ATUALIZAÇÃO CONCLUÍDA')) throw Error('private transport details'); return send(jid, content); };
+  f.sock.sendMessage = async (jid, content) => { if (readable(content.text).includes('ATUALIZAÇÃO INSTALADA')) throw Error('private transport details'); return send(jid, content); };
   await createUpdateHandler({ service: f.service, config, logger: { warn() {} }, restart: { canRestart: () => true, requestRestart: () => { restarted++; return true; } } })(f.sock, f.ctx);
   assert.equal(restarted, 1); assert.deepEqual(f.calls, ['bot']);
   assert.ok(!f.replies.some(text => readable(text).includes('ATUALIZAÇÃO NÃO CONCLUÍDA')));
@@ -304,7 +305,7 @@ test('failed initial notice still processes an authorized update request', async
 test('a completion notice that never resolves has a bounded deadline and still restarts', async () => {
   const f = commandFixture(); f.ctx.args = ['bot']; let restarted = 0;
   const send = f.sock.sendMessage;
-  f.sock.sendMessage = (jid, content) => readable(content.text).includes('ATUALIZAÇÃO CONCLUÍDA') ? new Promise(() => {}) : send(jid, content);
+  f.sock.sendMessage = (jid, content) => readable(content.text).includes('ATUALIZAÇÃO INSTALADA') ? new Promise(() => {}) : send(jid, content);
   await createUpdateHandler({ service: f.service, config, notifyTimeoutMs: 5, logger: { warn() {} }, restart: { canRestart: () => true, requestRestart: () => { restarted++; return true; } } })(f.sock, f.ctx);
   assert.equal(restarted, 1);
 });
@@ -397,4 +398,80 @@ test('limite de consultas do GitHub vira GITHUB_RATE_LIMIT, sem repetir e com a 
     axios.get = async () => { throw Object.assign(new Error('Request failed with status code 403'), { response: { status: 403, headers: {} } }); };
     await assert.rejects(githubSnapshot(), error => error.code === undefined && error.response.status === 403, '403 sem limite continua um 403 comum');
   } finally { axios.get = original; }
+});
+
+// ── diagnóstico, commit instalado e confirmação honesta ──
+test('status mostra o commit instalado, o que está rodando e o do GitHub, e avisa quando falta reiniciar', async () => {
+  const f = commandFixture(); f.ctx.args = ['status'];
+  f.service.status = async () => ({ version: '1.0.0', node: '24.18.0', baileys: '7.0.0-rc14', installedSha: 'b'.repeat(40), runningSha: 'a'.repeat(40), commitPending: true });
+  f.service.remote = async () => 'c'.repeat(40);
+  await f.handler(f.sock, f.ctx);
+  const text = readable(f.replies.at(-1));
+  assert.match(text, /Commit instalado:.*bbbbbbb.*em execução:.*aaaaaaa.*no GitHub:.*ccccccc/);
+  assert.match(text, /ainda roda o código antigo: falta reiniciar/);
+  f.service.status = async () => ({ version: '1.0.0', node: '24', baileys: 'x', installedSha: 'c'.repeat(40), runningSha: 'c'.repeat(40), commitPending: false });
+  await f.handler(f.sock, f.ctx); assert.match(readable(f.replies.at(-1)), /versão mais recente do GitHub/);
+  f.service.status = async () => ({ version: '1.0.0', node: '24', baileys: 'x', installedSha: null, runningSha: null });
+  f.service.remote = async () => { throw Error('sem rede'); };
+  await f.handler(f.sock, f.ctx); assert.match(readable(f.replies.at(-1)), /não registrado \(instalação inicial\)/, 'sem GitHub o status ainda sai');
+});
+
+test('!atualizar diagnostico resume a última falha (etapa, testes, arquivo, memória) sem despejar log', async () => {
+  const f = commandFixture(); f.ctx.args = ['diagnóstico'];
+  f.service.diagnostic = async () => ({ status: { installedSha: 'a'.repeat(40), runningSha: 'a'.repeat(40) }, remote: 'a'.repeat(40),
+    report: { ok: false, at: '2026-12-08T13:00:00Z', durationMs: 42000, stage: 'testes críticos', code: 'TESTS_FAILED', reason: 'Os testes da versão nova reprovaram.', tests: ['test/a.test.js'],
+      testDetails: [{ file: 'test/a.test.js', name: 'soma', line: 7, message: '1 !== 2' }], testsUnfinished: ['test/lento.test.js'], node: '24.18.0', platform: 'linux-x64', memoryMb: 512,
+      timeline: [{ step: 'preparação', ms: 20 }, { step: 'testes críticos', ms: 41000, failed: true }], testRun: { exitCode: 1, pass: 10, fail: 1, concurrency: 2 } },
+    tests: { counts: { pass: 10, fail: 1 }, exitCode: 1, signal: null, timedOut: false, suspectedMemoryKill: true, concurrency: 2 } });
+  await f.handler(f.sock, f.ctx);
+  const text = readable(f.replies.at(-1));
+  for (const expected of ['DIAGNÓSTICO DA ATUALIZAÇÃO', 'Etapa: testes críticos', 'Código: TESTS FAILED', 'test/a.test.js:7 › soma — 1 !== 2', 'Não terminou: test/lento.test.js',
+    'testes críticos ✖ 41s', '10 ok, 1 falhas', 'saída 1', 'suspeita de falta de memória', 'Node 24.18.0', '512 MB', 'versão mais recente', 'updates/last-report.json']) assert.ok(text.includes(expected), expected);
+  assert.ok(text.split('\n').length < 30, 'curto o bastante para o WhatsApp');
+  for (const alias of ['diag', 'diagnostico', 'relatorio']) { f.ctx.args = [alias]; await f.handler(f.sock, f.ctx); assert.match(readable(f.replies.at(-1)), /DIAGNÓSTICO DA ATUALIZAÇÃO/, alias); }
+  const empty = commandFixture(); empty.ctx.args = ['diagnostico']; empty.service.diagnostic = async () => ({ status: null, report: null, tests: null });
+  await empty.handler(empty.sock, empty.ctx); assert.match(readable(empty.replies.at(-1)), /Nenhuma tentativa de atualização registrada/);
+});
+
+test('o processo que instala não declara a atualização concluída: pede o aviso para o processo novo', async () => {
+  const f = commandFixture(); f.ctx.args = ['bot']; const noted = []; let restarts = 0;
+  f.service.update = async () => ({ version: '1.0.0', sha: 'd'.repeat(40), backup: 'backup-x' });
+  f.service.noteRestart = async data => { noted.push(data); };
+  await createUpdateHandler({ service: f.service, config, logger: { error() {} }, restart: { canRestart: () => true, requestRestart: () => { restarts++; return true; } } })(f.sock, f.ctx);
+  const text = readable(f.replies.join('\n'));
+  assert.match(text, /ATUALIZAÇÃO INSTALADA/); assert.match(text, /commit.*ddddddd/); assert.match(text, /Quando o bot voltar eu confirmo aqui qual commit está rodando/);
+  assert.ok(!/ATUALIZAÇÃO CONCLUÍDA/.test(text), 'ainda é o código antigo em execução');
+  assert.deepEqual(noted, [{ jid: '120000@g.us', sha: 'd'.repeat(40), version: '1.0.0' }]); assert.equal(restarts, 1);
+  // Sem supervisor: nada de promessa de reinício automático, e o aviso ao processo novo não é gravado.
+  const manual = commandFixture(); manual.ctx.args = ['bot']; manual.service.update = async () => ({ version: '1.0.0', sha: 'd'.repeat(40) });
+  manual.service.noteRestart = async () => assert.fail('sem supervisor não há processo novo para confirmar');
+  await createUpdateHandler({ service: manual.service, config, logger: { error() {} }, restart: { canRestart: () => false, requestRestart: () => assert.fail() } })(manual.sock, manual.ctx);
+  assert.match(readable(manual.replies.at(-1)), /continua rodando o código ANTIGO até ser reiniciado/);
+});
+
+test('a falha mostra o motivo e aponta o diagnóstico completo', async () => {
+  const f = commandFixture(); f.ctx.args = ['bot'];
+  const service = { update: async () => { throw new (require('../src/updater/service').UpdateError)('Etapa: testes críticos. Código: TESTS_FAILED. Testes que falharam: test/a.test.js.', 'TESTS_FAILED'); } };
+  await createUpdateHandler({ service, config, logger: { error() {} }, restart: { canRestart: () => true, requestRestart: () => assert.fail() } })(f.sock, f.ctx);
+  const text = readable(f.replies.at(-1));
+  assert.match(text, /Código: TESTS FAILED/); assert.match(text, /!!atualizar diagnostico/);
+});
+
+// Substitui o antigo scripts/check-expansion-startup.js (sem nenhum uso) e mantém a lista de arquivos gerenciados
+// abaixo do teto de 500 arquivos das versões antigas do atualizador, que já estão instaladas nos servidores.
+test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos essenciais, inclusive !atualizarbot', () => {
+  require('../src/handlers/commands').loadAllCommands();
+  const { registry } = require('../src/core/commandRegistry');
+  for (const command of ['conquistas', 'carreira', 'investir', 'banco', 'escudo', 'boosts', 'streak', 'atividadegrupo', 'surpresa', '2048', 'gartic', 'antipv', 'lastfm', 'transcrever', 'atualizarbot', 'atualizar', 'addwok'])
+    assert.equal(typeof registry.get(command)?.handler, 'function', `comando essencial ausente: ${command}`);
+});
+
+test('a lista de arquivos gerenciados continua dentro do teto que os atualizadores já instalados aceitam (500)', () => {
+  const { execFileSync } = require('node:child_process');
+  let listed;
+  try { listed = execFileSync('git', ['ls-files'], { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); }
+  catch (error) { if (error.code === 'ENOENT' || error.status) return; throw error; } // sem git ou sem repositório (pasta instalada pelo atualizador)
+  const count = listed.filter(name => managedPath(name) && require('node:fs').existsSync(path.join(__dirname, '..', name))).length;
+  assert.ok(count > 400, `a lista tem de existir (${count})`);
+  assert.ok(count <= 500, `${count} arquivos gerenciados: o atualizador antigo recusa mais de 500. Remova arquivos sem uso antes de publicar.`);
 });
