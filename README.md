@@ -258,11 +258,15 @@ module.exports = {
 | Comando | Descrição |
 |---------|-----------|
 | `!mudar estrategia ataque:X defesa:Y contra:Z` | Distribuir 100 lobos |
-| `!atacar @usuário` | Batalha! |
+| `!atacar @usuário` | Batalha! Sem marcar ninguém, você enfrenta o fantasma **Grim** |
 | `!lobos` | Ver sua matilha |
 | `!curarlobos` | Curar (200 Gold) |
 | `!ranklobos` | Ranking |
 | `!infolobos` | Guia completo |
+| `!fantasma [on/off]` | Status do **Grim**, o lobo-fantasma controlado pelo bot (admins ligam/desligam as incursões) |
+| `!perfil grim` | Ficha do fantasma (`!perfil <nick>` também acha qualquer jogador) |
+
+> 👻 **Grim** ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Não rouba nem acumula moedas; o prêmio por vencê-lo é pequeno. Cada grupo tem o seu próprio Grim.
 
 ---
 

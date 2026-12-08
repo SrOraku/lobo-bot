@@ -40,6 +40,14 @@ async function perfil(sock, ctx) {
   let target = sender;
   const mentioned = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0];
   if (mentioned) target = cleanJid(mentioned);
+  else if ((ctx.args || []).length) {
+    // !perfil <nick>: o fantasma do bot (fora dos rankings) e qualquer jogador pelo nome.
+    const nick = ctx.args.join(' ').trim();
+    const ghost = require('../wolves/ghost');
+    if (ghost.matchNick(nick)) ghost.prepare();
+    target = ghost.findByNick(nick);
+    if (!target) return sock.sendMessage(jid, { text: `❌ *Ação inválida!* _Nenhum lobo com o nick_ *${nick.slice(0, 40)}*_. Marque a pessoa ou confira o nome._` }, { quoted: msg });
+  }
 
   const user = db.getUser(target);
   const strat = db.getStrategy(target);
@@ -47,6 +55,29 @@ async function perfil(sock, ctx) {
 
   const winRate = strat?.total_attacks > 0
     ? ((strat.total_victories / strat.total_attacks) * 100).toFixed(1) : '0.0';
+
+  if (require('../wolves/ghost-identity').isGhost(target)) {
+    const { NICK, TITLE } = require('../wolves/ghost-identity');
+    const state = require('../wolves/ghost').status(jid);
+    return sock.sendMessage(jid, {
+      text: card('👻 FICHA DO FANTASMA', [
+        `👤 *Nick:* ${mono(NICK)}`,
+        `🏆 *Rank:* ${TITLE}`,
+        '🎭 *Status:* _Fantasma controlado pelo bot — fora dos rankings._',
+        `⏱️ *Incursões:* ${state.enabled ? `_ataca alguém do grupo a cada 5 minutos_ (${mono(state.raids)} até agora)` : '_adormecidas neste grupo_'}`,
+        '├─ ✦ *BATALHAS*',
+        `⚔️ *Total:* ${mono(user.battles)}`,
+        `🏆 *Vitórias:* ${mono(user.wins)} • *Derrotas:* ${mono(user.losses)}`,
+        `📈 *Win rate:* ${mono(winRate+'%')} ${progress(winRate,100)}`,
+        '├─ ✦ *LOBISOMENS*',
+        `❤️ *Lobos vivos:* ${mono(strat?.wolves_alive ?? 100)}/${mono(100)} ${progress(strat?.wolves_alive ?? 100,100)}`,
+        `🗡️ *Ataque:* ${mono(strat?.attack ?? 40)}`,
+        `🛡️ *Defesa:* ${mono(strat?.defense ?? 30)}`,
+        `🔄 *Contra:* ${mono(strat?.counter ?? 30)}`,
+        `📅 *Desde:* ${mono(formatDate(user.created_at))}`,
+      ], { tip: `_Desafie-o com_ ${command('!atacar')} _— sem marcar ninguém._` }),
+    }, { quoted: msg });
+  }
 
   await sock.sendMessage(jid, {
     text: card('🐺 FICHA DO GUERREIRO', [

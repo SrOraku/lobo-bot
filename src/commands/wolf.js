@@ -125,6 +125,8 @@ function getTacticLabel(atk, def, ctr) {
 // ATACAR
 // ============================
 const activeBattles = new Set();
+const ghostPrize = () => { const { PRIZE } = ghostOf(); return PRIZE.min + Math.floor(Math.random() * PRIZE.spread); };
+const winnerOf = (result, attacker, defender) => result.winner === 'attacker' ? attacker : result.winner === 'defender' ? defender : null;
 
 // Quem é o alvo: menção real (qualquer tipo de mensagem) > resposta a uma mensagem > número digitado de alguém já conhecido.
 function resolveOpponent(sock, ctx) {
@@ -146,28 +148,40 @@ function resolveOpponent(sock, ctx) {
   return null;
 }
 
+// Jogador-fantasma do bot (Grim): aparece no lugar do @ nas mensagens, porque não é uma conta de WhatsApp.
+const ghostOf = () => require('../wolves/ghost-identity');
+const tagOf = jid => ghostOf().isGhost(jid) ? `👻 ${ghostOf().NICK}` : `@${getNumber(jid)}`;
+const realOnly = list => list.filter(jid => !ghostOf().isGhost(jid));
+
 async function atacar(sock, ctx) {
   const { jid, sender, msg } = ctx;
+  // Incursão automática do fantasma: nunca responde com avisos de erro; só o resultado da luta vai ao grupo.
+  const raid = Boolean(ctx.ghostRaid);
+  const refuse = content => raid ? null : sock.sendMessage(jid, content, { quoted: msg });
   if (!ctx.isGroup) {
-    return sock.sendMessage(jid, { text: `❌ *Ação Inválida!* _Este comando só pode ser usado em grupos._` }, { quoted: msg });
+    return refuse({ text: `❌ *Ação Inválida!* _Este comando só pode ser usado em grupos._` });
   }
 
   // O oponente pode ser marcado (@), indicado respondendo a uma mensagem dele ou digitado pelo número.
-  const defender = resolveOpponent(sock, ctx);
+  // Sem ninguém indicado, o alvo padrão é o jogador-fantasma do bot.
+  let defender = ctx.ghostTarget || resolveOpponent(sock, ctx);
+  if (!defender && ghostOf().matchNick((ctx.args || []).join(' '))) defender = ghostOf().JID;
+  if (!defender && !(ctx.args || []).length) defender = ghostOf().JID;
   if (!defender) {
-    return sock.sendMessage(jid, {
-      text: `❌ *Ação Inválida!* _Marque seu oponente, responda a uma mensagem dele ou envie o número._\n> 💡 *Use assim:* ${command('!atacar @usuário')} _ou respondendo:_ ${command('!atacar')}`
-    }, { quoted: msg });
+    return refuse({
+      text: `❌ *Ação Inválida!* _Marque seu oponente, responda a uma mensagem dele ou envie o número._\n> 💡 *Use assim:* ${command('!atacar @usuário')} _ou só_ ${command('!atacar')} _para enfrentar o fantasma_ *${ghostOf().NICK}*.`
+    });
   }
+  if (ghostOf().isGhost(defender)) require('../wolves/ghost').prepare();
 
   if (defender === cleanJid(sender)) {
-    return sock.sendMessage(jid, {
+    return refuse({
       text: `❌ *Ação Inválida!* _Lobo, escolha outro oponente; você não pode atacar a si mesmo._`
-    }, { quoted: msg });
+    });
   }
 
   if (require('../services/economy').economy().activeEffect(defender,'shield'))
-    return sock.sendMessage(jid,{text:'⏳ *Aguarde um instante!* _Este participante está protegido por um escudo ativo._'},{quoted:msg});
+    return refuse({text:'⏳ *Aguarde um instante!* _Este participante está protegido por um escudo ativo._'});
 
   // Anti-cooldown de batalha (30s entre batalhas)
   const battleChat=require('../isolation/context').current() || jid;
@@ -176,17 +190,17 @@ async function atacar(sock, ctx) {
   if (lastBattle) {
     const remaining = Math.ceil((BATTLE_TIMEOUT - (Date.now() - lastBattle) / 1000));
     if (remaining > 0) {
-      return sock.sendMessage(jid, {
+      return refuse({
         text: `⏳ *Aguarde um instante!* _Seus lobos estão descansando; novo ataque em ${mono(`${remaining}s`)}._`
-      }, { quoted: msg });
+      });
     }
   }
 
   // Checar se já está em batalha
   if (activeBattles.has(jid+':'+sender)) {
-    return sock.sendMessage(jid, {
+    return refuse({
       text: `⏳ *Aguarde um instante!* _Você já está em uma batalha._`
-    }, { quoted: msg });
+    });
   }
 
   // Garantir estratégias
@@ -198,15 +212,15 @@ async function atacar(sock, ctx) {
 
   // Checar lobos vivos
   if (atkStrat.wolves_alive <= 0) {
-    return sock.sendMessage(jid, {
+    return refuse({
       text: `💀 *Matilha sem lobos vivos!* _Recupere sua formação antes de lutar._\n💰 *Custo:* ${mono(`${CURE_COST} WoK coin`)}\n> ▸ ${command('!curarlobos')}`
-    }, { quoted: msg });
+    });
   }
   if (defStrat.wolves_alive <= 0) {
-    return sock.sendMessage(jid, {
-      text: `💀 *Oponente indisponível:* @${getNumber(defender)}\n_Esse participante não tem lobos vivos; escolha outro oponente._`,
-      mentions: [defender]
-    }, { quoted: msg });
+    return refuse({
+      text: `💀 *Oponente indisponível:* ${tagOf(defender)}\n_Esse participante não tem lobos vivos; escolha outro oponente._`,
+      mentions: realOnly([defender])
+    });
   }
 
   const defUser = db.getUser(defender);
@@ -216,20 +230,23 @@ async function atacar(sock, ctx) {
   activeBattles.add(jid+':'+defender);
   try {
 
-  // Anunciar batalha
-  await sock.sendMessage(jid, {
-    text: card('⚔️ BATALHA INICIADA', [
-      `🗡️ *Atacante:* @${getNumber(sender)}`,
-      `🛡️ *Defensor:* @${getNumber(defender)}`,
-      '_A lua cheia guia as matilhas. Que a batalha comece! 🐺_',
-    ], { tip: '_Aguarde o resultado da batalha._' }),
-    mentions: [sender, defender]
-  });
+  // Anunciar batalha (na incursão do fantasma só o resultado vai ao grupo, para não lotar a conversa)
+  if (!raid) {
+    await sock.sendMessage(jid, {
+      text: card('⚔️ BATALHA INICIADA', [
+        `🗡️ *Atacante:* ${tagOf(sender)}`,
+        `🛡️ *Defensor:* ${tagOf(defender)}`,
+        '_A lua cheia guia as matilhas. Que a batalha comece! 🐺_',
+      ], { tip: '_Aguarde o resultado da batalha._' }),
+      mentions: realOnly([sender, defender])
+    });
 
-  await sleep(2000);
+    await sleep(2000);
+  }
 
   // Read fresh strategies after the announcement; mutate all results atomically.
-  let result, goldPrize=0, totemActivated=false;
+  let result, goldPrize=0, totemActivated=false, reborn=false;
+  const ghostFight = ghostOf().isGhost(sender) || ghostOf().isGhost(defender);
   db.db.transaction(()=>{
   db.db.prepare('INSERT INTO users(jid,name) VALUES (?,?) ON CONFLICT(jid) DO NOTHING').run(defender,defName);
   atkStrat=db.getStrategy(sender);defStrat=db.getStrategy(defender);
@@ -263,6 +280,13 @@ async function atacar(sock, ctx) {
     }
   }
 
+  // O fantasma nunca fica fora de combate: renasce das sombras com parte da matilha.
+  if (ghostFight) {
+    const { REBORN_WOLVES } = ghostOf();
+    if (ghostOf().isGhost(sender) && result.atkWolvesAfter <= 0) { result = { ...result, atkWolvesAfter: REBORN_WOLVES }; reborn = true; }
+    if (ghostOf().isGhost(defender) && result.defWolvesAfter <= 0) { result = { ...result, defWolvesAfter: REBORN_WOLVES }; reborn = true; }
+  }
+
   // Atualizar banco
   db.updateWolvesAlive(sender, result.atkWolvesAfter);
   db.updateWolvesAlive(defender, result.defWolvesAfter);
@@ -272,19 +296,23 @@ async function atacar(sock, ctx) {
     db.incrementVictoryStats(sender);
     db.updateBattleResult(sender, 1, 0);
     db.updateBattleResult(defender, 0, 1);
-    goldPrize = Math.floor(50 + Math.random() * 50);
-    db.addGold(sender, goldPrize);
+    goldPrize = ghostFight ? ghostPrize() : Math.floor(50 + Math.random() * 50);
+    if (!ghostOf().isGhost(sender)) db.addGold(sender, goldPrize);
     const protectedWallet=require('../progression/service').progression().effects(jid,defender).some(effect=>effect.type==='economicShield');
-    const loss=protectedWallet?0:Math.min(db.getUser(defender)?.gold || 0,Math.floor(goldPrize*0.5));
+    // O fantasma não rouba moedas de ninguém.
+    const loss=(protectedWallet||ghostOf().isGhost(sender))?0:Math.min(db.getUser(defender)?.gold || 0,Math.floor(goldPrize*0.5));
     db.addGold(defender,-loss);
     if(loss) db.logGoldTransaction(defender,'battle',loss,'Derrota em batalha');
   } else if (result.winner === 'defender') {
     db.incrementVictoryStats(defender);
     db.updateBattleResult(defender, 1, 0);
     db.updateBattleResult(sender, 0, 1);
-    goldPrize = Math.floor(30 + Math.random() * 30);
-    db.addGold(defender, goldPrize);
+    goldPrize = ghostFight ? ghostPrize() : Math.floor(30 + Math.random() * 30);
+    if (!ghostOf().isGhost(defender)) db.addGold(defender, goldPrize);
   }
+  // Vitória do fantasma não paga nada: ele não tem carteira de verdade.
+  const winnerJid = result.winner === 'attacker' ? sender : result.winner === 'defender' ? defender : null;
+  if (winnerJid && ghostOf().isGhost(winnerJid)) goldPrize = 0;
 
   // Registrar batalha
   db.logBattle({
@@ -295,25 +323,26 @@ async function atacar(sock, ctx) {
   });
 
   db.db.prepare('INSERT INTO persistent_cooldowns VALUES (?,?,?,?) ON CONFLICT(chat_jid,user_jid,action) DO UPDATE SET expires_at=excluded.expires_at').run(battleChat,sender,'battle',Date.now()+BATTLE_TIMEOUT*1000);
-  if(goldPrize) db.logGoldTransaction('battle',result.winner==='attacker'?sender:defender,goldPrize,'Prêmio de batalha');
+  if(goldPrize) db.logGoldTransaction('battle',winnerJid,goldPrize,'Prêmio de batalha');
   })();
 
+  const prizeLine = ghostOf().isGhost(winnerOf(result, sender, defender)) ? `👻 _O fantasma não leva moedas._` : `💰 *Prêmio:* ${mono(`+${goldPrize} WoK coin`)}`;
   const winnerText = result.winner === 'attacker'
-    ? `🏆 *Vitória de @${getNumber(sender)}!*\n💰 *Prêmio:* ${mono(`+${goldPrize} WoK coin`)}`
+    ? `🏆 *Vitória de ${tagOf(sender)}!*\n${prizeLine}`
     : result.winner === 'defender'
-    ? `🛡️ *Defesa vitoriosa de @${getNumber(defender)}!*\n💰 *Prêmio:* ${mono(`+${goldPrize} WoK coin`)}`
+    ? `🛡️ *Defesa vitoriosa de ${tagOf(defender)}!*\n${prizeLine}`
     : `⚖️ *Empate!* _As duas matilhas se igualaram._`;
 
   const moonLabel = moonEffects().battleLabel;
-  const battleExtras = [...(moonLabel ? [moonLabel] : []), ...(totemActivated ? ['🏺 Totem da Ressurreição ativado! Matilha restaurada com 25 lobos.'] : [])];
+  const battleExtras = [...(moonLabel ? [moonLabel] : []), ...(totemActivated ? ['🏺 Totem da Ressurreição ativado! Matilha restaurada com 25 lobos.'] : []), ...(reborn ? [`👻 *${ghostOf().NICK}* renasceu das sombras com ${mono(ghostOf().REBORN_WOLVES)} lobos.`] : [])];
 
   await sock.sendMessage(jid, {
-    text: card('⚔️ RESULTADO DA BATALHA', [
-      `🗡️ *@${getNumber(sender)}*\n${wolfHud(result.atkWolvesAfter)}\n*Perdas:* ${mono(`-${result.defDamage}`)} lobos`,
-      `🛡️ *@${getNumber(defender)}*\n${wolfHud(result.defWolvesAfter)}\n*Perdas:* ${mono(`-${result.atkDamage}`)} lobos`,
+    text: card(raid ? '👻 INCURSÃO DO FANTASMA' : '⚔️ RESULTADO DA BATALHA', [
+      `🗡️ *${tagOf(sender)}*\n${wolfHud(result.atkWolvesAfter)}\n*Perdas:* ${mono(`-${result.defDamage}`)} lobos`,
+      `🛡️ *${tagOf(defender)}*\n${wolfHud(result.defWolvesAfter)}\n*Perdas:* ${mono(`-${result.atkDamage}`)} lobos`,
       block('RESULTADO', [winnerText, flavor(result.winner === 'attacker' ? 'win' : 'loss'), ...battleExtras]),
-    ], { tip: '_Uuuuuuwooooo! 🐺🌕_' }),
-    mentions: [sender, defender]
+    ], { tip: raid ? `_${ghostOf().NICK} ataca a cada 5 minutos. Revide com_ ${command('!atacar')} 🐺` : '_Uuuuuuwooooo! 🐺🌕_' }),
+    mentions: realOnly([sender, defender])
   });
   } finally {
     activeBattles.delete(jid+':'+sender);
@@ -440,7 +469,7 @@ async function infoJogo(sock, ctx) {
       ]),
       block('COMANDOS', [
         `▸ ${command('!mudar estrategia ataque:X defesa:Y contra:Z')}\n_Define sua estratégia de batalha._`,
-        `▸ ${command('!atacar @usuário')}\n_Ataca outro jogador: marque a pessoa, responda a uma mensagem dela ou envie o número._`,
+        `▸ ${command('!atacar @usuário')}\n_Ataca outro jogador: marque a pessoa, responda a uma mensagem dela ou envie o número. Sem marcar ninguém, você enfrenta o fantasma_ *${ghostOf().NICK}* _(_${command('!fantasma')}_)._`,
         `▸ ${command('!lobos')} — _Ver sua matilha._`,
         `▸ ${command('!estrategia')} — _Ver estratégia atual._`,
         `▸ ${command('!curarlobos')} — _Curar lobos._\n*Custo:* ${mono(`${CURE_COST} WoK coin`)}`,

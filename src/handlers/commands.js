@@ -49,6 +49,7 @@ function loadAllCommands() {
   r({name:'resetarlobos',                      description:'Resetar lobos',      category:'lobo',   usage:'!resetarlobos [@usuário]',               example:'!resetarlobos',               handler:wolf.resetarLobos, minLevel:LEVELS.BOT_ADMIN});
   r({name:'infolobos',aliases:['lobosinfo'],   description:'Guia do jogo',       category:'lobo',   usage:'!infolobos',                             example:'!infolobos',                  handler:wolf.infoJogo});
   r({name:'lua',     aliases:['faselua','faseluar','lunafase'], description:'Fase lunar atual e efeitos na batalha', category:'lobo', usage:'!lua', example:'!lua', handler:wolf.fasesDaLua});
+  r({name:'fantasma',aliases:['grim'],description:'Jogador-fantasma do bot: status e incursões',category:'lobo',usage:'!fantasma [on|off]',example:'!fantasma',handler:require('../commands/ghost').fantasma,groupOnly:true});
 
   // Gold
   r({name:'gold',aliases:['wok','wokcoin','saldo','carteira'],description:'Ver saldo de WoK coin',           category:'gold',   usage:'!gold [@usuário]',                       example:'!gold',                       handler:gold.verGold});

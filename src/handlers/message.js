@@ -65,6 +65,7 @@ async function processMessage(sock, msg) {
     if (isGroup) {
       db.upsertActivity(sender, jid);
       db.upsertGroup(jid, '');
+      try { require('../wolves/ghost').watch(sock, jid); } catch { /* o fantasma nunca atrapalha a conversa */ }
     }
 
     bus.emit(EVENTS.MESSAGE_RECEIVED, { sender, jid, isGroup, body });

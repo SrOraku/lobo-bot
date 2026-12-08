@@ -60,7 +60,7 @@ const CATEGORY_ALIASES = {
   eventosalcateia: 'liga',
 };
 const GROUPS = {
-  alcateia: 'estrategia mudar atacar lobos ranklobos curarlobos infolobos',
+  alcateia: 'estrategia mudar atacar lobos ranklobos curarlobos infolobos fantasma',
   adm: 'ativacoes ban unban mute unmute kick add promover rebaixar abrirgrupo fechargrupo antilink antifake anticontato antimarcacao antiinatividade limparinatividade marcartodos resetarlobos agendarmensagem autoreply removeautoreply',
   economia: 'gold enviargold rankgold daily loja comprar premiun',
   rp: 'level perfil ranking',
