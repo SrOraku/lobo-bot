@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createLimiter } = require('./auth');
 const { maskIp, maskPhone } = require('./audit');
+const { PanelError } = require('./errors');
 
 const UI_DIR = path.join(__dirname, 'ui');
 const MAX_BODY = 4096;
@@ -45,7 +46,7 @@ function parseCookies(header) {
   return jar;
 }
 
-function createPanelServer({ auth, audit, status, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
+function createPanelServer({ auth, audit, status, groups = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
   sessions = { api: 120, exchange: 10, unauthenticated: 60 } } = {}) {
   if (!auth || !audit || !status) throw new TypeError('auth, audit e status são obrigatórios');
   let ui = assets;
@@ -55,6 +56,7 @@ function createPanelServer({ auth, audit, status, publicUrl = '', allowHttp = fa
   const exchangeLimiter = createLimiter({ max: sessions.exchange, windowMs: 60_000, now });
   const exchangeGlobal = createLimiter({ max: sessions.exchange * 6, windowMs: 60_000, now, maxKeys: 1 });
   const apiLimiter = createLimiter({ max: sessions.api, windowMs: 60_000, now });
+  const writeLimiter = createLimiter({ max: sessions.write ?? 30, windowMs: 60_000, now });
   const anonLimiter = createLimiter({ max: sessions.unauthenticated, windowMs: 60_000, now });
   const log = (level, code, message) => logger?.[level]?.({ component: 'panel', code }, message);
 
@@ -79,7 +81,7 @@ function createPanelServer({ auth, audit, status, publicUrl = '', allowHttp = fa
     res.end(payload);
   }
   const json = (res, code, value, headers = {}) => send(res, code, JSON.stringify(value), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
-  const fail = (res, code, error, headers = {}) => json(res, code, { error }, headers);
+  const fail = (res, code, error, headers = {}, message) => json(res, code, message ? { error, message } : { error }, headers);
 
   const cookieHeader = (value, maxAge) => [
     `${cookieName()}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`, ...(secure() ? ['Secure'] : []),
@@ -179,6 +181,31 @@ function createPanelServer({ auth, audit, status, publicUrl = '', allowHttp = fa
     }
     if (pathname === '/api/dashboard' && method === 'GET') return json(res, 200, await status.dashboard());
     if (pathname === '/api/audit' && method === 'GET') return json(res, 200, { entries: audit.recent(40) });
+
+    // ---- grupos e ativações (mesmo gerenciador do WhatsApp; toda alteração tem preview + confirmação) ----
+    if (pathname.startsWith('/api/groups')) {
+      if (!groups) return fail(res, 404, 'nao_disponivel');
+      const actor = { phone: session.phone, sessionId: session.publicId };
+      try {
+        if (pathname === '/api/groups' && method === 'GET') return json(res, 200, { groups: groups.list() });
+        if (pathname === '/api/groups/detail' && method === 'GET') return json(res, 200, await groups.detail(url.searchParams.get('jid')));
+        if ((pathname === '/api/groups/preview' || pathname === '/api/groups/apply') && method === 'POST') {
+          if (!writeLimiter.take(session.key)) return fail(res, 429, 'limite', { 'retry-after': String(writeLimiter.retryAfter(session.key)) });
+          const body = await readJson(req);
+          if (pathname === '/api/groups/preview') return json(res, 200, await groups.preview(body, actor));
+          const done = await groups.apply(body, actor);
+          audit.record(session.phone, 'panel.group_change', { group: done.jid, features: done.request.features.map(f => `${f.id}:${f.enabled ? 'on' : 'off'}`).join(','),
+            bot: done.request.bot === undefined ? undefined : done.request.bot ? 'on' : 'off', options: Object.keys(done.request.options).length ? JSON.stringify(done.request.options) : undefined, ip: maskIp(ip) });
+          return json(res, 200, { ok: true, changed: done.changed, unchanged: done.unchanged, group: done.jid });
+        }
+      } catch (error) {
+        if (error instanceof PanelError) {
+          if (pathname.endsWith('/apply') || error.status === 403 || error.status === 422) audit.record(session.phone, 'panel.group_change_refused', { code: error.code, ip: maskIp(ip) });
+          return fail(res, error.status, error.code, {}, error.message);
+        }
+        throw error;
+      }
+    }
     if (pathname === '/api/sessions' && method === 'GET') {
       return json(res, 200, { sessions: auth.list(session.phone).map(s => ({ id: s.id, createdAt: s.createdAt, lastSeen: s.lastSeen, expiresAt: s.expiresAt, ip: s.ip, current: s.id === session.publicId })) });
     }

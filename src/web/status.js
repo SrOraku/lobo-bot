@@ -56,8 +56,6 @@ function licenseView({ configured, lastAuthorizedAt, graceMs, now }) {
 // Funções que o painel ainda NÃO tem. A interface mostra esta lista como está: nada de botão que finge funcionar.
 const UNAVAILABLE = [
   { id: 'comandos', label: 'Estatísticas de comandos', note: 'o bot ainda não guarda contagem de uso por comando' },
-  { id: 'grupos', label: 'Gerenciar grupos', note: 'chega em uma fase seguinte, com confirmação' },
-  { id: 'ativacoes', label: 'Central de ativações', note: 'chega em uma fase seguinte, usando o mesmo gerenciador do WhatsApp' },
   { id: 'economia', label: 'Economia (WoK, investimentos)', note: 'ainda não disponível' },
   { id: 'alcateias', label: 'Alcateias, clãs e territórios', note: 'ainda não disponível' },
   { id: 'administracao', label: 'Administração (donos, permissões, backups)', note: 'ainda não disponível' },
@@ -79,7 +77,7 @@ function createStatus({ db, getConnection = () => ({ state: 'desconhecido' }), u
       activations: (() => {
         try {
           return db.prepare("SELECT a.id,a.feature,a.previous_state,a.new_state,a.actor,a.created_at,g.name AS grupo FROM activation_audit a LEFT JOIN groups g ON g.jid=a.group_jid ORDER BY a.id DESC LIMIT 10").all()
-            .map(r => ({ id: r.id, feature: String(r.feature).slice(0, 40), from: r.previous_state, to: r.new_state, by: maskPhone(r.actor), group: String(r.grupo || 'grupo').slice(0, 40), at: r.created_at }));
+            .map(r => ({ id: r.id, feature: String(r.feature).slice(0, 40), from: r.previous_state, to: r.new_state, by: maskPhone(r.actor), via: String(r.actor).endsWith('#painel') ? 'painel' : 'whatsapp', group: String(r.grupo || 'grupo').slice(0, 40), at: r.created_at }));
         } catch (error) { warn(error.code || 'PANEL_QUERY_FAILED'); return []; }
       })(),
     };

@@ -1,17 +1,38 @@
-# Painel web do Lobo Bot — Fase 1
+# Painel web do Lobo Bot — Fases 1 e 2
 
-Painel administrativo aberto no navegador (celular ou computador), só para donos. A **Fase 1 é somente leitura**: mostra o estado do bot e gerencia os próprios acessos. Nenhuma configuração, economia, grupo ou permissão do bot é alterada por ele.
+Painel administrativo aberto no navegador (celular ou computador), só para donos.
+
+- **Fase 1 (somente leitura):** estado do bot e gestão dos próprios acessos.
+- **Fase 2 (Grupos e Central de ativações):** além de ler, o dono pode alterar **as ativações de um grupo** — e somente isso. Economia, alcateias, permissões, donos, backups e demais dados continuam fora do alcance do painel.
 
 ## O que existe e o que ainda não existe
 
-| Disponível na Fase 1 | Ainda NÃO existe (aparece como "em breve" no painel) |
+| Disponível agora | Ainda NÃO existe (aparece como "em breve" no painel) |
 | --- | --- |
-| Login por link temporário enviado no privado (`!painel`) | Gerenciar grupos |
-| Dashboard: conexão, versão/commit, tempo ligado, grupos registrados, usuários, ativos em 24 h, banco, memória e CPU (gráfico de 30 min), licença | Central de ativações |
-| Atividade recente de ativações (lida do registro que o bot já mantém) | Economia (WoK, investimentos) |
-| Sessões abertas e encerramento individual | Alcateias, clãs e territórios |
-| Auditoria das ações do painel | Administração (donos, permissões, backups) |
-| | Estatísticas de comandos (o bot ainda não guarda essa contagem) |
+| Login por link temporário enviado no privado (`!painel`) | Economia (WoK, investimentos) |
+| Dashboard: conexão, versão/commit, tempo ligado, grupos registrados, usuários, ativos em 24 h, banco, memória e CPU (gráfico de 30 min), licença | Alcateias, clãs e territórios |
+| Atividade recente de ativações, com a origem da mudança (painel ou WhatsApp) | Administração (donos, permissões, backups) |
+| Sessões abertas e encerramento individual | Estatísticas de comandos (o bot ainda não guarda essa contagem) |
+| Auditoria das ações do painel | |
+| **Grupos:** lista com busca (bot ligado/pausado, recursos ligados, ativos em 24 h, última atividade) | |
+| **Central de ativações por grupo:** todos os recursos por categoria, ligar/desligar, opções (modo do AntiLink, dias de inatividade), liga/desliga do bot no grupo, histórico do grupo | |
+
+## Central de ativações (Fase 2)
+
+**Mesmas regras do WhatsApp.** O painel não tem regra própria: ele chama o mesmo gerenciador de ativações do `!ativar`/`!desativar` (`src/activations/manager.js`) e o mesmo repositório (`group_activations`). Dependências (desligar `xp` desliga `level`), incompatibilidades, exigência de bot admin e valores válidos das opções são decididos por esse gerenciador. Uma mudança feita no painel vale no WhatsApp na hora, e vice-versa; não existe segundo banco nem cópia da configuração.
+
+**Fluxo em duas etapas, com confirmação.**
+1. Você marca o que quer mudar. Nada é aplicado ainda (a barra mostra "N alterações pendentes").
+2. **Revisar e aplicar** faz uma *simulação* com o próprio gerenciador, sem gravar nada, e mostra a lista exata: cada recurso (inclusive os desligados/ligados **em cascata**), opções, bot e avisos (por exemplo, modo "remover membro").
+3. **Confirmar e aplicar** grava. A confirmação vale **90 segundos**, é de **uso único**, pertence à sessão e ao dono que fez a revisão e é recusada se o grupo mudou depois da revisão (por exemplo, alguém mexeu pelo WhatsApp): nesse caso nada é aplicado e a tela pede para revisar de novo.
+
+**Auditoria.** Cada mudança gera: (a) as linhas normais de `activation_audit` (as mesmas do WhatsApp), com o ator terminando em `#painel` para distinguir a origem; (b) uma linha `panel.group_change` em `security_audit`. Recusas ficam como `panel.group_change_refused`. O histórico do grupo no painel mostra o número mascarado e a origem.
+
+**Só leitura no painel (de propósito).** Os recursos da categoria **LOBO SECURITY** aparecem, mas travados: eles dependem do contexto ao vivo do grupo (permissões atuais e administradores) que o painel não tem. Altere-os pelo WhatsApp (`!ativacoes`). O painel mostra isso em vez de fingir que funciona.
+
+**Isolamento.** O grupo precisa ser um JID `...@g.us` já conhecido pelo bot; um grupo desconhecido é recusado sem criar linha alguma. Cada pedido altera um único grupo (no máximo 20 recursos) e o grupo vem do servidor, nunca do token de confirmação.
+
+**Admin do bot.** O painel consulta o WhatsApp (com limite de tempo e cache de 60 s) para dizer se o bot é administrador do grupo. Se não conseguir saber, mostra "não consegui confirmar" — nunca assume "sim".
 
 ## Como o acesso funciona
 
@@ -69,14 +90,17 @@ A versão com o painel tem mais de 500 arquivos gerenciados. O atualizador atual
 
 ## O que o painel nunca faz
 
-Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. O único dado que ele escreve é o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
+Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. Os únicos dados que ele escreve são: (1) as ativações do grupo escolhido, pelo gerenciador oficial (`group_activations`, `activation_audit` e o espelho nas colunas legadas de `groups` que o próprio gerenciador já mantém) e (2) o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
 
-## Limitações conhecidas da Fase 1
+## Limitações conhecidas
 
 - As sessões ficam na memória: reiniciar o bot (inclusive por `!atualizar`) desconecta o painel; é só pedir outro link.
 - O texto do link continua no histórico do chat privado até você apagá-lo; ele já não vale depois de usado ou de 5 minutos.
-- Só donos. Admins de grupo ainda não têm acesso.
-- Sem confirmação extra por código no WhatsApp: desnecessária enquanto o painel é só leitura; será proposta antes de qualquer operação sensível.
+- Só donos. Admins de grupo ainda não têm acesso (decisão padrão desta fase: reduz o risco; pode ser reavaliada).
+- A confirmação das mudanças é feita dentro do painel (duas etapas). **Não** há código de confirmação enviado ao WhatsApp.
+- Recursos da LOBO SECURITY só mudam pelo WhatsApp.
+- Não há "ativar tudo" em massa nem edição de vários grupos de uma vez: um grupo por vez.
+- Os testes automatizados usam o gerenciador e o banco reais do bot em memória, e as telas foram conferidas em navegador real com dados fictícios. **Não foi testado com um grupo real do WhatsApp conectado**: a consulta "o bot é admin" depende da conexão ao vivo e só foi exercitada com um simulador.
 - Nenhuma auditoria de segurança independente foi feita; os testes são os do projeto.
 
 ## Resolução de problemas
