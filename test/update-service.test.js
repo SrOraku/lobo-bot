@@ -315,3 +315,19 @@ test('só o processo novo confirma a atualização, e só uma vez, dizendo o com
   assert.equal(sent.length, 2); await assert.rejects(fs.lstat(path.join(f.root, 'updates/restart-notice.json')), { code: 'ENOENT' });
   assert.equal(await deliverRestartNotice(sock, { root: f.root, bootSha: sha }), false, 'sem aviso pendente não faz nada');
 });
+
+test('o runtime entrega a confirmação da atualização ao conectar (sem isso ninguém sabe que o código novo subiu)', async () => {
+  const runtime = await fs.readFile(path.join(__dirname, '../src/runtime.js'), 'utf8');
+  const hook = runtime.indexOf("deliverRestartNotice(currentSocket)");
+  assert.ok(hook > 0, 'runtime.js precisa chamar deliverRestartNotice');
+  assert.ok(hook > runtime.indexOf("type: 'lobo:ready'") && hook < runtime.indexOf('await announceOnline('), 'depois de pronto e antes dos avisos de entrada');
+});
+
+test('o status não fica preso quando o GitHub não responde', async t => {
+  const f = await fixture(t), warnings = [];
+  const service = new UpdateService({ root: f.root, head: () => new Promise(() => {}), remoteTimeoutMs: 20, logger: { warn: (...args) => warnings.push(args) } });
+  const started = Date.now();
+  assert.equal(await service.remote(), null);
+  assert.ok(Date.now() - started < 2000);
+  assert.equal(warnings[0][0].code, 'REMOTE_HEAD_TIMEOUT');
+});

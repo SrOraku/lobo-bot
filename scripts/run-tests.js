@@ -63,7 +63,7 @@ function readCgroup() {
 
 // ── mensagens seguras (sem caminhos da máquina, sem segredos) ──
 function clean(text, root = process.cwd()) {
-  return String(text ?? '').split('\n').slice(0, 3).join(' ⏎ ')
+  return String(text ?? '').split('\n').map(line => line.trim()).filter(Boolean).slice(0, 3).join(' ⏎ ')
     .split(root).join('<raiz>').split(os.homedir()).join('~').split(os.tmpdir()).join('<tmp>')
     .replace(/((?:key|token|secret|senha|password|authorization)\s*[=:]\s*)\S+/gi, '$1***')
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 300);

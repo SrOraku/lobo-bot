@@ -134,6 +134,7 @@ test('executor: mensagens de erro saem sem caminhos da máquina nem segredos', (
   assert.ok(!text.includes(process.cwd())); assert.ok(text.includes('<raiz>/src/a.js'));
   assert.ok(!/abc123|9999/.test(text)); assert.ok(!text.includes('quarta'), 'só as primeiras linhas');
   assert.ok(runner.clean('x'.repeat(2000)).length <= 300);
+  assert.equal(runner.clean('Expected values to be strictly equal:\n\n2 !== 3\n'), 'Expected values to be strictly equal: ⏎ 2 !== 3', 'linhas em branco não viram ruído');
   assert.match(runner.stderrReason('Error: ENOENT: no such file or directory, open \'docs/X.md\'\n    at read (node:fs:1)\nNode.js v24.0.0'), /^Error: ENOENT/);
   assert.match(runner.stderrReason(''), /encerrado de repente/);
 });

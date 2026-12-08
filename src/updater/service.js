@@ -153,9 +153,9 @@ function childEnvironment() {
 }
 
 class UpdateService {
-  constructor({ root = DEFAULT_ROOT, snapshot = githubSnapshot, run = execute, head = remoteHead, bootSha,
+  constructor({ root = DEFAULT_ROOT, snapshot = githubSnapshot, run = execute, head = remoteHead, bootSha, remoteTimeoutMs = 6000,
     nodeVersion = process.versions.node, logger = console } = {}) {
-    this.root = path.resolve(root); this.snapshot = snapshot; this.run = run; this.head = head;
+    this.root = path.resolve(root); this.snapshot = snapshot; this.run = run; this.head = head; this.remoteTimeoutMs = remoteTimeoutMs;
     this.nodeVersion = nodeVersion; this.logger = logger; this.running = false; this.needsRestart = false;
     this.directory = path.join(this.root, 'updates');
     this.bootSha = bootSha !== undefined ? bootSha : this.root === DEFAULT_ROOT ? BOOT_SHA : readStateSha(this.root);
@@ -175,7 +175,12 @@ class UpdateService {
   async remote() {
     if (this.remoteCache && Date.now() - this.remoteCache.at < 60_000) return this.remoteCache.sha;
     let sha = null;
-    try { sha = await this.head(); } catch (error) { this.logger.warn?.({ component: 'updater', code: error.code || 'REMOTE_HEAD_FAILED' }, 'Não foi possível consultar o commit mais recente no GitHub.'); }
+    let timer;
+    try {
+      // O !atualizar status não pode ficar preso esperando o GitHub: sem resposta em poucos segundos, segue sem o commit remoto.
+      sha = await Promise.race([this.head(), new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(Error('REMOTE_HEAD_TIMEOUT'), { code: 'REMOTE_HEAD_TIMEOUT' })), this.remoteTimeoutMs); })]);
+    } catch (error) { this.logger.warn?.({ component: 'updater', code: error.code || 'REMOTE_HEAD_FAILED' }, 'Não foi possível consultar o commit mais recente no GitHub.'); }
+    finally { clearTimeout(timer); }
     if (sha) this.remoteCache = { at: Date.now(), sha };
     return sha;
   }
