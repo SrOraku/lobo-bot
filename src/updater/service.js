@@ -44,9 +44,23 @@ function describeFailure(error, stage) {
   else if (['ENOTFOUND','EAI_AGAIN','ETIMEDOUT','ECONNRESET','ECONNREFUSED','ECONNABORTED','ERR_NETWORK'].includes(code)) reason = 'Falha de rede ao acessar o GitHub ou o registro npm.';
   else if (stage === 'instalação de dependências') reason = 'O npm não conseguiu instalar as dependências. Consulte o erro npm no console da hospedagem.';
   else if (stage === 'verificação de inicialização') reason = 'A versão preparada falhou na verificação de inicialização; ela não foi aplicada.';
+  const tests = failedTests(stage, error);
   return { stage, code: code || (status ? 'HTTP_' + status : 'UPDATE_FAILED'), reason,
     ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {}),
-    ...(managedPath(error.updateFile) ? { file: error.updateFile } : {}) };
+    ...(managedPath(error.updateFile) ? { file: error.updateFile } : {}),
+    ...(tests.length ? { tests } : {}) };
+}
+
+// Nos testes críticos, diz quais arquivos de teste reprovaram (só caminhos de teste conhecidos, nunca o texto bruto do erro).
+function failedTests(stage, error) {
+  if (stage !== 'testes críticos') return [];
+  const found = [];
+  for (const line of String(error.stdout || '').split('\n')) {
+    const match = /^not ok \d+ - ((?:test|addons\/[\w-]+\/test)\/[\w./-]{1,90}\.[cm]?js)\s*$/.exec(line);
+    if (match && !found.includes(match[1])) found.push(match[1]);
+    if (found.length === 3) break;
+  }
+  return found;
 }
 
 async function exists(file) { try { await fs.lstat(file); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } }
@@ -199,7 +213,7 @@ class UpdateService {
       this.logger.error?.(diagnostic, 'Falha na atualização do bot.');
       await atomicWrite(path.join(this.directory, 'last-error.json'), JSON.stringify({ ...diagnostic, at: new Date().toISOString() }), 0o600).catch(() => {});
       if (error instanceof UpdateError) throw error;
-      throw new UpdateError(`Etapa: ${diagnostic.stage}. Código: ${diagnostic.code}.${diagnostic.file ? ` Arquivo: ${diagnostic.file}.` : ''} ${diagnostic.reason} Os arquivos anteriores foram preservados.`, diagnostic.code);
+      throw new UpdateError(`Etapa: ${diagnostic.stage}. Código: ${diagnostic.code}.${diagnostic.file ? ` Arquivo: ${diagnostic.file}.` : ''}${diagnostic.tests ? ` Testes que falharam: ${diagnostic.tests.join(', ')}.` : ''} ${diagnostic.reason} Os arquivos anteriores foram preservados.`, diagnostic.code);
     } finally {
       if (stage) await fs.rm(stage, { recursive: true, force: true }).catch(() => {});
       if (lock) {
