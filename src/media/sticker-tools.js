@@ -3,6 +3,7 @@
 // do WhatsApp e pacote/autor gravados no EXIF da figurinha.
 const config = require('../config');
 const { setStickerMetadata } = require('./webp-exif');
+const { renderSignature } = require('../stickers/signature');
 
 const DEFAULT_PACK = '{bot}';
 const DEFAULT_AUTHOR = 'Pedido por {nome}';
@@ -18,12 +19,26 @@ function fillTemplate(template, values) {
   return String(template ?? '').replace(PLACEHOLDER, (_, key) => String(values[key.toLowerCase()] ?? '')).replace(/\s+/gu, ' ').trim();
 }
 
-// Monta pacote e autor a partir de STICKER_PACK/STICKER_AUTHOR (ou dos
-// textos passados em `overrides`). O nome do grupo só é consultado quando
-// algum modelo usa {grupo}, para não gastar uma chamada ao WhatsApp à toa.
+// Modelos de grupo (!legendafig) valem antes do .env; só consulta o banco em grupos.
+function groupTemplates(ctx) {
+  if (!String(ctx.jid || '').endsWith('@g.us')) return null;
+  return require('../stickers/settings').settingsFor(ctx.jid);
+}
+
+async function groupName(sock, ctx) {
+  if (!String(ctx.jid || '').endsWith('@g.us')) return 'Chat privado';
+  const known = ctx.groupName || require('../utils/group-names').groupNames.nameOf(ctx.jid);
+  if (known) return known;
+  try { return (await sock.groupMetadata(ctx.jid))?.subject || 'Grupo'; } catch { return 'Grupo'; }
+}
+
+// Monta pacote e autor: texto passado em `overrides`, depois o modelo do grupo,
+// depois STICKER_PACK/STICKER_AUTHOR. Aceita {grupo} e #nomegp#; o nome do grupo
+// só é consultado quando algum modelo o usa, para não gastar uma chamada à toa.
 async function metadataFor(sock, ctx = {}, overrides = {}) {
-  const pack = overrides.packname || config.get('STICKER_PACK') || DEFAULT_PACK;
-  const author = overrides.author || config.get('STICKER_AUTHOR') || DEFAULT_AUTHOR;
+  const group = overrides.packname && overrides.author ? null : groupTemplates(ctx);
+  const pack = overrides.packname || group?.pack || config.get('STICKER_PACK') || DEFAULT_PACK;
+  const author = overrides.author || group?.author || config.get('STICKER_AUTHOR') || DEFAULT_AUTHOR;
   const values = {
     nome: ctx.pushName || ctx.user?.name || 'Lobo',
     bot: config.get('BOT_NAME'),
@@ -31,13 +46,8 @@ async function metadataFor(sock, ctx = {}, overrides = {}) {
     data: today(overrides.now),
     grupo: '',
   };
-  if (/\{grupo\}/iu.test(pack + '\n' + author)) {
-    values.grupo = 'Chat privado';
-    if (String(ctx.jid || '').endsWith('@g.us')) {
-      try { values.grupo = (await sock.groupMetadata(ctx.jid))?.subject || 'Grupo'; } catch { values.grupo = 'Grupo'; }
-    }
-  }
-  return { packname: fillTemplate(pack, values) || values.bot, author: fillTemplate(author, values), emojis: overrides.emojis || [] };
+  if (/\{grupo\}|#nomegp#/iu.test(pack + '\n' + author)) values.grupo = await groupName(sock, ctx);
+  return { packname: renderSignature(pack, values) || values.bot, author: renderSignature(author, values), emojis: overrides.emojis || [] };
 }
 
 // "!s pacote | autor" — texto livre; marcadores também valem aqui.

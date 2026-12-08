@@ -1,0 +1,432 @@
+{
+  "version": 1,
+  "about": "Mídias de lobo com licença verificada (Wikimedia Commons). Cada item traz autor, licença e link da página original.",
+  "pools": {
+    "uivo": [
+      {
+        "id": "commons:Wolf_howling_on_glacial_erratic2.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Wolf_howling_on_glacial_erratic2.jpg/500px-Wolf_howling_on_glacial_erratic2.jpg",
+        "credit": "Jim Peaco for NPS",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_howling_on_glacial_erratic2.jpg"
+      },
+      {
+        "id": "commons:Howling_White_Wolf.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Howling_White_Wolf.jpg/500px-Howling_White_Wolf.jpg",
+        "credit": "Baccharus",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_White_Wolf.jpg"
+      },
+      {
+        "id": "commons:Mexican_wolf_pup_6411046205_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Mexican_wolf_pup_%286411046205%29.jpg/500px-Mexican_wolf_pup_%286411046205%29.jpg",
+        "credit": "U.S. Fish and Wildlife Service Headquarters",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Mexican_wolf_pup_(6411046205).jpg"
+      },
+      {
+        "id": "commons:Wolves_at_Wolf_Park_IN_16775971719_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Wolves_at_Wolf_Park_IN_%2816775971719%29.jpg/500px-Wolves_at_Wolf_Park_IN_%2816775971719%29.jpg",
+        "credit": "Max Goldberg",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolves_at_Wolf_Park_IN_(16775971719).jpg"
+      },
+      {
+        "id": "commons:Howling_wolf.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Howling_wolf.jpg/500px-Howling_wolf.jpg",
+        "credit": "Fool4myCanon",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_wolf.jpg"
+      },
+      {
+        "id": "commons:Howling_wolf_1.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Howling_wolf_1.jpg/500px-Howling_wolf_1.jpg",
+        "credit": "Kikimora mashenka",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_wolf_1.jpg"
+      },
+      {
+        "id": "commons:-7237-_Howling_wolf_20823670579_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/-7237-_Howling_wolf_%2820823670579%29.jpg/500px--7237-_Howling_wolf_%2820823670579%29.jpg",
+        "credit": "zoofanatic",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:-7237-_Howling_wolf_(20823670579).jpg"
+      },
+      {
+        "id": "commons:Howling_White_Wolf_cropped_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Howling_White_Wolf_%28cropped%29.jpg/500px-Howling_White_Wolf_%28cropped%29.jpg",
+        "credit": "Baccharus",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_White_Wolf_(cropped).jpg"
+      },
+      {
+        "id": "commons:Wolf_598.JPG",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Wolf_598.JPG/500px-Wolf_598.JPG",
+        "credit": "Gunnar Ries",
+        "license": "CC BY-SA 2.5",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_598.JPG"
+      },
+      {
+        "id": "commons:Canis_lupus_arctos_howling.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Canis_lupus_arctos_howling.jpg/500px-Canis_lupus_arctos_howling.jpg",
+        "credit": "plenty.r.",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Canis_lupus_arctos_howling.jpg"
+      },
+      {
+        "id": "commons:Wolf_-_Cotswold_Wildlife_Park_29149504296_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Wolf_-_Cotswold_Wildlife_Park_%2829149504296%29.jpg/500px-Wolf_-_Cotswold_Wildlife_Park_%2829149504296%29.jpg",
+        "credit": "Airwolfhound",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_-_Cotswold_Wildlife_Park_(29149504296).jpg"
+      },
+      {
+        "id": "commons:Wolves_48842574191_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Wolves_%2848842574191%29.jpg/500px-Wolves_%2848842574191%29.jpg",
+        "credit": "Jennifer C.",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolves_(48842574191).jpg"
+      },
+      {
+        "id": "commons:Gray_wolf_roar_18626107084_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Gray_wolf_roar_%2818626107084%29.jpg/500px-Gray_wolf_roar_%2818626107084%29.jpg",
+        "credit": "nakashi",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Gray_wolf_roar_(18626107084).jpg"
+      },
+      {
+        "id": "commons:Wolf_Bridger-Teton_NF_USDA_FS_26000012270_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Wolf_Bridger-Teton_NF_USDA_FS_%2826000012270%29.jpg/500px-Wolf_Bridger-Teton_NF_USDA_FS_%2826000012270%29.jpg",
+        "credit": "Intermountain Region US Forest Service",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_Bridger-Teton_NF_USDA_FS_(26000012270).jpg"
+      }
+    ],
+    "retrato": [
+      {
+        "id": "commons:Howling_White_Wolf.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Howling_White_Wolf.jpg/500px-Howling_White_Wolf.jpg",
+        "credit": "Baccharus",
+        "license": "CC BY 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_White_Wolf.jpg"
+      },
+      {
+        "id": "commons:Wolf_-_Cotswold_Wildlife_Park_29149504296_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Wolf_-_Cotswold_Wildlife_Park_%2829149504296%29.jpg/500px-Wolf_-_Cotswold_Wildlife_Park_%2829149504296%29.jpg",
+        "credit": "Airwolfhound",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_-_Cotswold_Wildlife_Park_(29149504296).jpg"
+      },
+      {
+        "id": "commons:Sparrow_Female_Gray_Wolf_Wolf_Park_51096447043_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851096447043%29.jpg/500px-Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851096447043%29.jpg",
+        "credit": "Raed Mansour",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sparrow,_Female_Gray_Wolf,_Wolf_Park_(51096447043).jpg"
+      },
+      {
+        "id": "commons:Niko_Male_Gray_Wolf_Wolf_Park_51095894206_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/Niko%2C_Male_Gray_Wolf%2C_Wolf_Park_%2851095894206%29.jpg/500px-Niko%2C_Male_Gray_Wolf%2C_Wolf_Park_%2851095894206%29.jpg",
+        "credit": "Raed Mansour",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Niko,_Male_Gray_Wolf,_Wolf_Park_(51095894206).jpg"
+      },
+      {
+        "id": "commons:Sparrow_Female_Gray_Wolf_Wolf_Park_51095983734_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851095983734%29.jpg/500px-Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851095983734%29.jpg",
+        "credit": "Raed Mansour",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sparrow,_Female_Gray_Wolf,_Wolf_Park_(51095983734).jpg"
+      },
+      {
+        "id": "commons:Howling_wolf.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Howling_wolf.jpg/500px-Howling_wolf.jpg",
+        "credit": "Fool4myCanon",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_wolf.jpg"
+      },
+      {
+        "id": "commons:Howling_wolf_1.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Howling_wolf_1.jpg/500px-Howling_wolf_1.jpg",
+        "credit": "Kikimora mashenka",
+        "license": "CC BY 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_wolf_1.jpg"
+      },
+      {
+        "id": "commons:-7237-_Howling_wolf_20823670579_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/-7237-_Howling_wolf_%2820823670579%29.jpg/500px--7237-_Howling_wolf_%2820823670579%29.jpg",
+        "credit": "zoofanatic",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:-7237-_Howling_wolf_(20823670579).jpg"
+      },
+      {
+        "id": "commons:Tierpark_Wolf_Hellabrunn_20.gif",
+        "kind": "image",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Tierpark_Wolf_Hellabrunn_20.gif",
+        "credit": "Contxt instructed by Tierpark Hellabrunn",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tierpark_Wolf_Hellabrunn_20.gif"
+      }
+    ],
+    "olhar": [
+      {
+        "id": "commons:Niko_Male_Gray_Wolf_Wolf_Park_51095894206_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/Niko%2C_Male_Gray_Wolf%2C_Wolf_Park_%2851095894206%29.jpg/500px-Niko%2C_Male_Gray_Wolf%2C_Wolf_Park_%2851095894206%29.jpg",
+        "credit": "Raed Mansour",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Niko,_Male_Gray_Wolf,_Wolf_Park_(51095894206).jpg"
+      },
+      {
+        "id": "commons:Sparrow_Female_Gray_Wolf_Wolf_Park_51095983734_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851095983734%29.jpg/500px-Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851095983734%29.jpg",
+        "credit": "Raed Mansour",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sparrow,_Female_Gray_Wolf,_Wolf_Park_(51095983734).jpg"
+      },
+      {
+        "id": "commons:Sparrow_Female_Gray_Wolf_Wolf_Park_51096447043_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851096447043%29.jpg/500px-Sparrow%2C_Female_Gray_Wolf%2C_Wolf_Park_%2851096447043%29.jpg",
+        "credit": "Raed Mansour",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Sparrow,_Female_Gray_Wolf,_Wolf_Park_(51096447043).jpg"
+      },
+      {
+        "id": "commons:Wolf_-_Cotswold_Wildlife_Park_29149504296_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Wolf_-_Cotswold_Wildlife_Park_%2829149504296%29.jpg/500px-Wolf_-_Cotswold_Wildlife_Park_%2829149504296%29.jpg",
+        "credit": "Airwolfhound",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_-_Cotswold_Wildlife_Park_(29149504296).jpg"
+      },
+      {
+        "id": "commons:Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_162387",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_%2816238721901%29.jpg/500px-Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_%2816238721901%29.jpg",
+        "credit": "Yellowstone National Park",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_(16238721901).jpg"
+      },
+      {
+        "id": "commons:Tierpark_Wolf_Hellabrunn_20.gif",
+        "kind": "image",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Tierpark_Wolf_Hellabrunn_20.gif",
+        "credit": "Contxt instructed by Tierpark Hellabrunn",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Tierpark_Wolf_Hellabrunn_20.gif"
+      }
+    ],
+    "filhotes": [
+      {
+        "id": "commons:Mexican_Wolf_Pup_27447950683_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Mexican_Wolf_Pup_%2827447950683%29.jpg/500px-Mexican_Wolf_Pup_%2827447950683%29.jpg",
+        "credit": "Bob Haarmans",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Mexican_Wolf_Pup_(27447950683).jpg"
+      },
+      {
+        "id": "commons:Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b5",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b513a354eab82.jpg/500px-Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b513a354eab82.jpg",
+        "credit": "Garst, Warren, 1922-2016, photographer",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b513a354eab82.jpg"
+      },
+      {
+        "id": "commons:Iberian_Wolf_01.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Iberian_Wolf_01.jpg/500px-Iberian_Wolf_01.jpg",
+        "credit": "Arturo de Frias Marques",
+        "license": "CC BY-SA 3.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Iberian_Wolf_01.jpg"
+      },
+      {
+        "id": "commons:Five_lobo_wolf_pups.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Five_lobo_wolf_pups.jpg/500px-Five_lobo_wolf_pups.jpg",
+        "credit": "Wikimedia Commons",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Five_lobo_wolf_pups.jpg"
+      },
+      {
+        "id": "commons:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_klei",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2802.jpg/500px-Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2802.jpg",
+        "credit": "Jack de Nijs for Anefo / Anefo",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes,_Bestanddeelnr_915-2802.jpg"
+      },
+      {
+        "id": "commons:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_klei",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2803.jpg/500px-Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2803.jpg",
+        "credit": "Jack de Nijs for Anefo / Anefo",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes,_Bestanddeelnr_915-2803.jpg"
+      },
+      {
+        "id": "commons:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_klei",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2804.jpg/500px-Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2804.jpg",
+        "credit": "Jack de Nijs for Anefo / Anefo",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes,_Bestanddeelnr_915-2804.jpg"
+      }
+    ],
+    "neve": [
+      {
+        "id": "commons:Howling_wolf_Blacktail_Deer_Plateau_5f1fac9c-8649-4bf1-a8af-",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Howling_wolf%2C_Blacktail_Deer_Plateau_%285f1fac9c-8649-4bf1-a8af-22dd12590ff8%29.jpg/500px-Howling_wolf%2C_Blacktail_Deer_Plateau_%285f1fac9c-8649-4bf1-a8af-22dd12590ff8%29.jpg",
+        "credit": "Neal Herbert",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Howling_wolf,_Blacktail_Deer_Plateau_(5f1fac9c-8649-4bf1-a8af-22dd12590ff8).jpg"
+      },
+      {
+        "id": "commons:Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_162387",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_%2816238721901%29.jpg/500px-Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_%2816238721901%29.jpg",
+        "credit": "Yellowstone National Park",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Sawtooth_wolf_pup_walking_fence_line_in_Nez_Perce_Pen_(16238721901).jpg"
+      },
+      {
+        "id": "commons:Wolf_howling_on_glacial_erratic2.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Wolf_howling_on_glacial_erratic2.jpg/500px-Wolf_howling_on_glacial_erratic2.jpg",
+        "credit": "Jim Peaco for NPS",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_howling_on_glacial_erratic2.jpg"
+      },
+      {
+        "id": "commons:Wolf_Bridger-Teton_NF_USDA_FS_26000012270_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Wolf_Bridger-Teton_NF_USDA_FS_%2826000012270%29.jpg/500px-Wolf_Bridger-Teton_NF_USDA_FS_%2826000012270%29.jpg",
+        "credit": "Intermountain Region US Forest Service",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_Bridger-Teton_NF_USDA_FS_(26000012270).jpg"
+      }
+    ],
+    "matilha": [
+      {
+        "id": "commons:Mexican_Wolf_Pup_27447950683_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Mexican_Wolf_Pup_%2827447950683%29.jpg/500px-Mexican_Wolf_Pup_%2827447950683%29.jpg",
+        "credit": "Bob Haarmans",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Mexican_Wolf_Pup_(27447950683).jpg"
+      },
+      {
+        "id": "commons:Gray_wolf_roar_18626107084_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Gray_wolf_roar_%2818626107084%29.jpg/500px-Gray_wolf_roar_%2818626107084%29.jpg",
+        "credit": "nakashi",
+        "license": "CC BY-SA 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Gray_wolf_roar_(18626107084).jpg"
+      },
+      {
+        "id": "commons:Five_lobo_wolf_pups.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Five_lobo_wolf_pups.jpg/500px-Five_lobo_wolf_pups.jpg",
+        "credit": "Wikimedia Commons",
+        "license": "Public domain",
+        "source": "https://commons.wikimedia.org/wiki/File:Five_lobo_wolf_pups.jpg"
+      },
+      {
+        "id": "commons:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_klei",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2802.jpg/500px-Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2802.jpg",
+        "credit": "Jack de Nijs for Anefo / Anefo",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes,_Bestanddeelnr_915-2802.jpg"
+      },
+      {
+        "id": "commons:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_klei",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2803.jpg/500px-Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2803.jpg",
+        "credit": "Jack de Nijs for Anefo / Anefo",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes,_Bestanddeelnr_915-2803.jpg"
+      },
+      {
+        "id": "commons:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_klei",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2804.jpg/500px-Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes%2C_Bestanddeelnr_915-2804.jpg",
+        "credit": "Jack de Nijs for Anefo / Anefo",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Zes_zwarte_pups_in_Artis_geboren_Moeder_wolf_met_de_zes_kleintjes,_Bestanddeelnr_915-2804.jpg"
+      },
+      {
+        "id": "commons:Wolf_Moving_Amination.gif",
+        "kind": "video",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Wolf_Moving_Amination.gif",
+        "credit": "Aviram7",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_Moving_Amination.gif"
+      }
+    ],
+    "carinho": [
+      {
+        "id": "commons:Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b5",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b513a354eab82.jpg/500px-Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b513a354eab82.jpg",
+        "credit": "Garst, Warren, 1922-2016, photographer",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Timber_wolf_with_pup_in_grass_-_DPLA_-_0c59566e68dc3e51c77b513a354eab82.jpg"
+      },
+      {
+        "id": "commons:Mexican_Wolf_Pup_27447950683_.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Mexican_Wolf_Pup_%2827447950683%29.jpg/500px-Mexican_Wolf_Pup_%2827447950683%29.jpg",
+        "credit": "Bob Haarmans",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Mexican_Wolf_Pup_(27447950683).jpg"
+      }
+    ],
+    "dormindo": [
+      {
+        "id": "commons:Wolf_Islamabad_Pakistan.jpg",
+        "kind": "image",
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Wolf_Islamabad_Pakistan.jpg/500px-Wolf_Islamabad_Pakistan.jpg",
+        "credit": "Farhan",
+        "license": "CC BY 2.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_Islamabad_Pakistan.jpg"
+      }
+    ],
+    "corrida": [
+      {
+        "id": "commons:Wolf_Moving_Amination.gif",
+        "kind": "video",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Wolf_Moving_Amination.gif",
+        "credit": "Aviram7",
+        "license": "CC BY-SA 4.0",
+        "source": "https://commons.wikimedia.org/wiki/File:Wolf_Moving_Amination.gif"
+      }
+    ]
+  }
+}

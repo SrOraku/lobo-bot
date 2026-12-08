@@ -1,0 +1,31 @@
+'use strict';
+
+// Charadas populares. As respostas aceitas ignoram acento, caixa e pontuação.
+module.exports = Object.freeze([
+  { q: 'O que é, o que é? Quanto mais se tira, maior fica.', answers: ['buraco'] },
+  { q: 'O que é, o que é? Tem cabeça e dentes, mas não é bicho nem gente.', answers: ['alho'] },
+  { q: 'O que é, o que é? Anda com os pés na cabeça.', answers: ['piolho'] },
+  { q: 'O que é, o que é? Quanto mais seca, mais molhada fica.', answers: ['toalha'] },
+  { q: 'O que é, o que é? Sobe quando a chuva desce.', answers: ['guarda chuva', 'guardachuva', 'sombrinha'] },
+  { q: 'O que é, o que é? Tem mangas, mas não tem braços; tem gola, mas não tem pescoço.', answers: ['camisa', 'camiseta', 'blusa', 'casaco'] },
+  { q: 'O que é, o que é? Tem boca e não fala, tem leito e não dorme.', answers: ['rio'] },
+  { q: 'O que é, o que é? Tem cidades, mas não tem casas; tem rios, mas não tem água.', answers: ['mapa'] },
+  { q: 'O que é, o que é? É seu, mas os outros usam mais do que você.', answers: ['nome', 'o nome', 'seu nome'] },
+  { q: 'O que é, o que é? Quanto mais existe, menos se enxerga.', answers: ['escuridao', 'escuro', 'neblina', 'nevoeiro', 'a escuridao'] },
+  { q: 'O que é, o que é? Está sempre por vir, mas nunca chega.', answers: ['amanha', 'o amanha'] },
+  { q: 'O que é, o que é? Se quebra sem nunca ter sido tocado.', answers: ['promessa', 'silencio', 'segredo', 'uma promessa'] },
+  { q: 'O que é, o que é? Tem teclas, mas não abre portas; tem espaço, mas não tem quarto.', answers: ['teclado', 'o teclado'] },
+  { q: 'O que é, o que é? Dá muitas voltas e fica sempre no mesmo lugar.', answers: ['relogio', 'o relogio'] },
+  { q: 'O que é, o que é? Voa sem asas e chora sem olhos.', answers: ['nuvem', 'a nuvem'] },
+  { q: 'O que é, o que é? Sobe e desce sem sair do lugar.', answers: ['escada', 'a escada'] },
+  { q: 'O que é, o que é? Cai em pé e corre deitada.', answers: ['chuva', 'a chuva'] },
+  { q: 'O que é, o que é? Tem coroa, mas não é rei; tem raiz, mas não é planta.', answers: ['dente', 'o dente'] },
+  { q: 'O que é, o que é? Quanto mais quente, mais fresco fica.', answers: ['pao', 'o pao'] },
+  { q: 'O que é, o que é? Fala sem boca e ouve sem ouvidos.', answers: ['eco', 'o eco'] },
+  { q: 'O que é, o que é? Tem muitos olhos, mas não enxerga nada.', answers: ['batata', 'a batata'] },
+  { q: 'O que é, o que é? Uiva para a lua e vive em alcateia.', answers: ['lobo', 'o lobo'] },
+  { q: 'O que é, o que é? Tem cinco dedos, mas não tem vida; esquenta no inverno.', answers: ['luva', 'a luva'] },
+  { q: 'O que é, o que é? Se põe na mesa, se parte e se reparte, mas não se come.', answers: ['baralho', 'cartas', 'o baralho'] },
+  { q: 'O que é, o que é? Doze irmãos dividem o mesmo ano, e cada um fica só um mês.', answers: ['os meses', 'meses', 'mes', 'os meses do ano'] },
+  { q: 'O que é, o que é? Só aumenta e nunca diminui.', answers: ['idade', 'a idade'] },
+]);

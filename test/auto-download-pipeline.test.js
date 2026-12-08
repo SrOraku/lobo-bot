@@ -14,7 +14,7 @@ const SENDER = '5511999999999@s.whatsapp.net';
 
 function fixture(prefix = '$$') {
   const state = { user: {}, antiLink: false, active: true, enabled: true, configured: true };
-  const steps = [], downloads = [], commands = [], sent = [], errors = [];
+  const steps = [], downloads = [], commands = [], sent = [], errors = [], stickers = [];
   const sock = { sendMessage: async (jid, payload, options) => sent.push({ jid, payload, options }) };
   const automatic = createAutoDownload({
     prefix: () => prefix,
@@ -53,6 +53,8 @@ function fixture(prefix = '$$') {
       return true;
     } },
     './autoDownload': { handleAutoDownload: automatic.handle },
+    // Figurinhas automáticas: só registra a chamada; a ordem dos passos acima não muda.
+    './sticker-automation': { handleStickerAutomation: async (connection, msg, ctx) => { stickers.push({ ctx, afterProtection: steps.includes('protection') }); return false; } },
     './autoReply': { handleAutoReply: async () => steps.push('reply') },
     './xp': { handleXP: async () => steps.push('xp') },
     '../activations/message-rules': rules,
@@ -78,7 +80,7 @@ function fixture(prefix = '$$') {
     pushName: 'Jogador', message: body,
   });
   const run = msg => module.exports.handleMessage(sock, msg);
-  return { state, steps, downloads, commands, sent, errors, automatic, sock, message, run };
+  return { state, steps, downloads, commands, sent, errors, stickers, automatic, sock, message, run };
 }
 
 test('real automatic detector receives text and wrapped captions from the message pipeline', async () => {
@@ -180,4 +182,28 @@ test('bot-originated media cannot loop back into automatic downloads', async () 
   assert.equal(handled, false);
   assert.equal(f.downloads.length, 0);
   assert.equal(f.automatic.entries.size, 0);
+});
+
+test('figurinhas automáticas rodam depois da proteção, só em grupos e nunca para mensagem bloqueada', async () => {
+  const f = fixture();
+  await f.run(f.message({ imageMessage: { mimetype: 'image/png' } }, 'photo'));
+  assert.equal(f.stickers.length, 1);
+  assert.equal(f.stickers[0].afterProtection, true);
+  assert.equal(f.stickers[0].ctx.isGroup, true);
+  assert.equal(f.stickers[0].ctx.pushName, 'Jogador');
+  assert.equal(f.stickers[0].ctx.jid, CHAT);
+
+  const blocked = fixture();
+  blocked.state.antiLink = true;
+  await blocked.run(blocked.message({ conversation: 'veja https://chat.whatsapp.com/ABCDEFGH' }, 'blocked'));
+  assert.equal(blocked.stickers.length, 0, 'mensagem removida pela proteção não vira figurinha nem som');
+
+  const priv = fixture();
+  await priv.run(priv.message({ imageMessage: { mimetype: 'image/png' } }, 'private', { remoteJid: SENDER, participant: undefined }));
+  assert.equal(priv.stickers.length, 0);
+
+  const paused = fixture();
+  paused.state.active = false;
+  await paused.run(paused.message({ imageMessage: { mimetype: 'image/png' } }, 'paused'));
+  assert.equal(paused.stickers.length, 0, 'bot pausado no grupo não cria figurinhas');
 });

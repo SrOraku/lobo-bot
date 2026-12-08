@@ -1,5 +1,9 @@
 > **Mídia local:** `!sfundo [sticker|png|contorno|blur|cor]` (recorte de precisão: figurinha + PNG transparente), `!toimg`, `!tomp3`, `!qc`, `!efeito` e `!hidetag` integrados aos menus. Toda figurinha leva pacote e autor de verdade (`STICKER_PACK`/`STICKER_AUTHOR` ou `!s pacote | autor`). [Dependências, modos, remoção local sem Python e limites](src/ui/MIDIA-LOCAL.md).
+>
+> **Estúdio de figurinhas:** `!s` aceita vídeo de até 30 s (a qualidade desce sozinha para caber no WhatsApp); `!roubar AUTOR|NOME` (respondendo a uma figurinha) reassina sem recomprimir; `!legendafig` define a legenda do grupo com `#nomegp#`, `#nomedele#`, `#nomebot#`, `#dono#` e `#data#`; `!ativar autofigurinha` cria figurinhas automáticas; `!figsom` vincula figurinhas a sons curtos (até 20 s, 25 por grupo).
 
+> **Entretenimento:** interações com aceitação (`!beijo`, `!abraco`, `!namorar`, `!duelo`...), medidores fictícios (`!sigma`, `!lobometro`, `!aura`...), rankings de zoeira só com quem participa e rankings de estatísticas reais, sorte e previsões (`!oraculo`, `!destino`), memes e mídias de lobo com crédito e licença, tudo com `!menusocial`. Sem aposta e sem dinheiro real; cada categoria liga e desliga separada (`!brincadeiras on/off`...). `!atacar` também aceita quem for marcado, resposta a uma mensagem ou o número. [Lista completa, consentimento, limites e mídias](docs/ENTRETENIMENTO.md).
+>
 > **LOBO-BOT v1.0.0:** a versão oficial permanece fixa em `1.0.0`; as atualizações são identificadas pelo commit e pela integridade dos arquivos, sem depender de aumentar esse número.
 
 > **Visual simétrico 🌹 & 🐺:** menus, HUDs e mensagens usam molduras de até 26 colunas, valores monoespaçados, saudação por horário e reações temáticas. No painel, escolha `!ativacoes função` e responda `1` para SIM/confirmar ou `2` para NÃO/cancelar. As compatibilidades anteriores permanecem. Veja [o padrão visual, os limites e como continuar em outra conta do ChatGPT](src/ui/README.md).
@@ -254,11 +258,15 @@ module.exports = {
 | Comando | Descrição |
 |---------|-----------|
 | `!mudar estrategia ataque:X defesa:Y contra:Z` | Distribuir 100 lobos |
-| `!atacar @usuário` | Batalha! |
+| `!atacar @usuário` | Batalha! Sem marcar ninguém, você enfrenta o fantasma **Grim** |
 | `!lobos` | Ver sua matilha |
 | `!curarlobos` | Curar (200 Gold) |
 | `!ranklobos` | Ranking |
 | `!infolobos` | Guia completo |
+| `!fantasma [on/off]` | Status do **Grim**, o lobo-fantasma controlado pelo bot (admins ligam/desligam as incursões) |
+| `!perfil grim` | Ficha do fantasma (`!perfil <nick>` também acha qualquer jogador) |
+
+> 👻 **Grim** ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Não rouba nem acumula moedas; o prêmio por vencê-lo é pequeno. Cada grupo tem o seu próprio Grim.
 
 ---
 

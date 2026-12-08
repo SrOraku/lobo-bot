@@ -18,6 +18,9 @@ console.log('🌹 Verificando banco de dados...');
 runMigrations(db);
 db = require('../isolation/sqlite').createScopedDatabase(db);
 
+// O jogador-fantasma do bot nunca entra nos rankings normais (só aparece em !perfil Grim).
+const GHOST = require('../wolves/ghost-identity').JID;
+
 const stmts = {
   getUser:       db.prepare(`SELECT * FROM users WHERE jid=?`),
   upsertUser:    db.prepare(`INSERT INTO users(jid,name)VALUES(?,?) ON CONFLICT(jid) DO UPDATE SET name=excluded.name,last_seen=datetime('now')`),
@@ -26,14 +29,14 @@ const stmts = {
   setBanned:     db.prepare(`UPDATE users SET banned=? WHERE jid=?`),
   setMuted:      db.prepare(`UPDATE users SET muted=? WHERE jid=?`),
   setPremium:    db.prepare(`UPDATE users SET premium=?,premium_until=? WHERE jid=?`),
-  topGold:       db.prepare(`SELECT * FROM users WHERE NOT EXISTS(SELECT 1 FROM universal_wallet_aliases a WHERE a.chat_jid=? AND a.user_jid=users.jid AND a.wallet_jid<>users.jid) ORDER BY gold DESC LIMIT 10`),
-  topLevel:      db.prepare(`SELECT * FROM users ORDER BY level DESC,xp DESC LIMIT 10`),
+  topGold:       db.prepare(`SELECT * FROM users WHERE jid<>'${GHOST}' AND NOT EXISTS(SELECT 1 FROM universal_wallet_aliases a WHERE a.chat_jid=? AND a.user_jid=users.jid AND a.wallet_jid<>users.jid) ORDER BY gold DESC LIMIT 10`),
+  topLevel:      db.prepare(`SELECT * FROM users WHERE jid<>'${GHOST}' ORDER BY level DESC,xp DESC LIMIT 10`),
   getStrategy:   db.prepare(`SELECT * FROM wolf_strategy WHERE jid=?`),
   upsertStrat:   db.prepare(`INSERT INTO wolf_strategy(jid,attack,defense,counter)VALUES(?,?,?,?) ON CONFLICT(jid) DO UPDATE SET attack=excluded.attack,defense=excluded.defense,counter=excluded.counter,updated_at=datetime('now')`),
   setWolves:     db.prepare(`UPDATE wolf_strategy SET wolves_alive=?,updated_at=datetime('now') WHERE jid=?`),
   incrAtk:       db.prepare(`UPDATE wolf_strategy SET total_attacks=total_attacks+1 WHERE jid=?`),
   incrVic:       db.prepare(`UPDATE wolf_strategy SET total_victories=total_victories+1 WHERE jid=?`),
-  topWolves:     db.prepare(`SELECT ws.*,u.name FROM wolf_strategy ws LEFT JOIN users u ON u.jid=ws.jid ORDER BY ws.total_victories DESC LIMIT 10`),
+  topWolves:     db.prepare(`SELECT ws.*,u.name FROM wolf_strategy ws LEFT JOIN users u ON u.jid=ws.jid WHERE ws.jid<>'${GHOST}' ORDER BY ws.total_victories DESC LIMIT 10`),
   updateBattle:  db.prepare(`UPDATE users SET wins=wins+?,losses=losses+?,battles=battles+1 WHERE jid=?`),
   getGroup:      db.prepare(`SELECT * FROM groups WHERE jid=?`),
   upsertGroup:   db.prepare(`INSERT INTO groups(jid,name)VALUES(?,?) ON CONFLICT(jid) DO UPDATE SET name=CASE WHEN excluded.name!='' THEN excluded.name ELSE name END`),

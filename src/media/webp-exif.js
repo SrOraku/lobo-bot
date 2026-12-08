@@ -20,8 +20,9 @@ function invalid(reason) {
 }
 
 function cleanText(value) {
-  // Caracteres de controle quebram a exibição no WhatsApp; corta por ponto de código.
-  return Array.from(String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()).slice(0, TEXT_LIMIT).join('');
+  // Caracteres de controle quebram a exibição no WhatsApp; a quebra de linha (\n)
+  // é a única exceção, pois o nome e o autor podem ter duas linhas. Corta por ponto de código.
+  return Array.from(String(value ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '').trim()).slice(0, TEXT_LIMIT).join('');
 }
 
 function listChunks(webp) {

@@ -8,6 +8,7 @@ const CATEGORY_DESC = {
   jogos: 'Minijogos & torneios',
   alcateia: 'Batalhas & território',
   floresta: 'Ecossistema vivo do grupo',
+  linhagem: 'Filhotes com DNA real',
   midia: 'Músicas & downloads',
   adm: 'Moderação & ordem',
   seguranca: 'Proteção avançada',
@@ -25,6 +26,16 @@ const CATEGORY_DESC = {
   trabalho: 'Missões & renda',
   conquistas: 'Troféus & títulos',
   gartic: 'Desenho coletivo',
+  social: 'Beijo, abraço, namoro e mais',
+  lazer: 'Dados, sorteios e utilidades',
+  medidor: 'Porcentagens fictícias',
+  classificacao: 'Rankings de zoeira e reais',
+  fortuna: 'Sorte, oráculo e destino',
+  baralho: 'Cartas, álbuns e trocas',
+  arenas: 'Partidas entre membros',
+  festa: 'Jogos para o grupo todo',
+  entretenimento: 'Memes, GIFs e fofura',
+  liga: 'Desafios, temporada e hall',
 };
 function getCatalog() {
   return buildCatalog(
@@ -89,6 +100,10 @@ function createMenu({
         sections.push(
           `🌲 _Um ecossistema que vive sozinho: presas, vegetação, lobos selvagens e caçadores mudam a cada hora._\n💧 _As conversas do grupo são a chuva que rega a floresta._\n${p}floresta • 🦌✨ _Equilíbrio duradouro atrai o Cervo Branco._`,
         );
+      if (category === 'linhagem')
+        sections.push(
+          `🧬 _Cada lobo nasce com DNA: genes dominantes e recessivos herdados dos pais._\n🍼 _Dois lobos cinzentos podem ter um filhote branco se ambos guardarem o gene escondido._\n🌲 _Companheiros adultos ajudam nas ações da_ ${p}floresta.`,
+        );
       if (category === 'rp') sections.push(`💰 Compras e transferências: ${p}menu economia\n🐺 Lobisomens e batalhas: ${p}menu alcateia`);
       if (category === 'economia')
         sections.push(
@@ -116,7 +131,7 @@ function createMenu({
         );
       if (category === 'figurinhas')
         sections.push(
-          '✨ _Crie stickers a partir de imagens, vídeos e emojis._\n🎭 _Stickers animados e planos de fundo também!_',
+          `✨ _Crie stickers de imagens e vídeos de até 30 segundos._\n🏴‍☠️ _Roube uma figurinha com seu nome:_ ${p}roubar AUTOR|NOME\n🏷️ _Legenda do grupo:_ ${p}legendafig • 🤖 _Auto Figurinha:_ ${p}ativar autofigurinha\n🔊 _Figurinhas que tocam som:_ ${p}figsom`,
         );
       if (category === 'midia')
         sections.push(

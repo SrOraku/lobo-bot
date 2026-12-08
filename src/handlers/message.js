@@ -65,6 +65,7 @@ async function processMessage(sock, msg) {
     if (isGroup) {
       db.upsertActivity(sender, jid);
       db.upsertGroup(jid, '');
+      try { require('../wolves/ghost').watch(sock, jid); } catch { /* o fantasma nunca atrapalha a conversa */ }
     }
 
     bus.emit(EVENTS.MESSAGE_RECEIVED, { sender, jid, isGroup, body });
@@ -74,6 +75,9 @@ async function processMessage(sock, msg) {
       if (blocked) return;
       if (groupSwitch) return await dispatch(user);
     }
+
+    // Auto Figurinha e figurinhas de som: nunca atrasam nem derrubam o restante do fluxo.
+    if (isGroup) require('./sticker-automation').handleStickerAutomation(sock, msg, { jid, sender, pushName, body, user, isGroup, groupName: require('../utils/group-names').groupNames.nameOf(jid) }).catch(() => {});
 
     if (isGroup && /^\d+$/.test(body) && await require('../activations/interaction').interaction().handle(sock,
       { jid, sender, msg, isGroup, senderNumber, pushName }, body)) return;
