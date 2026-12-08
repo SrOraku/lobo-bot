@@ -169,6 +169,9 @@ async function startBot() {
     // Se acabamos de reiniciar por uma atualização, quem pediu recebe a confirmação do commit que está de fato rodando.
     try { await require('./updater/service').deliverRestartNotice(currentSocket); }
     catch (error) { logger.warn({ component: 'updater', code: error.code || 'RESTART_NOTICE_FAILED' }, 'Não foi possível confirmar a atualização ao dono.'); }
+    // Painel web (só sobe com PANEL_PORT; idempotente entre reconexões). Falha do painel nunca derruba o bot.
+    try { require('./web').attach(currentSocket); }
+    catch (error) { logger.error({ component: 'panel', code: error.code || 'PANEL_ATTACH_FAILED' }, 'Falha ao ligar o painel web; o bot segue normalmente.'); }
     await announceOnline(currentSocket, user);
     if (!session.isActive()) return;
     const ownerJid = config.get('BOT_OWNER');
@@ -269,6 +272,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   logConnection(`Encerrando conexão (${signal}). Preservando a sessão.`);
+  try { await require('./web').stop(); } catch { /* o painel não pode atrasar o encerramento */ }
   try { await lifecycle.stop(); } catch (error) { logger.error({ code: error.code || 'SHUTDOWN_CREDS_FAILED' }, 'Não foi possível concluir o salvamento da sessão.'); }
   for (const plugin of require('./core/pluginLoader').loadedPlugins.values()) {
     try { await plugin.onUnload?.(); } catch (error) { logger.error({ code: error.code || error.name }, 'Falha ao finalizar plugin.'); }

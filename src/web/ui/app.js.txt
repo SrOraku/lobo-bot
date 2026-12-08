@@ -1,0 +1,267 @@
+'use strict';
+// Painel Lobo Bot — interface. Só monta DOM com textContent: nada vindo do servidor entra como HTML.
+(() => {
+  const root = document.getElementById('root');
+  const state = { csrf: '', owner: '', insecure: false, view: 'dashboard', timer: null, data: null };
+  const NS = 'http://www.w3.org/2000/svg';
+
+  const h = (tag, props, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props || {})) {
+      if (value == null || value === false) continue;
+      if (key === 'class') el.className = value;
+      else if (key === 'text') el.textContent = value;
+      else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+      else el.setAttribute(key, value === true ? '' : String(value));
+    }
+    for (const kid of kids.flat(2)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return el;
+  };
+  const s = (tag, attrs, ...kids) => {
+    const el = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attrs || {})) el.setAttribute(key, String(value));
+    for (const kid of kids.flat()) if (kid) el.append(kid);
+    return el;
+  };
+
+  // ---------- formatação ----------
+  const nf = new Intl.NumberFormat('pt-BR');
+  const num = value => (value == null ? '—' : nf.format(value));
+  const bytes = value => {
+    if (value == null) return '—';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB']; let n = Number(value); let i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return (i > 1 ? n.toFixed(1) : Math.round(n)).toString().replace('.', ',') + ' ' + units[i];
+  };
+  const span = seconds => {
+    const d = Math.floor(seconds / 86400); const hrs = Math.floor(seconds % 86400 / 3600); const m = Math.floor(seconds % 3600 / 60);
+    return d ? `${d}d ${hrs}h ${m}min` : hrs ? `${hrs}h ${m}min` : `${m}min ${Math.floor(seconds % 60)}s`;
+  };
+  const when = value => { const d = new Date(typeof value === 'number' ? value : String(value).replace(' ', 'T') + 'Z'); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('pt-BR'); };
+  const short = sha => (sha ? String(sha).slice(0, 7) : '—');
+
+  // ---------- rede ----------
+  async function api(path, { method = 'GET', body } = {}) {
+    const response = await fetch(path, {
+      method, credentials: 'same-origin', cache: 'no-store',
+      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(method === 'POST' ? { 'content-type': 'application/json', 'x-csrf-token': state.csrf } : {}) },
+      body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
+    });
+    let data = {};
+    try { data = await response.json(); } catch { /* corpo vazio */ }
+    if (response.status === 401 && path !== '/api/auth/exchange') { stopRefresh(); gate('expired'); throw Object.assign(new Error('expired'), { handled: true }); }
+    if (!response.ok) throw Object.assign(new Error(data.error || 'erro'), { status: response.status });
+    return data;
+  }
+  const toast = (text, bad = false) => {
+    const old = document.querySelector('.toast'); if (old) old.remove();
+    const el = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status', text });
+    document.body.append(el); setTimeout(() => el.remove(), 4200);
+  };
+  const failText = error => ({ limite: 'Muitas tentativas. Aguarde um pouco.', csrf: 'Sessão desatualizada. Recarregue a página.', origem: 'Origem não permitida.', sessao: 'Sessão não encontrada.' }[error.message] || 'Não foi possível concluir. Tente de novo.');
+
+  // ---------- telas de entrada ----------
+  function gate(kind, extra) {
+    state.csrf = '';
+    document.body.classList.remove('menu-open');
+    const copy = {
+      loading: ['Validando seu acesso…', 'Conferindo o link com o bot.'],
+      locked: ['Painel protegido', 'Este painel só abre com um link temporário enviado pelo bot no seu WhatsApp privado.'],
+      expired: ['Sessão encerrada', 'Seu acesso expirou ou foi encerrado. Peça um novo link ao bot.'],
+      invalid: ['Link não aceito', 'O link é inválido, expirou (5 minutos) ou já foi usado. Cada link funciona uma única vez.'],
+      limited: ['Muitas tentativas', 'Aguarde um minuto e peça um link novo ao bot.'],
+      error: ['Painel indisponível', 'Não foi possível falar com o bot agora. Tente de novo em instantes.'],
+    }[kind];
+    root.replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'gate-card' },
+      h('img', { src: '/logo.svg', alt: 'Lobo Bot', width: 84, height: 84 }),
+      h('h1', { class: 'brand-text', text: 'LOBO BOT' }),
+      h('p', { text: copy[0] }),
+      h('p', { text: copy[1] }),
+      kind === 'loading' ? h('div', { class: 'spinner', role: 'progressbar', 'aria-label': 'Carregando' }) : null,
+      kind !== 'loading' ? h('div', { class: 'step' }, 'No WhatsApp, em conversa ', h('b', { text: 'privada' }), ' com o bot, envie ', h('code', { class: 'mono', text: '!painel' }), ' e abra o link recebido.') : null,
+      extra || null,
+    )));
+  }
+
+  // ---------- gráficos (SVG) ----------
+  function chart(points, { max, label }) {
+    if (points.length < 2) return h('div', { class: 'chart-empty', text: 'Coletando amostras…' });
+    const W = 300; const H = 100;
+    const top = max || Math.max(1, ...points);
+    const xs = points.map((_, i) => (i / (points.length - 1)) * W);
+    const ys = points.map(v => H - Math.max(0, Math.min(1, v / top)) * (H - 6) - 3);
+    const line = xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
+    const id = 'g' + Math.random().toString(36).slice(2, 8);
+    return s('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label },
+      s('defs', {}, s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': '#39ff14', 'stop-opacity': '.35' }), s('stop', { offset: 1, 'stop-color': '#39ff14', 'stop-opacity': '0' }))),
+      [0.25, 0.5, 0.75].map(f => s('line', { class: 'grid-line', x1: 0, x2: W, y1: H * f, y2: H * f })),
+      s('polygon', { class: 'area', fill: `url(#${id})`, points: `0,${H} ${line} ${W},${H}` }),
+      s('polyline', { class: 'line', points: line }),
+    );
+  }
+  const meter = (fraction, hot) => h('div', { class: 'bar' + (hot ? ' hot' : ''), role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(fraction * 100) },
+    (() => { const i = h('i'); i.style.width = Math.max(1, Math.min(100, fraction * 100)).toFixed(1) + '%'; return i; })());
+
+  const icons = {
+    dash: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('rect', { x: 3, y: 3, width: 7, height: 9, rx: 1 }), s('rect', { x: 14, y: 3, width: 7, height: 5, rx: 1 }), s('rect', { x: 14, y: 12, width: 7, height: 9, rx: 1 }), s('rect', { x: 3, y: 16, width: 7, height: 5, rx: 1 })),
+    key: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 8, cy: 15, r: 4 }), s('path', { d: 'M10.8 12.2 20 3M16 7l3 3' })),
+    list: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' })),
+    lock: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('rect', { x: 4, y: 11, width: 16, height: 10, rx: 2 }), s('path', { d: 'M8 11V7a4 4 0 0 1 8 0v4' })),
+    menu: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M4 6h16M4 12h16M4 18h16' })),
+  };
+
+  // ---------- estrutura principal ----------
+  const VIEWS = { dashboard: ['Dashboard', icons.dash], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
+  let content; let titleEl;
+
+  function shell() {
+    const nav = Object.entries(VIEWS).map(([id, [label, icon]]) => h('button', { class: 'nav', type: 'button', 'data-view': id, 'aria-current': id === state.view ? 'page' : null, onclick: () => go(id) }, icon(), label));
+    const soon = (state.data?.unavailable || []).map(item => h('button', { class: 'nav', type: 'button', 'aria-disabled': 'true', title: item.note, onclick: e => { e.preventDefault(); toast(`${item.label}: ${item.note}.`); } }, icons.lock(), item.label.split(' (')[0], h('span', { class: 'tag', text: 'em breve' })));
+    titleEl = h('h2', { text: VIEWS[state.view][0] });
+    content = h('div', { class: 'content' });
+    root.replaceChildren(h('div', { class: 'shell' },
+      h('aside', { class: 'side', id: 'side', 'aria-label': 'Menu' },
+        h('div', { class: 'brand' }, h('img', { src: '/logo.svg', alt: '' }), h('div', {}, h('b', { class: 'brand-text', text: 'LOBO BOT' }), h('small', { text: 'Painel do dono' }))),
+        h('div', { class: 'nav-title', text: 'Painel' }), nav,
+        h('div', { class: 'nav-title', text: 'Em breve — não disponível ainda' }), soon,
+        h('div', { class: 'grow' }),
+        h('button', { class: 'btn danger', type: 'button', onclick: logout }, 'Sair do painel'),
+      ),
+      h('div', { class: 'scrim', onclick: () => document.body.classList.remove('menu-open') }),
+      h('div', { class: 'main' },
+        h('header', { class: 'top' },
+          h('button', { class: 'burger', type: 'button', 'aria-label': 'Abrir menu', onclick: () => document.body.classList.toggle('menu-open') }, icons.menu()),
+          titleEl, h('div', { class: 'space' }),
+          h('span', { class: 'pill', id: 'conn' }, h('i', { class: 'dot' }), h('span', { text: 'conectando…' })),
+        ),
+        content,
+      ),
+    ));
+  }
+
+  function go(view) {
+    state.view = view; document.body.classList.remove('menu-open');
+    for (const el of root.querySelectorAll('.nav[data-view]')) el.setAttribute('aria-current', el.dataset.view === view ? 'page' : 'false');
+    titleEl.textContent = VIEWS[view][0];
+    render(); if (view === 'dashboard') startRefresh(); else stopRefresh();
+  }
+
+  // ---------- dashboard ----------
+  const stat = (title, value, sub, big = true) => h('div', { class: 'card' }, h('h3', { text: title }), h('div', { class: 'big' + (big ? '' : ' text'), text: value }), sub ? h('div', { class: 'sub', text: sub }) : null);
+
+  function renderDashboard(d) {
+    const online = d.connection.state === 'conectado';
+    const conn = document.getElementById('conn');
+    if (conn) { conn.querySelector('.dot').className = 'dot ' + (online ? 'ok' : d.connection.state === 'desconhecido' ? '' : 'warn'); conn.querySelector('span').textContent = online ? 'WhatsApp conectado' : `WhatsApp ${d.connection.state}`; }
+    const r = d.resources;
+    const memFrac = r.limit ? r.rss / r.limit : 0;
+    const cpu = r.series.map(p => p.cpu); const mem = r.series.map(p => p.rss);
+    const lic = d.license;
+    const blocks = [
+      state.insecure ? h('div', { class: 'banner bad', role: 'alert', text: '⚠️ Conexão sem HTTPS (modo de teste): o tráfego não é criptografado. Não use em redes públicas.' }) : null,
+      h('section', { class: 'hero' },
+        h('h1', { class: 'brand-text', text: d.bot.name }),
+        h('span', { class: 'pill' }, h('i', { class: 'dot ' + (online ? 'ok' : 'warn') }), online ? `online há ${span((Date.now() - (d.connection.since || Date.now())) / 1000)}` : d.connection.state),
+        h('span', { class: 'pill mono', title: 'Commit em execução / instalado' }, `commit ${short(d.bot.runningSha)}`, d.bot.commitPending ? ` → ${short(d.bot.installedSha)} (reinício pendente)` : ''),
+        h('span', { class: 'sub', text: `v${d.bot.version || '—'} · Node ${d.bot.node}${d.bot.baileys ? ' · Baileys ' + d.bot.baileys : ''}` }),
+      ),
+      h('section', { class: 'grid stats' },
+        stat('Tempo ligado', span(d.uptimeSeconds), 'desde o último início'),
+        stat('Grupos registrados', num(d.totals.groups), 'grupos que o bot já cadastrou'),
+        stat('Usuários', num(d.totals.users), 'cadastrados no banco'),
+        stat('Ativos em 24 h', num(d.totals.active24h), 'quem falou em algum grupo'),
+        stat('Banco de dados', bytes(d.totals.dbBytes), 'arquivo lobo.db'),
+        stat('Licença', lic.status, lic.lastAuthorizedAt ? 'última confirmação: ' + when(lic.lastAuthorizedAt) : lic.configured ? 'aguardando confirmação' : 'verificação opcional desligada', false),
+      ),
+      h('section', { class: 'grid two' },
+        h('div', { class: 'card' }, h('h3', { text: 'Memória' }), h('div', { class: 'big', text: bytes(r.rss) }),
+          h('div', { class: 'sub', text: `de ${bytes(r.limit)} (${r.limitSource}) · heap ${bytes(r.heapUsed)}` }), meter(memFrac, memFrac > 0.85),
+          chart(mem, { max: Math.max(...mem) * 1.25, label: 'Memória nos últimos 30 minutos' })),
+        h('div', { class: 'card' }, h('h3', { text: 'Processador' }), h('div', { class: 'big', text: r.cpuPercent.toFixed(1).replace('.', ',') + '%' }),
+          h('div', { class: 'sub', text: `${r.cores} núcleo(s) da máquina · carga ${r.load.join(' / ').replace(/\./g, ',')}` }), meter(Math.min(1, r.cpuPercent / 100), r.cpuPercent > 85),
+          chart(cpu, { max: Math.max(100, ...cpu), label: 'CPU nos últimos 30 minutos' })),
+      ),
+      h('section', { class: 'card' }, h('h3', { text: 'Atividade recente — ativações (WhatsApp ou painel)' }),
+        d.activity.activations.length
+          ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Grupo', 'Recurso', 'Mudança', 'Por'].map(t => h('th', { text: t })))),
+            h('tbody', {}, d.activity.activations.map(a => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(a.at) }), h('td', { 'data-label': 'Grupo', text: a.group }), h('td', { 'data-label': 'Recurso', text: a.feature }),
+              h('td', { 'data-label': 'Mudança' }, h('span', { class: 'chip off', text: a.from ?? '—' }), ' → ', h('span', { class: 'chip on', text: a.to ?? '—' })), h('td', { 'data-label': 'Por', class: 'mono', text: a.by })))))
+          : h('div', { class: 'empty', text: 'Nenhuma mudança de ativação registrada ainda.' })),
+      h('section', { class: 'card' }, h('h3', { text: 'Ainda não disponível neste painel' }),
+        h('ul', { class: 'soon' }, d.unavailable.map(u => h('li', {}, h('span', { text: '○' }), h('span', {}, h('b', { text: u.label }), ' — ', u.note))))),
+      h('div', { class: 'sub', text: 'Atualizado às ' + new Date(d.generatedAt).toLocaleTimeString('pt-BR') + ' · atualização automática a cada 15 s' }),
+    ];
+    content.replaceChildren(...blocks.filter(Boolean));
+  }
+
+  // ---------- sessões ----------
+  async function renderSessions() {
+    const { sessions } = await api('/api/sessions');
+    content.replaceChildren(
+      h('div', { class: 'card' }, h('h3', { text: 'Seus acessos abertos' }),
+        h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Início', 'Último uso', 'Expira', 'Rede', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, sessions.map(x => h('tr', {}, h('td', { 'data-label': 'Início', text: when(x.createdAt) }), h('td', { 'data-label': 'Último uso', text: when(x.lastSeen) }), h('td', { 'data-label': 'Expira', text: when(x.expiresAt) }),
+            h('td', { 'data-label': 'Rede', class: 'mono', text: x.ip || '—' }),
+            h('td', {}, x.current ? h('span', { class: 'chip on', text: 'esta sessão' }) : null, ' ', h('button', { class: 'btn small danger', type: 'button', onclick: () => revoke(x) }, x.current ? 'Sair' : 'Encerrar'))))))),
+      h('div', { class: 'sub', text: 'Para encerrar todos os acessos de uma vez, envie !painel sair ao bot no WhatsApp.' }),
+    );
+  }
+  async function revoke(x) {
+    if (!window.confirm(x.current ? 'Encerrar esta sessão e sair do painel?' : 'Encerrar este acesso agora?')) return;
+    try { const r = await api('/api/sessions/revoke', { method: 'POST', body: { id: x.id } }); if (r.current) { stopRefresh(); gate('expired'); } else { toast('Acesso encerrado.'); renderSessions(); } }
+    catch (error) { if (!error.handled) toast(failText(error), true); }
+  }
+
+  // ---------- auditoria ----------
+  const ACTIONS = { 'panel.login': 'Entrou no painel', 'panel.logout': 'Saiu do painel', 'panel.revoke': 'Encerrou uma sessão', 'panel.revoke_all': 'Encerrou todos os acessos', 'panel.link_issued': 'Pediu um link', 'panel.login_failed': 'Tentativa de entrada recusada', 'panel.login_limited': 'Tentativas bloqueadas por excesso' };
+  async function renderAudit() {
+    const { entries } = await api('/api/audit');
+    content.replaceChildren(h('div', { class: 'card' }, h('h3', { text: 'Registro de ações do painel' }),
+      entries.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Dono', 'Ação', 'Rede'].map(t => h('th', { text: t })))),
+        h('tbody', {}, entries.map(e => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(e.at) }), h('td', { 'data-label': 'Dono', class: 'mono', text: e.owner }), h('td', { 'data-label': 'Ação', text: ACTIONS[e.action] || e.action }), h('td', { 'data-label': 'Rede', class: 'mono', text: e.details?.ip || '—' })))))
+        : h('div', { class: 'empty', text: 'Nada registrado ainda.' })));
+  }
+
+  // ---------- ciclo ----------
+  async function render() {
+    try {
+      if (state.view === 'dashboard') { if (!state.data) content.replaceChildren(h('div', { class: 'spinner' })); state.data = await api('/api/dashboard'); renderDashboard(state.data); }
+      else if (state.view === 'sessions') await renderSessions();
+      else await renderAudit();
+    } catch (error) { if (!error.handled) content.replaceChildren(h('div', { class: 'banner bad', role: 'alert', text: 'Não foi possível carregar os dados agora. ' + failText(error) })); }
+  }
+  function startRefresh() { stopRefresh(); state.timer = setInterval(() => { if (!document.hidden && state.view === 'dashboard') render(); }, 15000); }
+  function stopRefresh() { if (state.timer) clearInterval(state.timer); state.timer = null; }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'dashboard' && state.csrf) render(); });
+
+  async function logout() {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* já encerrada */ }
+    stopRefresh(); gate('expired');
+  }
+
+  async function enter(session) {
+    state.csrf = session.csrf; state.owner = session.owner; state.insecure = !!session.insecure; state.view = 'dashboard'; state.data = null;
+    try { state.data = await api('/api/dashboard'); } catch { /* o shell mostra o erro */ }
+    shell(); renderDashboardSafe(); startRefresh();
+  }
+  const renderDashboardSafe = () => { if (state.data) renderDashboard(state.data); else render(); };
+
+  async function boot() {
+    const match = /^#t=([A-Za-z0-9_-]{40,64})$/.exec(location.hash);
+    // O token sai da barra de endereços na hora, antes de qualquer requisição.
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    try {
+      if (match) {
+        gate('loading');
+        try { await api('/api/auth/exchange', { method: 'POST', body: { token: match[1] } }); }
+        catch (error) { return gate(error.status === 429 ? 'limited' : error.status === 401 ? 'invalid' : 'error'); }
+      }
+      const session = await api('/api/session');
+      if (!session.authenticated) return gate(match ? 'error' : 'locked');
+      await enter(session);
+    } catch (error) { if (!error.handled) gate('error'); }
+  }
+  // Se o link for aberto na mesma aba (só muda o #), entra sem precisar recarregar.
+  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#t=')) boot(); });
+  boot();
+})();
