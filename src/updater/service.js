@@ -1,24 +1,48 @@
 'use strict';
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const semver = require('semver');
-const { githubSnapshot, managedPath, ROOT_FILES, ROOT_DIRS } = require('./source');
+const { githubSnapshot, remoteHead, managedPath, ROOT_FILES, ROOT_DIRS } = require('./source');
 const execute = promisify(execFile);
+const MiB = 1024 * 1024;
+const MAX_UPDATE_BYTES = 96 * MiB;      // soma dos arquivos baixados (o limite antigo, 15 MiB, travava o crescimento do projeto)
+const TEST_TIMEOUT_MS = 12 * 60_000;     // o executor de testes se encerra sozinho aos 9 min e deixa o relatório
+const DEFAULT_ROOT = path.resolve(__dirname, '../..');
+const TEST_FILE = /^(?:test|addons\/[\w-]+\/test)\/[\w./-]{1,90}\.[cm]?js$/;
+
+// Commit que este processo carregou ao iniciar (o que está EM EXECUÇÃO), lido uma vez do registro da última atualização.
+function readStateSha(root) {
+  try { const sha = JSON.parse(fsSync.readFileSync(path.join(root, 'updates', 'state.json'), 'utf8')).sha; return /^[a-f0-9]{40}$/.test(sha || '') ? sha : null; }
+  catch { return null; }
+}
+const BOOT_SHA = readStateSha(DEFAULT_ROOT);
+const shortSha = sha => /^[a-f0-9]{40}$/.test(sha || '') ? sha.slice(0, 7) : null;
+
+// Texto de diagnóstico seguro: uma linha, sem caminhos da máquina, sem segredos, sem controle.
+function safeText(value, root = DEFAULT_ROOT) {
+  let text = String(value ?? '').split('\n')[0];
+  for (const [from, to] of [[root, '<raiz>'], [os.homedir(), '~'], [os.tmpdir(), '<tmp>']]) if (from && from.length > 1) text = text.split(from).join(to);
+  return text.replace(/((?:key|token|secret|senha|password|authorization)\s*[=:]\s*)\S+/gi, '$1***').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 200);
+}
 
 class UpdateError extends Error {
   constructor(message, code = 'UPDATE_FAILED') { super(message); this.code = code; }
 }
 
-function describeFailure(error, stage) {
+function describeFailure(error, stage, testReport = null) {
   stage = error.updateStage || stage;
-  const text = String(error.stderr || '') + ' ' + String(error.message || '');
+  const inTests = stage === 'testes críticos';
+  // Nos testes, o texto do erro é o do teste (pode citar ENOENT, ETIMEDOUT...): não é diagnóstico do atualizador.
+  const text = inTests ? '' : String(error.stderr || '') + ' ' + String(error.message || '');
   const code = ['EALLOWREMOTE', 'EALLOWGIT', 'ENOSPC', 'EACCES', 'EPERM', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'ENOMEM'].find(c => text.includes(c)) ||
     (/^[A-Z][A-Z0-9_]{1,48}$/.test(String(error.code || '')) ? error.code : null);
   const status = error.response?.status;
-  let reason = 'Não consegui concluir esta etapa.';
+  let reason = 'Não consegui concluir esta etapa.', testCode = null;
   if (code === 'BUSY') reason = 'Outra atualização está ativa ou não foi possível confirmar que terminou. Aguarde antes de reiniciar.';
   else if (code === 'LOCK_INVALID') reason = 'A trava de atualização está incompleta ou corrompida. Preserve updates/ para diagnóstico; não apague backups ou o diário de aplicação.';
   else if (code === 'LOCK_UNSAFE' || code === 'LOCK_LOST') reason = 'Não foi possível confirmar a posse segura da trava de atualização.';
@@ -42,19 +66,45 @@ function describeFailure(error, stage) {
   else if ([408,500,502,503,504].includes(status)) reason = 'O GitHub ou a conexão da hospedagem ficou temporariamente indisponível, mesmo após novas tentativas.';
   else if (code === 'DOWNLOAD_FAILED') reason = 'Não consegui baixar o arquivo pelo endereço raw nem pela API oficial do GitHub.';
   else if (['ENOTFOUND','EAI_AGAIN','ETIMEDOUT','ECONNRESET','ECONNREFUSED','ECONNABORTED','ERR_NETWORK'].includes(code)) reason = 'Falha de rede ao acessar o GitHub ou o registro npm.';
+  else if (inTests && !code && !status) ({ code: testCode, reason } = testOutcome(error, testReport));
   else if (stage === 'instalação de dependências') reason = 'O npm não conseguiu instalar as dependências. Consulte o erro npm no console da hospedagem.';
   else if (stage === 'verificação de inicialização') reason = 'A versão preparada falhou na verificação de inicialização; ela não foi aplicada.';
-  const tests = failedTests(stage, error);
-  return { stage, code: code || (status ? 'HTTP_' + status : 'UPDATE_FAILED'), reason,
+  const tests = failedTests(stage, error, testReport);
+  return { stage, code: code || (status ? 'HTTP_' + status : testCode || 'UPDATE_FAILED'), reason,
     ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {}),
     ...(managedPath(error.updateFile) ? { file: error.updateFile } : {}),
-    ...(tests.length ? { tests } : {}) };
+    ...(tests.length ? { tests } : {}),
+    ...(inTests ? testDetails(testReport) : {}) };
+}
+
+function testOutcome(error, report) {
+  if (report?.timedOut || error.killed || error.code === 124 || error.signal === 'SIGTERM') return { code: 'TESTS_TIMEOUT', reason: 'Os testes passaram do tempo limite neste servidor e foram encerrados; nada foi aplicado. Veja qual teste não terminou em !atualizar diagnostico.' };
+  if (report?.suspectedMemoryKill || error.signal === 'SIGKILL' || error.code === 137) return { code: 'TESTS_KILLED', reason: 'Um processo de teste foi encerrado de repente, provavelmente por falta de memória do servidor; nada foi aplicado. Aumente a memória do painel ou use LOBO_TEST_CONCURRENCY=1.' };
+  return { code: 'TESTS_FAILED', reason: 'Os testes da versão nova reprovaram neste servidor; nada foi aplicado e o bot continua na versão anterior.' };
+}
+
+// Detalhes dos testes reprovados, vindos do relatório do executor (já sem caminhos da máquina nem segredos).
+function testDetails(report) {
+  if (!report || typeof report !== 'object') return {};
+  const failed = (Array.isArray(report.failed) ? report.failed : []).filter(item => TEST_FILE.test(String(item?.file || '')) && !String(item.file).includes('..')).slice(0, 5)
+    .map(item => ({ file: item.file, ...(item.name && item.name !== item.file ? { name: safeText(item.name, '') } : {}), ...(Number.isInteger(item.line) ? { line: item.line } : {}), message: safeText(item.message, '') }));
+  const unfinished = (Array.isArray(report.unfinished) ? report.unfinished : []).filter(item => TEST_FILE.test(String(item))).slice(0, 5);
+  const num = value => Number.isFinite(value) ? value : null;
+  return { ...(failed.length ? { testDetails: failed } : {}), ...(unfinished.length ? { testsUnfinished: unfinished } : {}),
+    testRun: { exitCode: num(report.exitCode), signal: typeof report.signal === 'string' ? report.signal.slice(0, 12) : null, timedOut: !!report.timedOut, memoryKill: !!report.suspectedMemoryKill,
+      concurrency: num(report.concurrency), seconds: num(Math.round((report.durationMs || 0) / 1000)), pass: num(report.counts?.pass), fail: num(report.counts?.fail), memoryLimitMb: num(report.memory?.limitMb) } };
 }
 
 // Nos testes críticos, diz quais arquivos de teste reprovaram (só caminhos de teste conhecidos, nunca o texto bruto do erro).
-function failedTests(stage, error) {
+function failedTests(stage, error, report = null) {
   if (stage !== 'testes críticos') return [];
   const found = [];
+  for (const item of [...(report?.failed || []), ...(report?.unfinished || []).map(file => ({ file }))]) {
+    const file = String(item?.file || '');
+    if (TEST_FILE.test(file) && !file.includes('..') && !found.includes(file)) found.push(file);
+    if (found.length === 5) return found;
+  }
+  if (found.length) return found;
   for (const line of String(error.stdout || '').split('\n')) {
     const match = /^not ok \d+ - ((?:test|addons\/[\w-]+\/test)\/[\w./-]{1,90}\.[cm]?js)\s*$/.exec(line);
     if (match && !found.includes(match[1])) found.push(match[1]);
@@ -103,26 +153,56 @@ function childEnvironment() {
 }
 
 class UpdateService {
-  constructor({ root = path.resolve(__dirname, '../..'), snapshot = githubSnapshot, run = execute,
+  constructor({ root = DEFAULT_ROOT, snapshot = githubSnapshot, run = execute, head = remoteHead, bootSha,
     nodeVersion = process.versions.node, logger = console } = {}) {
-    this.root = path.resolve(root); this.snapshot = snapshot; this.run = run;
+    this.root = path.resolve(root); this.snapshot = snapshot; this.run = run; this.head = head;
     this.nodeVersion = nodeVersion; this.logger = logger; this.running = false; this.needsRestart = false;
     this.directory = path.join(this.root, 'updates');
+    this.bootSha = bootSha !== undefined ? bootSha : this.root === DEFAULT_ROOT ? BOOT_SHA : readStateSha(this.root);
   }
   async status() {
     const pkg = await readJSON(path.join(this.root, 'package.json'));
     const installed = await readJSON(path.join(this.root, 'node_modules/@whiskeysockets/baileys/package.json'));
     const last = await readJSON(path.join(this.directory, 'state.json'));
+    const installedSha = /^[a-f0-9]{40}$/.test(last?.sha || '') ? last.sha : null;
     return { version: pkg.version, node: this.nodeVersion,
       baileys: installed?.version || pkg.dependencies?.['@whiskeysockets/baileys'] || 'não identificado',
-      active: this.running, needsRestart: this.needsRestart, last, health:await readJSON(path.join(this.directory,'pending-release.json')) };
+      active: this.running, needsRestart: this.needsRestart, last, health:await readJSON(path.join(this.directory,'pending-release.json')),
+      // A versão do pacote não muda entre atualizações; o commit diz qual código está de fato nos arquivos e qual está rodando.
+      installedSha, runningSha: this.bootSha || null, commitPending: !!installedSha && installedSha !== (this.bootSha || null) };
+  }
+  // Commit mais recente da main no GitHub (uma consulta, guardada por 1 minuto para não gastar o limite por hora).
+  async remote() {
+    if (this.remoteCache && Date.now() - this.remoteCache.at < 60_000) return this.remoteCache.sha;
+    let sha = null;
+    try { sha = await this.head(); } catch (error) { this.logger.warn?.({ component: 'updater', code: error.code || 'REMOTE_HEAD_FAILED' }, 'Não foi possível consultar o commit mais recente no GitHub.'); }
+    if (sha) this.remoteCache = { at: Date.now(), sha };
+    return sha;
+  }
+  // Tudo que a hospedagem precisa para entender a última tentativa, sem abrir arquivos pelo painel.
+  async diagnostic() {
+    const read = async name => { try { return await readJSON(path.join(this.directory, name)); } catch { return null; } };
+    return { status: await this.status().catch(() => null), report: await read('last-report.json'), tests: await read('last-test-report.json'), error: await read('last-error.json'), rollback: await read('rollback.json'),
+      remote: await this.remote() };
+  }
+  // O processo só confirma "atualizado" depois de reiniciar: este aviso é entregue pelo processo NOVO (deliverRestartNotice).
+  async noteRestart({ jid, sha, version }) {
+    await atomicWrite(path.join(this.directory, 'restart-notice.json'), JSON.stringify({ jid, sha: sha || null, version: version || null, at: Date.now() }), 0o600);
   }
   async update(action) {
     if (!['bot', 'baileys'].includes(action)) throw new UpdateError('Use atualizar bot ou atualizar baileys.');
     if (this.running) throw new UpdateError('Já existe uma atualização em andamento.', 'BUSY');
     if (this.needsRestart) throw new UpdateError('Os arquivos novos já foram aplicados e aguardam reinício. Use atualizar bot para concluir o reinício supervisionado.', 'RESTART_REQUIRED');
     this.running = true;
-    let lock, stage, phase = 'preparação';
+    let lock, stage, phase = 'preparação', files, sha = null, outcome = null, installedBefore = null, totalBytes = 0, testReport = null;
+    const timeline = [], startedAt = Date.now(), testReportFile = path.join(this.directory, 'last-test-report.json');
+    let mark = startedAt;
+    // Cada etapa vira uma linha no console da hospedagem e uma entrada do relatório (nome e duração).
+    const enter = name => {
+      const now = Date.now(); timeline.push({ step: phase, ms: now - mark });
+      this.logger.info?.({ component: 'updater', step: phase, seconds: Math.round((now - mark) / 100) / 10 }, `Atualização: etapa "${phase}" concluída.`);
+      mark = now; phase = name;
+    };
     try {
       if (!semver.satisfies(this.nodeVersion, '>=22.12.0')) throw new UpdateError('Configure Node.js 22.12 ou superior no painel do servidor.');
       await safeTarget(this.root, 'updates'); await fs.mkdir(this.directory, { recursive: true });
@@ -130,27 +210,29 @@ class UpdateService {
       require('./recovery').recover(this.root, { lease: lock });
       if(await readJSON(path.join(this.directory,'pending-release.json')))throw new UpdateError('A versão está no período de saúde. Aguarde três minutos de conexão estável antes de outra atualização.','RELEASE_IN_TRIAL');
       stage = await fs.mkdtemp(path.join(this.directory, 'stage-'));
-      let files, sha = null, targetVersion;
+      let targetVersion;
+      installedBefore = (await readJSON(path.join(this.directory, 'state.json')))?.sha || null;
       if (action === 'bot') {
-        phase = 'consulta ao GitHub';
+        enter('consulta ao GitHub');
         const source = await this.snapshot(); sha = source.sha;
         const bad=await readJSON(path.join(this.directory,'bad-releases.json'),[]);
         if(bad.some(item=>item.sha===sha))throw new UpdateError('Esta versão falhou no boot e está bloqueada. Aguarde uma versão corrigida.','BAD_RELEASE');
         // Reaplicar o snapshot também repara arquivos locais alterados no mesmo commit.
         files = source.files;
-        phase = 'download dos arquivos';
+        enter('download dos arquivos');
         let bytes = 0, cursor = 0;
         const downloads = await Promise.allSettled(Array.from({ length: 4 }, async () => {
           while (cursor < files.length) {
             const item = files[cursor++];
             if (!managedPath(item.path)) throw new UpdateError('Arquivo protegido no manifesto.');
             const data = await source.download(item); bytes += data.length;
-            if (bytes > 15 * 1024 * 1024) throw new UpdateError('A atualização excede o limite de tamanho.');
+            if (bytes > MAX_UPDATE_BYTES) throw new UpdateError('A atualização excede o limite de tamanho.');
             await atomicWrite(path.join(stage, item.path), data, item.mode === '100755' ? 0o755 : 0o644);
           }
         }));
         const failed = downloads.find(result => result.status === 'rejected');
         if (failed) throw failed.reason;
+        totalBytes = bytes;
       } else {
         const result = await this._run('npm', ['view', 'baileys@latest', 'version', 'engines', 'repository', 'deprecated', '--json'], this.root);
         const latest = JSON.parse(result.stdout);
@@ -166,7 +248,7 @@ class UpdateService {
         targetVersion = latest.version;
         files = [{ path: 'package.json' }, { path: 'package-lock.json' }];
       }
-      phase = 'verificação de integridade';
+      enter('verificação de integridade');
       const integrity=action==='bot'?(await require('./integrity').verifyStage(stage,files)).mode:'NPM_LOCKFILE';
       const pkg = await readJSON(path.join(stage, 'package.json'));
       if (pkg?.name !== 'lobo-bot' || !semver.valid(pkg.version) || !semver.satisfies(this.nodeVersion, pkg.engines?.node || '>=22.12.0')) {
@@ -190,31 +272,43 @@ class UpdateService {
         await exists(path.join(this.root, 'node_modules'));
       if (reuseDependencies) {
         await fs.symlink(path.join(this.root, 'node_modules'), path.join(stage, 'node_modules'), 'dir');
-        try { phase = 'verificação de inicialização'; await this._run(process.execPath, ['scripts/check-startup.js'], stage); }
+        try { enter('verificação de inicialização'); await this._run(process.execPath, ['scripts/check-startup.js'], stage); }
         catch { await fs.unlink(path.join(stage, 'node_modules')); reuseDependencies = false; }
       }
       if (!reuseDependencies) {
-        phase = 'instalação de dependências';
+        enter('instalação de dependências');
         await this._run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund'], stage);
-        phase = 'verificação de inicialização';
+        enter('verificação de inicialização');
         await this._run(process.execPath, ['scripts/check-startup.js'], stage);
       }
-      phase = 'verificação de sintaxe';
+      enter('verificação de sintaxe');
       await this._run('npm', ['run', 'check:syntax'], stage);
-      phase = 'testes críticos';
-      await this._run('npm', ['test'], stage);
-      phase = 'backup e aplicação';
+      enter('testes críticos');
+      await fs.rm(testReportFile, { force: true });
+      // O executor de testes (npm test) grava aqui o relatório com os testes reprovados, a saída, o sinal e a memória.
+      await this._run('npm', ['test'], stage, { env: { LOBO_TEST_REPORT: testReportFile }, timeout: TEST_TIMEOUT_MS, maxBuffer: 32 * MiB });
+      testReport = await readJSON(testReportFile).catch(() => null);
+      enter('backup e aplicação');
       lock.assertOwned();
       const result = await this._apply(stage, files, { action, sha, version: targetVersion || pkg.version, reuseDependencies, integrity });
       this.needsRestart = true;
+      enter('concluída');
+      outcome = { ok: true, version: result.version, backup: result.backup, reuseDependencies, integrity };
       return result;
     } catch (error) {
-      const diagnostic = describeFailure(error, phase);
+      if (phase === 'testes críticos') testReport = await readJSON(testReportFile).catch(() => null);
+      const diagnostic = describeFailure(error, phase, testReport);
+      timeline.push({ step: phase, ms: Date.now() - mark, failed: true });
       this.logger.error?.(diagnostic, 'Falha na atualização do bot.');
+      for (const item of diagnostic.testDetails || []) this.logger.error?.({ component: 'updater', test: item.file, line: item.line, name: item.name }, `Teste reprovado: ${item.message}`);
+      for (const file of diagnostic.testsUnfinished || []) this.logger.error?.({ component: 'updater', test: file }, 'Teste que não terminou no prazo.');
+      outcome = { ok: false, ...diagnostic };
       await atomicWrite(path.join(this.directory, 'last-error.json'), JSON.stringify({ ...diagnostic, at: new Date().toISOString() }), 0o600).catch(() => {});
       if (error instanceof UpdateError) throw error;
-      throw new UpdateError(`Etapa: ${diagnostic.stage}. Código: ${diagnostic.code}.${diagnostic.file ? ` Arquivo: ${diagnostic.file}.` : ''}${diagnostic.tests ? ` Testes que falharam: ${diagnostic.tests.join(', ')}.` : ''} ${diagnostic.reason} Os arquivos anteriores foram preservados.`, diagnostic.code);
+      const first = diagnostic.testDetails?.[0];
+      throw new UpdateError(`Etapa: ${diagnostic.stage}. Código: ${diagnostic.code}.${diagnostic.file ? ` Arquivo: ${diagnostic.file}.` : ''}${diagnostic.tests ? ` Testes que falharam: ${diagnostic.tests.join(', ')}.` : ''}${first ? ` Primeiro erro: ${first.file}${first.line ? ':' + first.line : ''}${first.name ? ' › ' + first.name : ''} — ${first.message}.` : ''} ${diagnostic.reason} Os arquivos anteriores foram preservados.`, diagnostic.code);
     } finally {
+      if (outcome) await this._report({ action, startedAt, installedBefore, target: sha, files: files?.length ?? null, bytes: totalBytes, timeline, outcome });
       if (stage) await fs.rm(stage, { recursive: true, force: true }).catch(() => {});
       if (lock) {
         try { lock.release(); }
@@ -223,9 +317,26 @@ class UpdateService {
       this.running = false;
     }
   }
-  async _run(command, args, cwd) {
+  async _run(command, args, cwd, { env = {}, timeout = 10 * 60_000, maxBuffer = 8 * MiB } = {}) {
     return this.run(command === 'npm' && process.platform === 'win32' ? 'npm.cmd' : command, args,
-      { cwd, env: childEnvironment(), shell: false, encoding: 'utf8', timeout: 10 * 60_000, maxBuffer: 8 * 1024 * 1024 });
+      { cwd, env: { ...childEnvironment(), ...env }, shell: false, encoding: 'utf8', timeout, maxBuffer });
+  }
+  // Relatório persistente da tentativa (última + histórico). Nada aqui contém segredos, caminhos da máquina ou texto bruto de erro.
+  async _report({ action, startedAt, installedBefore, target, files, bytes, timeline, outcome }) {
+    try {
+      const { ok, stage, code, reason, tests, testDetails: details, testsUnfinished, testRun, file, httpStatus } = outcome;
+      const constrained = (() => { try { const value = process.constrainedMemory?.(); return value > 0 && value < 2 ** 50 ? value : null; } catch { return null; } })();
+      const report = { at: new Date().toISOString(), action, ok, durationMs: Date.now() - startedAt, installedBefore: shortSha(installedBefore), target: shortSha(target),
+        files, bytes, timeline, node: this.nodeVersion, platform: `${process.platform}-${process.arch}`,
+        memoryMb: Math.round(Math.min(os.totalmem(), constrained || Infinity) / MiB),
+        ...(ok ? { reuseDependencies: outcome.reuseDependencies, integrity: outcome.integrity, backup: outcome.backup }
+          : { stage, code, reason, ...(file ? { file } : {}), ...(httpStatus ? { httpStatus } : {}), ...(tests ? { tests } : {}), ...(details ? { testDetails: details } : {}), ...(testsUnfinished ? { testsUnfinished } : {}), ...(testRun ? { testRun } : {}) }) };
+      await atomicWrite(path.join(this.directory, 'last-report.json'), JSON.stringify(report, null, 2) + '\n', 0o600);
+      const history = path.join(this.directory, 'history.jsonl');
+      const previous = (await fs.readFile(history, 'utf8').catch(() => '')).split('\n').filter(Boolean).slice(-49);
+      const { timeline: _timeline, testDetails: _details, ...short } = report;
+      await atomicWrite(history, [...previous, JSON.stringify(short)].join('\n') + '\n', 0o600);
+    } catch (error) { this.logger.warn?.({ component: 'updater', code: error.code || 'REPORT_FAILED' }, 'Não foi possível gravar o relatório da atualização.'); }
   }
   async _copyCode(stage) {
     const copy = async name => {
@@ -310,4 +421,22 @@ class UpdateService {
     return { ...result, backup: path.basename(backup), needsRestart: true };
   }
 }
-module.exports = { UpdateService, UpdateError, safeTarget, githubRepository, describeFailure };
+
+// Chamado pelo processo NOVO quando conecta ao WhatsApp: confirma, no chat de quem pediu, qual commit está de fato rodando.
+// Só ele sabe a verdade: o processo antigo termina antes e nunca pode declarar que a atualização foi concluída.
+async function deliverRestartNotice(sock, { root = DEFAULT_ROOT, bootSha = root === DEFAULT_ROOT ? BOOT_SHA : readStateSha(root), now = Date.now } = {}) {
+  const file = path.join(root, 'updates', 'restart-notice.json');
+  let notice; try { notice = await readJSON(file); } catch { notice = null; }
+  if (!notice) return false;
+  await fs.rm(file, { force: true });
+  if (!/^[\w.:-]{3,80}@(?:s\.whatsapp\.net|g\.us|lid)$/.test(String(notice.jid || '')) || !(now() - notice.at < 30 * 60_000)) return false;
+  const { frameNotice } = require('../menus/render'), { mono } = require('../ui/text');
+  const active = !notice.sha || notice.sha === bootSha;
+  const lines = active
+    ? ['🐺 O bot reiniciou e já está rodando o código novo.', `🔖 *Commit em execução:* ${mono(shortSha(bootSha) || 'não identificado')}`, '🛡️ Sessão, banco e configurações foram preservados.']
+    : ['⚠️ O bot reiniciou, mas NÃO está rodando o commit esperado.', `🔖 *Esperado:* ${mono(shortSha(notice.sha) || '?')} • *Em execução:* ${mono(shortSha(bootSha) || 'não identificado')}`,
+      '↩️ A versão nova pode ter sido revertida pela verificação de saúde. Envie !atualizar diagnostico.'];
+  await sock.sendMessage(notice.jid, { text: frameNotice(active ? '✅ ATUALIZAÇÃO ATIVA' : '⚠️ NÃO ATIVADA', lines) });
+  return true;
+}
+module.exports = { UpdateService, UpdateError, safeTarget, githubRepository, describeFailure, deliverRestartNotice, shortSha, safeText, MAX_UPDATE_BYTES };

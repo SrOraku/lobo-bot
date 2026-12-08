@@ -76,7 +76,135 @@ test('install só age dentro dos processos de teste e uma vez só', () => {
 
 test('o npm test carrega a proteção em todo processo de teste', () => {
   const scripts = require('../package.json').scripts;
-  for (const name of ['test', 'test:background']) assert.match(scripts[name], /^node --test --require \.\/test\/support\/stdout-guard\.js /, name);
+  const runner = require('../scripts/run-tests');
+  assert.equal(scripts.test, 'node scripts/run-tests.js', 'o npm test passa pelo executor controlado');
+  assert.equal(scripts['test:staged'], 'node scripts/run-tests.js --staged');
+  assert.match(scripts['test:background'], /^node --test --require \.\/test\/support\/stdout-guard\.js /);
+  const args = runner.buildArgs({ files: ['test/a.test.js'], concurrency: 3 });
+  assert.deepEqual(args.slice(0, 4), ['--test', '--test-concurrency=3', '--require', './test/support/stdout-guard.js']);
+  assert.equal(args.at(-1), 'test/a.test.js');
   // Este arquivo também roda como processo de teste: a proteção tem que estar ativa aqui.
   if (process.env.NODE_TEST_CONTEXT === 'child-v8') assert.equal(process.stdout[Symbol.for('lobo.stdoutGuard')], true, 'rode os testes com npm test');
+});
+
+// ── executor do `npm test` (scripts/run-tests.js) ──
+const fs = require('node:fs');
+const os = require('node:os');
+const runner = require('../scripts/run-tests');
+
+function sandbox(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-runner-'));
+  process.once('exit', () => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'test', 'support'), { recursive: true });
+  fs.copyFileSync(GUARD, path.join(root, 'test', 'support', 'stdout-guard.js'));
+  for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(root, 'test', name), body);
+  return root;
+}
+// stdio 'ignore': o TAP do executor aninhado não pode cair no canal de molduras do executor que roda este teste.
+const capture = () => { const chunks = []; return { stream: { write: chunk => chunks.push(String(chunk)) }, text: () => chunks.join('') }; };
+
+test('executor: os testes recebem só o ambiente do CI, sem segredos do bot', () => {
+  const env = runner.testEnvironment({ PATH: '/bin', HOME: '/home/x', LANG: 'pt_BR.UTF-8', BOT_OWNER: '5511999999999', LOBO_LICENSE_KEY: 'segredo', LOBO_API_KEY: 'x',
+    GITHUB_TOKEN: 'ghp_x', REDIS_URL: 'redis://x', SERVER_MEMORY: '512', NODE_ENV: 'production', LOBO_TEST_CONCURRENCY: '2', LOBO_NO_GHOST: '1', CI: 'true' });
+  assert.deepEqual(Object.keys(env).sort(), ['CI', 'HOME', 'LANG', 'LOBO_API_URL', 'LOBO_LICENSE_KEY', 'LOBO_NO_GHOST', 'LOBO_TEST_CONCURRENCY', 'NODE_ENV', 'PATH']);
+  assert.equal(env.NODE_ENV, 'test'); assert.equal(env.LOBO_API_URL, ''); assert.equal(env.LOBO_LICENSE_KEY, '');
+  assert.equal(runner.testEnvironment({ PATH: '/bin', BOT_OWNER: '1', LOBO_TEST_KEEP_ENV: '1' }).BOT_OWNER, '1', 'depuração: o ambiente inteiro pode ser mantido de propósito');
+});
+
+test('executor: a concorrência acompanha a memória do servidor, não só os núcleos', () => {
+  const GB = 1024 ** 3;
+  assert.equal(runner.pickConcurrency({ env: {}, cpus: 32, memory: 64 * GB }), 8, 'teto de 8');
+  assert.equal(runner.pickConcurrency({ env: {}, cpus: 32, memory: 1 * GB }), 3, '1 GB só comporta 3 processos de teste');
+  assert.equal(runner.pickConcurrency({ env: {}, cpus: 32, memory: 256 * 1024 * 1024 }), 1, 'pouca memória: um por vez');
+  assert.equal(runner.pickConcurrency({ env: {}, cpus: 2, memory: 64 * GB }), 1, 'sempre deixa um núcleo livre');
+  assert.equal(runner.pickConcurrency({ env: { LOBO_TEST_CONCURRENCY: '5' }, cpus: 1, memory: 1 }), 5, 'o dono pode forçar');
+  assert.equal(runner.pickConcurrency({ env: { LOBO_TEST_CONCURRENCY: 'abc' }, cpus: 4, memory: 64 * GB }), 3, 'valor inválido é ignorado');
+  assert.ok(runner.memoryLimit({ SERVER_MEMORY: '300' }) <= 300 * 1024 * 1024, 'o limite do painel Pterodactyl vale');
+});
+
+test('executor: o relatório vai para updates/ quando roda dentro da pasta de preparo do atualizador', () => {
+  const stage = path.join(path.sep, 'srv', 'updates', 'stage-abc');
+  assert.equal(runner.defaultReportFile(stage, {}), path.join(path.sep, 'srv', 'updates', 'last-test-report.json'));
+  assert.equal(runner.defaultReportFile(path.join(path.sep, 'srv', 'bot'), {}), null, 'fora do atualizador não grava nada sozinho');
+  assert.equal(runner.defaultReportFile(stage, { LOBO_TEST_REPORT: 'out/r.json' }), path.resolve('out/r.json'));
+});
+
+test('executor: mensagens de erro saem sem caminhos da máquina nem segredos', () => {
+  const text = runner.clean(`falhou em ${process.cwd()}/src/a.js token=abc123 senha: 9999\nsegunda linha\nterceira\nquarta`);
+  assert.ok(!text.includes(process.cwd())); assert.ok(text.includes('<raiz>/src/a.js'));
+  assert.ok(!/abc123|9999/.test(text)); assert.ok(!text.includes('quarta'), 'só as primeiras linhas');
+  assert.ok(runner.clean('x'.repeat(2000)).length <= 300);
+  assert.match(runner.stderrReason('Error: ENOENT: no such file or directory, open \'docs/X.md\'\n    at read (node:fs:1)\nNode.js v24.0.0'), /^Error: ENOENT/);
+  assert.match(runner.stderrReason(''), /encerrado de repente/);
+});
+
+test('executor: relatório e resumo dizem exatamente o que falhou', () => {
+  const lines = [{ t: 'e', f: 'test/a.test.js', ms: 40 }, { t: 'fail', file: 'test/a.test.js', name: 'soma', line: 7, kind: 'testCodeFailure', message: '1 !== 2' },
+    { t: 'fail', file: 'test/b.test.js', name: 'test/b.test.js', kind: 'testCodeFailure', message: 'Error: ENOENT docs/X.md' }, { t: 'counts', counts: { pass: 9, fail: 2 } }, 'lixo que não é json'];
+  const parsed = runner.parseEvents(lines.map(item => typeof item === 'string' ? item : JSON.stringify(item)).join('\n'));
+  assert.equal(parsed.failed.length, 2); assert.equal(parsed.counts.pass, 9);
+  const report = runner.buildReport({ parsed, code: 1, signal: null, timedOut: false, startedAt: 0, finishedAt: 5000, concurrency: 2, memory: 512 * 1024 * 1024,
+    cgroupBefore: { oomKills: 0 }, cgroupAfter: { oomKills: 1, peakBytes: 400 * 1024 * 1024 } });
+  assert.equal(report.ok, false); assert.equal(report.exitCode, 1); assert.equal(report.suspectedMemoryKill, true); assert.equal(report.oomKills, 1); assert.equal(report.memory.cgroupPeakMb, 400);
+  const text = runner.summary(report, 'updates/last-test-report.json');
+  for (const expected of ['REPROVADO', 'test/a.test.js:7 › soma — 1 !== 2', 'test/b.test.js — Error: ENOENT docs/X.md', 'falta de memória', 'LOBO_TEST_CONCURRENCY=1', 'updates/last-test-report.json']) assert.ok(text.includes(expected), expected);
+  const ok = runner.buildReport({ parsed: runner.parseEvents(''), code: 0, signal: null, timedOut: false, startedAt: 0, finishedAt: 1000, concurrency: 1, memory: 1 << 30 });
+  assert.equal(ok.ok, true); assert.equal(ok.suspectedMemoryKill, false); assert.match(runner.summary(ok), /APROVADO/);
+});
+
+test('executor: suíte que passa gera relatório aprovado e código 0', async () => {
+  const root = sandbox({ 'a.test.js': "require('node:test')('ok', () => {}); console.log('🌹 texto com emoji no meio');" });
+  const out = capture(), reportFile = path.join(root, 'out', 'r.json');
+  const { report, exitCode } = await runner.runSuite({ root, env: { PATH: process.env.PATH }, files: ['test/a.test.js'], concurrency: 1, reportFile, out: out.stream, stdio: 'ignore' });
+  assert.equal(exitCode, 0); assert.equal(report.ok, true); assert.equal(report.counts.pass, 1);
+  assert.equal(JSON.parse(fs.readFileSync(reportFile, 'utf8')).ok, true);
+  assert.equal(fs.statSync(reportFile).mode & 0o077, 0, 'relatório só do dono do servidor');
+  assert.match(out.text(), /APROVADO/);
+});
+
+test('executor: aponta o teste que falhou, o motivo e o arquivo que nem carregou', async () => {
+  const root = sandbox({
+    'a.test.js': "const t = require('node:test'); const assert = require('node:assert'); t('conta errada', () => assert.equal(1 + 1, 3)); t('conta certa', () => {});",
+    'b.test.js': "require('node:fs').readFileSync('/nao/existe/docs.md');",
+    'c.test.js': "require('node:test')('ok', () => {});",
+    'd.test.js': "process.kill(process.pid, 'SIGKILL');",
+  });
+  const out = capture(), reportFile = path.join(root, 'r.json');
+  const { report, exitCode } = await runner.runSuite({ root, env: { PATH: process.env.PATH }, files: ['test/a.test.js', 'test/b.test.js', 'test/c.test.js', 'test/d.test.js'], concurrency: 2, reportFile, out: out.stream, stdio: 'ignore' });
+  assert.notEqual(exitCode, 0); assert.equal(report.ok, false);
+  const byFile = Object.fromEntries(report.failed.map(item => [item.file, item]));
+  assert.equal(byFile['test/a.test.js'].name, 'conta errada'); assert.ok(byFile['test/a.test.js'].line > 0);
+  assert.match(byFile['test/b.test.js'].message, /ENOENT/, 'o motivo real, não só "test failed"');
+  assert.ok(!report.failed.some(item => item.file === 'test/c.test.js'));
+  assert.match(byFile['test/d.test.js'].message, /encerrado de repente/, 'processo morto pelo sistema (memória) aparece com nome');
+  assert.match(out.text(), /✖ test\/a\.test\.js:\d+ › conta errada/);
+  assert.ok(!out.text().split('\n').filter(line => line.includes('✖')).join('\n').includes(root), 'sem caminhos da máquina nas falhas');
+  assert.equal(JSON.parse(fs.readFileSync(reportFile, 'utf8')).failed.length, report.failed.length);
+});
+
+test('executor: teste travado é encerrado no prazo e apontado pelo nome', { timeout: 60_000 }, async () => {
+  const root = sandbox({
+    'ok.test.js': "require('node:test')('ok', () => {});",
+    'hang.test.js': "require('node:test')('trava', () => new Promise(() => {})); setInterval(() => {}, 1000);",
+  });
+  const out = capture();
+  const { report, exitCode } = await runner.runSuite({ root, env: { PATH: process.env.PATH }, files: ['test/ok.test.js', 'test/hang.test.js'], concurrency: 2, reportFile: null, deadlineMs: 2500, out: out.stream, stdio: 'ignore' });
+  assert.equal(exitCode, 124); assert.equal(report.timedOut, true); assert.equal(report.ok, false);
+  if (process.platform === 'linux') assert.deepEqual(report.unfinished, ['test/hang.test.js']);
+  assert.match(out.text(), /Tempo esgotado/);
+});
+
+test('executor: a pasta de preparo só tem os arquivos que o atualizador instala', () => {
+  const { stage, copied } = runner.stageFromTree();
+  try {
+    assert.ok(copied.includes('package.json') && copied.includes('scripts/run-tests.js') && copied.includes('src/updater/service.js'));
+    assert.ok(!fs.existsSync(path.join(stage, 'docs')), 'docs/ não é instalado pelo atualizador');
+    assert.ok(!fs.existsSync(path.join(stage, '.github')));
+    assert.ok(fs.lstatSync(path.join(stage, 'node_modules')).isSymbolicLink());
+    const { managedPath } = require('../src/updater/source');
+    assert.ok(copied.every(managedPath));
+    const env = runner.stagedEnvironment({ CI: 'true', PATH: '/bin' });
+    assert.deepEqual(env, { PATH: '/bin' }, 'o servidor não define CI: o modo preparado também não');
+    assert.equal(runner.testEnvironment(env).CI, undefined);
+  } finally { fs.rmSync(stage, { recursive: true, force: true }); }
 });

@@ -97,3 +97,14 @@ test('HTTP transport uses the same media bounds and verifies actual shipped byte
     assert.deepEqual(limits.map(item => item.limit), [8, 8, 8, 2].map(n => n * 1024 * 1024));
   } finally { axios.get = original; }
 });
+
+test('a árvore pode passar de 500 arquivos gerenciados (limite antigo) sem rejeitar o manifesto', async () => {
+  const extra = Array.from({ length: 600 }, (_, index) => ({ path: `src/extra/arquivo-${index}.js`, size: 10, sha: String(index).padStart(40, '0'), mode: '100644', type: 'blob' }));
+  const f = fixture(extra);
+  const source = await githubSnapshot({ get: f.get });
+  assert.ok(source.files.length > 600, `${source.files.length} arquivos aceitos`);
+  const { MAX_FILES, remoteHead } = require('../src/updater/source');
+  assert.ok(MAX_FILES >= 1000);
+  assert.equal(await remoteHead({ get: async () => ({ sha: 'a'.repeat(40) }) }), 'a'.repeat(40));
+  assert.equal(await remoteHead({ get: async () => ({ sha: 'inválido' }) }), null);
+});

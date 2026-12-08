@@ -196,3 +196,122 @@ for (const installedVersion of ['1.0.0', '1.8.6']) test(`commit update applies f
   assert.equal(JSON.parse(await f.read(`updates/${result.backup}/package.json`)).version, installedVersion);
   await f.preserved();
 });
+
+// ── relatório persistente, falha de testes e confirmação depois do reinício ──
+const { deliverRestartNotice } = require('../src/updater/service');
+
+// Roda a fixture com um `npm test` que grava o relatório do executor (como o scripts/run-tests.js faz) e falha.
+async function failingTests(t, { report, error }) {
+  const f = await fixture(t), logs = [];
+  const run = async (command, args, settings) => {
+    if (args[0] === 'test') {
+      await fs.writeFile(settings.env.LOBO_TEST_REPORT, JSON.stringify(report));
+      throw Object.assign(Error(`Command failed: npm test\n${f.root}/secret-path token=abc123`), error);
+    }
+    return f.run(command, args, settings);
+  };
+  const service = new UpdateService({ root: f.root, run, snapshot: f.snapshot, nodeVersion: '22.23.3', logger: { error: (...args) => logs.push(args), info() {}, warn() {} } });
+  return { ...f, service, logs };
+}
+const readJson = async (f, name) => JSON.parse(await f.read(name));
+
+test('testes reprovados: a mensagem, o relatório e o console dizem exatamente qual teste e por quê', async t => {
+  const report = { ok: false, exitCode: 1, signal: null, concurrency: 2, durationMs: 4000, memory: { limitMb: 512 }, counts: { pass: 9, fail: 1 },
+    failed: [{ file: 'test/fun-docs.test.js', name: 'catálogo', line: 12, message: 'ENOENT: no such file or directory, open \'docs/X.md\'' }, { file: '../../.env', name: 'x', message: 'segredo' }], unfinished: [] };
+  const f = await failingTests(t, { report, error: { code: 1, stdout: 'not ok 1 - test/fun-docs.test.js', stderr: 'ENOENT' } });
+  await assert.rejects(f.service.update('bot'), error => {
+    assert.equal(error.code, 'TESTS_FAILED');
+    assert.match(error.message, /Etapa: testes críticos\. Código: TESTS_FAILED\./);
+    assert.match(error.message, /Primeiro erro: test\/fun-docs\.test\.js:12 › catálogo — ENOENT/);
+    assert.match(error.message, /nada foi aplicado/);
+    assert.ok(!error.message.includes('.env') && !error.message.includes('abc123') && !error.message.includes(f.root));
+    return true;
+  });
+  const saved = await readJson(f, 'updates/last-report.json');
+  assert.equal(saved.ok, false); assert.equal(saved.stage, 'testes críticos'); assert.equal(saved.code, 'TESTS_FAILED');
+  assert.deepEqual(saved.tests, ['test/fun-docs.test.js']); assert.equal(saved.testRun.exitCode, 1); assert.equal(saved.testRun.pass, 9);
+  assert.equal(saved.timeline.at(-1).step, 'testes críticos'); assert.equal(saved.timeline.at(-1).failed, true);
+  assert.ok(saved.timeline.length >= 5 && saved.timeline.every(item => Number.isFinite(item.ms)));
+  assert.equal(saved.target, 'aaaaaaa'); assert.equal(saved.installedBefore, null);
+  assert.ok(!JSON.stringify(saved).includes(f.root) && !/abc123|segredo|\.env/.test(JSON.stringify(saved)), 'relatório sem caminhos da máquina nem segredos');
+  assert.deepEqual((await readJson(f, 'updates/last-error.json')).tests, ['test/fun-docs.test.js']);
+  const history = (await f.read('updates/history.jsonl')).trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(history.length, 1); assert.equal(history[0].code, 'TESTS_FAILED'); assert.equal(history[0].timeline, undefined, 'o histórico é compacto');
+  assert.ok(f.logs.some(([data, text]) => data?.test === 'test/fun-docs.test.js' && /Teste reprovado: ENOENT/.test(text)), 'o console da hospedagem lista o teste');
+  assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
+  assert.equal(f.service.needsRestart, false);
+});
+
+test('testes: o executor recebe o caminho do relatório, mais tempo e mais buffer que as outras etapas', async t => {
+  const f = await fixture(t); await f.service.update('bot');
+  const call = f.calls.find(item => item.args[0] === 'test');
+  assert.equal(call.settings.env.LOBO_TEST_REPORT, path.join(f.root, 'updates', 'last-test-report.json'));
+  assert.ok(call.settings.timeout > 10 * 60_000 && call.settings.maxBuffer >= 32 * 1024 * 1024);
+  assert.equal(f.calls.find(item => item.args[0] === 'ci').settings.timeout, 10 * 60_000);
+});
+
+test('testes travados e processos mortos por falta de memória têm código e orientação próprios', async t => {
+  const hung = await failingTests(t, { report: { ok: false, timedOut: true, exitCode: null, failed: [], unfinished: ['test/hang.test.js'], concurrency: 4 }, error: { killed: true, signal: 'SIGTERM' } });
+  await assert.rejects(hung.service.update('bot'), error => error.code === 'TESTS_TIMEOUT' && /tempo limite/.test(error.message) && /test\/hang\.test\.js/.test(error.message));
+  assert.deepEqual((await readJson(hung, 'updates/last-report.json')).testsUnfinished, ['test/hang.test.js']);
+  const killed = await failingTests(t, { report: { ok: false, suspectedMemoryKill: true, failed: [{ file: 'test/pesado.test.js', name: 'test/pesado.test.js', message: 'encerrado de repente' }] }, error: { code: 1, signal: null } });
+  await assert.rejects(killed.service.update('bot'), error => error.code === 'TESTS_KILLED' && /falta de memória/.test(error.message) && /LOBO_TEST_CONCURRENCY=1/.test(error.message));
+  const noReport = await fixture(t, { failTests: true });
+  await assert.rejects(noReport.service.update('bot'), error => error.code === 'TESTS_FAILED', 'sem relatório (executor antigo) ainda diz que foram os testes');
+});
+
+test('atualização concluída grava relatório com as etapas, o commit e o estado de reinício', async t => {
+  const f = await fixture(t); const result = await f.service.update('bot');
+  const saved = await readJson(f, 'updates/last-report.json');
+  assert.equal(saved.ok, true); assert.equal(saved.target, 'aaaaaaa'); assert.equal(saved.backup, result.backup);
+  assert.deepEqual(saved.timeline.map(item => item.step).slice(0, 3), ['preparação', 'consulta ao GitHub', 'download dos arquivos']);
+  assert.ok(saved.timeline.some(item => item.step === 'testes críticos') && saved.timeline.some(item => item.step === 'backup e aplicação'));
+  assert.equal((await f.read('updates/history.jsonl')).trim().split('\n').length, 1);
+  const status = await f.service.status();
+  assert.equal(status.installedSha, 'a'.repeat(40)); assert.equal(status.runningSha, null);
+  assert.equal(status.commitPending, true, 'arquivos novos no disco, processo antigo em execução');
+  const restarted = new UpdateService({ root: f.root, bootSha: 'a'.repeat(40) });
+  assert.equal((await restarted.status()).commitPending, false, 'depois de reiniciar, o commit em execução é o instalado');
+  assert.equal(f.service.needsRestart, true);
+});
+
+test('o histórico guarda só as últimas 50 tentativas', async t => {
+  const f = await fixture(t);
+  await fs.mkdir(path.join(f.root, 'updates'), { recursive: true });
+  await fs.writeFile(path.join(f.root, 'updates/history.jsonl'), Array.from({ length: 80 }, (_, index) => JSON.stringify({ n: index })).join('\n') + '\n');
+  await f.service.update('bot');
+  const lines = (await f.read('updates/history.jsonl')).trim().split('\n');
+  assert.equal(lines.length, 50); assert.equal(JSON.parse(lines[0]).n, 31); assert.equal(JSON.parse(lines.at(-1)).ok, true);
+});
+
+test('diagnóstico junta relatório, testes e commits sem consultar o GitHub a cada chamada', async t => {
+  const f = await fixture(t); let queries = 0;
+  const service = new UpdateService({ root: f.root, head: async () => { queries++; return 'b'.repeat(40); }, bootSha: null, logger: { warn() {} } });
+  await fs.mkdir(path.join(f.root, 'updates'), { recursive: true });
+  await fs.writeFile(path.join(f.root, 'updates/last-report.json'), JSON.stringify({ ok: false, code: 'TESTS_FAILED' }));
+  const data = await service.diagnostic(); await service.diagnostic();
+  assert.equal(data.report.code, 'TESTS_FAILED'); assert.equal(data.remote, 'b'.repeat(40)); assert.equal(queries, 1, 'consulta guardada por 1 minuto');
+  const broken = new UpdateService({ root: f.root, head: async () => { throw Object.assign(Error('rede'), { code: 'ECONNRESET' }); }, logger: { warn() {} } });
+  assert.equal((await broken.diagnostic()).remote, null, 'sem GitHub o diagnóstico ainda sai');
+});
+
+test('só o processo novo confirma a atualização, e só uma vez, dizendo o commit que está rodando', async t => {
+  const f = await fixture(t), sent = [], sock = { sendMessage: async (jid, content) => { sent.push({ jid, text: content.text }); } };
+  const sha = 'a'.repeat(40), jid = '5511999999999@s.whatsapp.net';
+  await f.service.noteRestart({ jid, sha, version: '1.0.0' });
+  assert.equal(await deliverRestartNotice(sock, { root: f.root, bootSha: sha }), true);
+  assert.equal(sent.length, 1); assert.equal(sent[0].jid, jid);
+  assert.match(sent[0].text, /ATUALIZAÇÃO ATIVA/); assert.match(sent[0].text, /aaaaaaa/);
+  assert.equal(await deliverRestartNotice(sock, { root: f.root, bootSha: sha }), false, 'não repete');
+  // Reverteu (a verificação de saúde voltou a versão antiga): não pode dizer que ativou.
+  await f.service.noteRestart({ jid, sha, version: '1.0.0' });
+  await deliverRestartNotice(sock, { root: f.root, bootSha: 'c'.repeat(40) });
+  assert.match(sent[1].text, /NÃO ATIVADA/); assert.match(sent[1].text, /ccccccc/); assert.ok(!/ATUALIZAÇÃO ATIVA/.test(sent[1].text));
+  // Aviso velho ou destino inválido: descartado sem mandar nada.
+  await f.service.noteRestart({ jid, sha });
+  assert.equal(await deliverRestartNotice(sock, { root: f.root, bootSha: sha, now: () => Date.now() + 31 * 60_000 }), false);
+  await f.service.noteRestart({ jid: '../../etc/passwd', sha });
+  assert.equal(await deliverRestartNotice(sock, { root: f.root, bootSha: sha }), false);
+  assert.equal(sent.length, 2); await assert.rejects(fs.lstat(path.join(f.root, 'updates/restart-notice.json')), { code: 'ENOENT' });
+  assert.equal(await deliverRestartNotice(sock, { root: f.root, bootSha: sha }), false, 'sem aviso pendente não faz nada');
+});

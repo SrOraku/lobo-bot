@@ -12,6 +12,10 @@ Uma instalação com o inicializador antigo precisa receber esta correção uma 
 
 Os testes executam o inicializador e o ponto de entrada reais em instalações temporárias, substituindo apenas a rede, o instalador e o supervisor WhatsApp. Cobrem cadastro único, reinício com dono salvo, prioridade de ambiente, recusa da licença antes do cadastro, console fechado e preservação de arquivos privados. Outros testes usam as mídias oficiais reais e verificam os hashes e os limites de download. Isso não representa um teste no servidor Bronxys do usuário.
 
+## Atualização pelo WhatsApp: diagnóstico e commit instalado — 08/12/2026
+
+`!atualizar status` mostra o commit instalado, o commit em execução e o mais recente do GitHub (a versão do pacote fica sempre em 1.0.0). `!atualizar diagnostico` resume a última tentativa: etapa, testes que reprovaram (arquivo, linha e motivo), tempos e memória. O arquivo completo fica em `updates/last-report.json` e, para os testes, em `updates/last-test-report.json`. O aviso final "ATUALIZAÇÃO ATIVA" só é enviado pelo processo novo, depois do reinício, informando o commit que está de fato rodando. Se o `!atualizar bot` falhar em *testes críticos*, o motivo aparece na própria mensagem (`TESTS_FAILED`, `TESTS_TIMEOUT` ou `TESTS_KILLED`) e nada é aplicado. Para forçar um teste por vez em servidores com pouca memória, defina `LOBO_TEST_CONCURRENCY=1`. Procedimento completo de recuperação: `docs/ATUALIZACAO-BRONXYS.md`.
+
 ## Diagnóstico da conexão do WhatsApp
 
 O console diferencia erros de descriptografia de uma mensagem (`WHATSAPP_DECRYPT_FAILED`), sincronização de chaves (`WHATSAPP_KEY_SYNC_FAILED`), confirmação de recebimento (`WHATSAPP_ACK_FAILED`) e conexão (`WHATSAPP_TRANSPORT`). Antes, todos os erros da biblioteca eram exibidos como falha de transporte, inclusive quando a conexão continuava ativa. O código HTTP da desconexão aparece quando foi fornecido pelo WhatsApp; os registros não incluem chaves, conteúdo de mensagens ou dumps de sessão.
