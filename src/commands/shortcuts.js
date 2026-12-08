@@ -1,6 +1,8 @@
 'use strict';
 const {command:formatCommand,mono}=require('../ui/text');
 const SHORT = Object.freeze({
+  // Atalhos automáticos que existiam antes das novas interações (consolar, empurrar, jogartorta, segurarmao, surpreender) continuam valendo.
+  cons:'conselhobiblico', emp:'emprestimo', joga:'jogar', seg:'seguranca', sur:'surpresa',
   m:'menu', alc:'alcateia', fam:'familia', inv:'inventario', cart:'carteira', transf:'transferir',
   trab:'trabalhar', prof:'profissao', profs:'profissoes', ac:'acao', ljrp:'rploja', cmprp:'rpcomprar',
   pf:'perfilalcateia', tr:'treino', atq:'ataque', form:'formacao', rk:'rank', ev:'evento',
@@ -56,7 +58,13 @@ function availableShortcuts(exists, names = []) {
 }
 // Nomes compostos que começam com um comando que já existe: "!duelo de emojis" vira duelodeemojis, mas
 // "!duelo @alguém" continua sendo o duelo do RPG. Só estes nomes explícitos têm prioridade sobre o comando-base.
-const COMPOUND_FIRST = Object.freeze({ duelo: new Set(['duelomatematico', 'duelodeemojis', 'duelodecharadas', 'duelodepalavras']) });
+const COMPOUND_FIRST = Object.freeze({
+  duelo: new Set(['duelomatematico', 'duelodeemojis', 'duelodecharadas', 'duelodepalavras']),
+  // "!abraço forte @x", "!jogar torta @x", "!guerra de travesseiros @x": interações cujo nome começa com um comando existente.
+  abraco: new Set(['abracoforte']),
+  jogar: new Set(['jogartorta', 'jogaragua', 'jogaraguinha', 'jogarconfete']),
+  guerra: new Set(['guerradetravesseiros', 'guerradetravesseiro', 'guerradeneve', 'guerradebolasdeneve']),
+});
 function resolveInput(input, originalArgs, exists, names = []) {
   const normalized=fold(input);
   let command=exists(input)?input:exists(normalized)?normalized:availableShortcuts(exists, names).get(normalized) || input;

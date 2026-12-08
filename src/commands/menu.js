@@ -72,7 +72,10 @@ function createMenu({
     } else {
       title = CATEGORIES[category].replace(' ', ' MENU ');
       const entries = all.filter((c) => c.category === category);
+      // Categorias muito grandes (ex.: interações sociais) usam uma linha por comando para caber numa mensagem.
+      const dense = entries.length > 55;
       const lines = entries.map((c) => {
+        if (dense) return `     ▸ ${command(p + c.name)} — _${c.description}_`;
         const usage = (c.usage || `!${c.name}`).replace(/^!\S+/, () => p + c.name);
         const flags = [
           c.permission && !c.permission.startsWith('usuário') ? c.permission : '',
@@ -84,6 +87,7 @@ function createMenu({
       });
       sections = [
         lines.length ? lines.join('\n') : '➤ Nenhum comando desta categoria está instalado.',
+        ...(dense ? [`> 💡 _Apelidos, seções e exemplos:_ ${command(p + (category === 'social' ? 'menuinteracoes' : 'menusocial'))}`] : []),
       ];
       if (category === 'jogos')
         sections.push(

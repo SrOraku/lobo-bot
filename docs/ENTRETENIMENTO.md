@@ -39,14 +39,14 @@ Beijo, abraço, namoro, amizade, duelo e mais. Interruptor: `!interacoes on/off`
 
 | Comando | Apelidos | O que faz | Origem |
 |---|---|---|---|
-| `!beijo` | `!beijar` | Enviar um beijo virtual (a pessoa precisa aceitar) | referência |
-| `!abraco` | `!abracar` | Enviar um abraço virtual | referência |
+| `!beijo` | `!beijar` `!bejo` `!beijinho` | Enviar um beijo virtual (a pessoa precisa aceitar) | referência |
+| `!abraco` | `!abracar` `!abracinho` | Enviar um abraço virtual | referência |
 | `!casal` | `!compatibilidade` | Compatibilidade fictícia entre vocês | referência |
 | `!casamento` | `!casar` | Pedido de casamento fictício (a pessoa aceita) | referência |
 | `!elogio` | `!elogiar` | Enviar um elogio aleatório | referência |
 | `!namorar` | `!namoro` | Pedido de namoro fictício (a pessoa aceita) | expansão |
 | `!amizade` | `!amigo` | Pedido de amizade (a pessoa aceita) | expansão |
-| `!presente` | `!presentear` | Dar um presente virtual | referência |
+| `!presente` | `!presentear` `!mimo` | Dar um presente virtual | referência |
 | `!carinho` | `!carinhos` | Enviar uma mensagem carinhosa | expansão |
 | `!dancar` | `!danca` | Convidar para uma dança | expansão |
 | `!aplaudir` | `!palmas` `!aplauso` | Aplaudir um participante | expansão |
@@ -68,10 +68,50 @@ Beijo, abraço, namoro, amizade, duelo e mais. Interruptor: `!interacoes on/off`
 | `!duelo` | `!duelar` | Duelo fictício de lobos (a pessoa aceita) | expansão |
 | `!abracocoletivo` | `!abracogeral` | Enviar um abraço virtual ao grupo todo | expansão |
 | `!amizadeeterna` | `!pactoeterno` | Certificado fictício de amizade eterna (a pessoa aceita) | expansão |
+| `!chute` | `!chutar` `!chutinho` | Chute de desenho animado, de pantufa (zoeira consensual) | expansão 2 |
+| `!bater` | `!bonk` `!pancadinha` | Bonk de espuma caricato (zoeira consensual) | expansão 2 |
+| `!tapinha` | `!tapa` `!tapinhas` | Tapinha de pelúcia (zoeira consensual) | expansão 2 |
+| `!empurrar` | `!empurrao` | Empurrãozinho num monte de folhas (zoeira consensual) | expansão 2 |
+| `!travesseirada` | `!travesseiro` | Travesseirada relâmpago (zoeira consensual) | expansão 2 |
+| `!jogartorta` | `!tortada` | Jogar uma torta de palhaço (zoeira consensual) | expansão 2 |
+| `!jogaragua` | `!molhar` `!jogaraguinha` | Molhar com pistolinha ou balão de água (zoeira consensual) | expansão 2 |
+| `!bolaneve` | `!boladeneve` | Bola de neve fofinha (zoeira consensual) | expansão 2 |
+| `!abracoforte` | `!abracodeurso` `!abracao` | Abraço de urso bem apertado (zoeira consensual) | expansão 2 |
+| `!guerradetravesseiros` | `!guerradetravesseiro` `!guerratravesseiro` | Batalha de travesseiros em rodadas (a pessoa aceita) | expansão 2 |
+| `!guerradeneve` | `!guerradebolasdeneve` | Guerra de bolas de neve em rodadas (a pessoa aceita) | expansão 2 |
+| `!oferecerrosa` | `!darrosa` `!umarosa` | Oferecer uma rosa vermelha | expansão 2 |
+| `!consolar` | `!consolo` `!acalentar` | Consolar alguém com palavras de matilha | expansão 2 |
+| `!apertarmao` | `!apertodemao` `!apertodepata` | Aperto de mão (ou de pata) | expansão 2 |
+| `!segurarmao` | `!darmao` `!maosdadas` | Passear de mãos dadas (a pessoa aceita) | expansão 2 |
+| `!focinhada` | `!boop` `!focinho` | Boop no focinho, saudação de lobo | expansão 2 |
+| `!mandarbeijo` | `!beijonoar` `!beijoaereo` | Mandar um beijo no ar, sem contato | expansão 2 |
+| `!highfive` | `!bateaqui` `!tocaaqui` | Toca aqui! High five | expansão 2 |
+| `!oferecercha` | `!chazinho` `!oferecerchocolate` | Oferecer chá ou chocolate quente | expansão 2 |
+| `!cobertor` | `!cobrir` `!aquecer` | Cobrir alguém com um cobertor quentinho | expansão 2 |
+| `!ninar` | `!canticodeninar` | Cantar uma canção de ninar | expansão 2 |
+| `!animar` | `!animo` `!incentivar` | Dar ânimo e incentivo | expansão 2 |
+| `!surpreender` | `!surpresinha` `!fazersurpresa` | Preparar uma surpresa | expansão 2 |
+| `!brindar` | `!brinde` `!tintim` | Fazer um brinde | expansão 2 |
+| `!serenata` | `!cantarpara` | Fazer uma serenata | expansão 2 |
+| `!uivarjunto` | `!uivoemdupla` | Uivar em dueto para a lua | expansão 2 |
+| `!dedicarlua` | `!luaparavoce` | Dedicar a lua cheia a alguém | expansão 2 |
+| `!confete` | `!jogarconfete` | Jogar confete em alguém | expansão 2 |
+| `!piscar` | `!piscadinha` | Dar uma piscadinha | expansão 2 |
+| `!encarar` | `!olhardesafio` | Duelo de olhares cômico | expansão 2 |
+| `!pegapega` | `!pique` `!tacomvoce` | Brincar de pega-pega: tá com você! | expansão 2 |
+| `!cartinha` | `!bilhete` | Deixar uma cartinha carinhosa | expansão 2 |
 | `!aceitar` | — | Aceitar o pedido mais recente que você recebeu | expansão |
 | `!recusar` | — | Recusar o pedido mais recente que você recebeu | expansão |
 | `!relacionamento` | `!vinculos` | Ver namoro, casamento e amizades de alguém | expansão |
 | `!terminar` | `!divorcio` | Terminar um namoro/casamento fictício ou um vínculo | expansão |
+
+### Expansão 2 das interações
+
+- **Zoeira caricata consensual** (`chute`, `bater`, `tapinha`, `empurrar`, `travesseirada`, `jogartorta`, `jogaragua`, `bolaneve`, `abracoforte`, `cosquinha`): tudo de desenho animado, sem violência gráfica. Acontece na hora só com quem entrou nas brincadeiras (`!permitirinteracoes`); para os demais vira um pedido que a pessoa aceita com `!aceitar`. A mesma pessoa recebe no máximo 3 zoeiras do mesmo autor a cada 10 minutos.
+- **Batalhas em rodadas** (`guerradetravesseiros`, `guerradeneve`): sempre com aceitação, placar fictício.
+- **Nomes com espaço e acento** funcionam: `!abraço forte`, `!jogar torta`, `!guerra de travesseiros`, `!apertar mão`, `!oferecer rosa`, `!dançar`, `!cafuné`.
+- **Mídia, sem custo**: primeiro a mídia própria do comando (`src/assets/social/<comando>/` ou `!midiasocial adicionar <comando> URL`), depois um GIF dos provedores públicos gratuitos nekos.best/waifu.pics (estante de 1 h, no máximo 20 consultas por minuto, pausa automática em falha; desligue com `FUN_ANIME_GIFS=off`), depois as fotos de lobo licenciadas e, por fim, só o texto. Nenhuma interação gasta WoK Coins nem usa IA.
+- **Painel**: `require("src/fun/domains/interactions").panelSchema()` descreve cada interação (modo, consentimento, mídia, seção); o painel pode registrar `fun.services.interactionPolicy(chat, tipo)` para desligar comandos por grupo.
 
 ## 📊 MEDIDORES — `!menumedidores`
 

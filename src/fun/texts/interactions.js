@@ -2,8 +2,13 @@
 
 // Content of the interactions. {a} = who acts, {b} = the target.
 // mode: instant (sent right away) | consent (the target must accept) | group (no target).
-// pools: media pools to draw from (see src/fun/media/pools.js).
-const INTERACTIONS = Object.freeze({
+// mode: playful = cartoon "physical" fun (kick, pillow, pie...): instant for whoever joined the games
+//       with !permitirinteracoes, otherwise it becomes a request the target must !aceitar.
+// pools: media pools to draw from (see src/fun/media/pools.js); a pool named after the command
+//        (src/assets/social/<comando>/ or !midiasocial adicionar <comando> URL) always comes first.
+// anime: action of the optional free GIF providers (see src/fun/media/anime.js).
+// section: where the command appears in !menuinteracoes.
+const BASE = {
   // ── clássicas ──
   beijo: {
     emoji: '😘', title: 'BEIJO', mode: 'consent', relation: null, pools: ['carinho', 'filhotes'], aliases: ['beijar'],
@@ -169,6 +174,253 @@ const INTERACTIONS = Object.freeze({
     declined: ['{b} ainda não quer selar uma amizade eterna com {a}. Tudo bem! 🍃', '{b} recusou o pacto de {a}. Amizade comum continua valendo! 🤝'],
     self: ['{a} firmou amizade eterna consigo mesmo. Certificado nº 1! 📜'],
   },
+};
+
+// ── expansão 2: zoeira caricata, carinho, celebração e alma de lobo ──
+// Tudo virtual e de desenho animado: ninguém se machuca, ninguém fica sujo de verdade.
+const EXPANSION = {
+  // zoeira caricata (modo playful: precisa de quem participa das brincadeiras ou do !aceitar)
+  chute: {
+    emoji: '🦶', title: 'CHUTE DE DESENHO', mode: 'playful', pools: ['corrida', 'filhotes'], aliases: ['chutar', 'chutinho'],
+    sfx: ['💥 *POF!*', '🌀 *FIUUUN!*', '⭐ *PLIM-PLIM!*', '🎈 *BOING!*', '🥁 *TUM-TSS!*'],
+    ask: ['{a} quer dar um chute de desenho animado em {b}. Topa a zoeira? 🦶', '{a} está ensaiando um chutinho de pantufa em {b}! Liberado? 🧦', '{a} chama {b} para uma cena de desenho: um chute de mentirinha! 🎬'],
+    done: ['{a} deu um chutinho de pantufa em {b}, que saiu rodopiando feito pião! 🦶🌀', '{a} chutou {b} para a órbita da lua... e {b} voltou de paraquedas de pétalas! 🌙🪂', 'Chute estilo desenho! {b} voou até a outra margem do rio e voltou surfando numa folha! 🍃', '{a} aplicou o lendário chute-de-algodão em {b}. Dano: zero. Drama: máximo! 🎭', '{b} levou um chute de mentirinha de {a} e saiu quicando igual bola de borracha! 🎈', '{a} chutou {b} tão de leve que até a coruja aplaudiu a técnica! 🦉👏'],
+    declined: ['{b} recusou o chute de desenho de {a}. Pantufa guardada! 🧦', '{b} passou a vez na zoeira de {a}. Respeito é lei da matilha! 🐺'],
+    self: ['{a} tentou chutar o próprio rabo e ficou girando em círculos. Clássico de lobo! 🌀'],
+  },
+  bater: {
+    emoji: '🧽', title: 'BONK DE ESPUMA', mode: 'playful', pools: ['filhotes', 'olhar'], aliases: ['bonk', 'pancadinha'],
+    items: ['um jornal de espuma 📰', 'uma baguete de pelúcia 🥖', 'um martelo inflável 🔨', 'um peixe de borracha 🐟', 'uma almofada de lua 🌙', 'um macarrão de piscina 🟢'],
+    sfx: ['🔔 *BONK!*', '🧽 *FOFS!*', '🎺 *PÓIN!*', '✨ *PLAFT (de mentirinha)!*'],
+    ask: ['{a} quer dar um bonk de brincadeira em {b} com {item}. Aceita a zoeira? 🔨', '{a} está segurando {item} e olhando para {b}... Liberado? 👀'],
+    done: ['{a} deu um BONK caricato em {b} com {item}! Só saíram estrelinhas e risadas! ✨', '{b} levou um bonk de {item}, cortesia de {a}. Efeito colateral: crise de riso! 😂', '{a} acertou {b} com {item}. A matilha deu nota 10 para a cena! 🎬', 'Bonk certeiro! {a} usou {item} em {b}, que respondeu com um uivo dramático! 🐺🎭', '{a} bateu de leve em {b} com {item}. Nenhum lobo foi ferido nesta gravação! 🎥'],
+    declined: ['{b} não quis entrar na zoeira de {a}. {a} guardou a arma de espuma! 🧽', '{b} recusou o bonk de {a}. Paz na floresta! 🕊️'],
+    self: ['{a} deu um bonk na própria testa: "como eu não pensei nisso antes?!" 🤦'],
+  },
+  tapinha: {
+    emoji: '🫳', title: 'TAPINHA', mode: 'playful', pools: ['filhotes', 'matilha'], aliases: ['tapa', 'tapinhas'],
+    sfx: ['🫳 *PAT-PAT!*', '💨 *FFFT!*', '🍃 *tic!*'],
+    ask: ['{a} quer dar um tapinha de brincadeira em {b}. Topa? 🫳', '{a} preparou a patinha para um tapinha amistoso em {b}! Liberado? 🐾'],
+    done: ['{a} deu um tapinha de luva de pelúcia em {b}! 🧤😆', '{a} mandou um tapinha nas costas de {b}: "isso aí, lobo(a)!" 🫳🐺', 'Tapinha de desenho! {b} girou três vezes e fez pose de herói! 🦸', '{a} deu um tapinha tão leve em {b} que pareceu carinho disfarçado! 🥰', '{b} recebeu um tapinha de {a} e respondeu com um olhar dramático de novela! 🎭'],
+    declined: ['{b} dispensou o tapinha de {a}. Tudo certo! 🍃', '{b} não quis o tapinha. A matilha respeita! 🐺'],
+    self: ['{a} deu um tapinha no próprio ombro: "mandou bem!" 🫳'],
+  },
+  empurrar: {
+    emoji: '🫸', title: 'EMPURRÃOZINHO', mode: 'playful', pools: ['corrida', 'neve'], aliases: ['empurrao'],
+    places: ['num monte de folhas secas 🍂', 'numa piscina de bolinhas 🟢', 'num colchão de neve fofa ❄️', 'num palheiro macio 🌾', 'numa nuvem de algodão ☁️', 'num tapete de pétalas de rosa 🌹'],
+    sfx: ['💨 *VUSH!*', '🍂 *FLOFT!*', '☁️ *PUFF!*'],
+    ask: ['{a} quer dar um empurrãozinho de desenho em {b}. Aceita? 🫸', '{a} quer jogar {b} num monte de folhas (de mentira)! Topa? 🍂'],
+    done: ['{a} deu um empurrãozinho em {b}, que caiu {place}! 🫸', 'Empurrão de comédia! {b} escorregou e pousou {place}. Ileso(a) e rindo! 😂', '{a} empurrou {b} de leve e {b} rolou até parar {place}! 🌀', '{b} levou um empurrão cênico de {a} e aterrissou {place}. Pose de cinema! 🎬'],
+    declined: ['{b} preferiu ficar firme no lugar. Empurrão cancelado! 🧍', '{b} recusou o empurrãozinho de {a}. Sem problemas! 🐺'],
+    self: ['{a} empurrou a si mesmo para fora da zona de conforto. Crescimento! 🌱'],
+  },
+  travesseirada: {
+    emoji: '🪶', title: 'TRAVESSEIRADA', mode: 'playful', pools: ['filhotes', 'dormindo'], aliases: ['travesseiro'],
+    sfx: ['🪶 *FUMP!*', '☁️ *POOF!*', '🪶🪶🪶 *penas para todo lado!*'],
+    ask: ['{a} está com um travesseiro na mão e olhando para {b}... Topa a travesseirada? 🛏️', '{a} desafia {b} para uma travesseirada relâmpago! Aceita? 🪶'],
+    done: ['{a} acertou uma travesseirada em {b}! Choveram penas pela toca! 🪶', 'FUMP! {b} levou uma travesseirada de {a} e ficou com uma pena no nariz! 🤧', '{a} girou o travesseiro como um campeão e acertou {b} de leve! 🏆🛏️', 'A travesseirada de {a} deixou {b} com o pelo todo arrepiado. Hora da revanche? 😆', '{a} e o travesseiro venceram {b} por pontos. Ninguém se machucou, só o travesseiro! 🪶'],
+    declined: ['{b} abraçou o travesseiro e recusou a briga de {a}. Hora da soneca! 😴', '{b} não quis travesseirada agora. A trégua venceu! 🕊️'],
+    self: ['{a} se acertou com o próprio travesseiro ao tentar se espreguiçar. Acontece! 🛏️'],
+  },
+  jogartorta: {
+    emoji: '🥧', title: 'TORTADA', mode: 'playful', pools: ['filhotes', 'olhar'], aliases: ['tortada'],
+    flavors: ['de chantilly 🍦', 'de morango 🍓', 'de chocolate 🍫', 'de limão verde-neon 🟢', 'de frutas vermelhas 🍒', 'de marshmallow lunar 🌙'],
+    sfx: ['🥧 *SPLAT!*', '🍦 *SPLOOSH!*', '🎂 *FLOP!*'],
+    ask: ['{a} está equilibrando uma torta {flavor} e mirando em {b}. Topa a tortada? 🥧', '{a} quer acertar {b} com uma torta de palhaço! Aceita? 🤡'],
+    done: ['SPLAT! {a} acertou uma torta {flavor} bem no focinho de {b}! 🥧😂', '{b} levou uma tortada {flavor} de {a} e lambeu o bigode: aprovado! 😋', '{a} arremessou a torta {flavor}... e {b} pegou no ar e comeu! Plot twist! 🍰', 'Tortada de circo! {b} ficou com cara de bolo {flavor}, cortesia de {a}! 🎪', '{a} errou a mira, a torta {flavor} deu a volta na floresta e acertou {b} pelas costas! 🪃🥧'],
+    declined: ['{b} desviou da torta antes de ela ser jogada. Reflexos de lobo! 🐺', '{b} recusou a tortada e pediu a torta para comer. Justo! 🍰'],
+    self: ['{a} tentou equilibrar a torta e ela caiu na própria cara. Comédia pura! 🥧🤡'],
+  },
+  jogaragua: {
+    emoji: '💦', title: 'GUERRA DE ÁGUA', mode: 'playful', pools: ['neve', 'paisagem'], aliases: ['molhar', 'jogaraguinha'],
+    items: ['uma pistolinha de água 🔫💧', 'um balde de água de riacho 🪣', 'um balão de água 🎈', 'um borrifador de plantas 🌿', 'uma onda de lago 🌊'],
+    sfx: ['💦 *SPLASH!*', '🌊 *CHUÁ!*', '💧 *PLIC-PLOC!*'],
+    ask: ['{a} encheu {item} e está olhando para {b}. Topa um banho de brincadeira? 💦', '{a} quer refrescar {b} com {item}! Aceita? 🌊'],
+    done: ['SPLASH! {a} molhou {b} com {item}! Refrescante! 💦', '{a} acertou {b} com {item} e {b} se sacudiu igual lobo molhado! 🐺💧', '{b} levou um banho de {item}, cortesia de {a}. Hora de tomar sol na pedra! ☀️', '{a} mirou {item} em {b}, mas o vento devolveu metade. Os dois saíram molhados! 😂', 'Calor na floresta? Não mais: {a} refrescou {b} com {item}! 🌊'],
+    declined: ['{b} abriu um guarda-chuva e recusou o banho de {a}! ☂️', '{b} não quer se molhar agora. Água guardada! 💧'],
+    self: ['{a} se molhou sozinho(a) tentando encher o balão de água. 💦😅'],
+  },
+  bolaneve: {
+    emoji: '☃️', title: 'BOLA DE NEVE', mode: 'playful', pools: ['neve'], aliases: ['boladeneve'],
+    sfx: ['❄️ *PUF!*', '☃️ *FLOFT!*', '🌨️ *SHHHK!*'],
+    ask: ['{a} está moldando uma bola de neve e olhando para {b}. Topa? ☃️', '{a} chama {b} para uma bolada de neve fofinha! Aceita? ❄️'],
+    done: ['{a} acertou uma bola de neve fofinha em {b}! ❄️😆', '{b} levou uma bolada de neve de {a} e virou um boneco de neve por 3 segundos! ☃️', '{a} jogou a bola de neve, {b} desviou e ela acertou um pinheiro. Avalanche de risadas! 🌲', 'Bola de neve lunar! {a} acertou {b}, que agora tem um chapéu de gelo! 🎩❄️'],
+    declined: ['{b} se escondeu atrás de um pinheiro e recusou a bolada de {a}. 🌲', '{b} recusou a bola de neve. Chocolate quente em vez disso? ☕'],
+    self: ['{a} jogou uma bola de neve para cima e ela caiu na própria cabeça. ❄️🤭'],
+  },
+  abracoforte: {
+    emoji: '🐻', title: 'ABRAÇO FORTE', mode: 'playful', pools: ['carinho', 'matilha'], aliases: ['abracodeurso', 'abracao'],
+    sfx: ['🫂 *SQUEEZE!*', '💞 *aperto de matilha!*', '🐾 *crec-crec (só as costas estalando)!*'],
+    ask: ['{a} abriu os braços para um abraço BEM apertado em {b}. Aceita? 🐻', '{a} quer dar um abraço de urso em {b}! Topa? 🫂'],
+    done: ['{a} deu um abraço de urso em {b}! Até a lua ficou com inveja! 🐻🌕', '{a} apertou {b} num abraço tão forte que o mundo parou por 3 segundos! 🫂', 'Abraço nível alcateia: {a} levantou {b} do chão e girou! 🌀💞', '{b} recebeu o abraço mais apertado da floresta, cortesia de {a}! 🐺🫂', '{a} abraçou {b} com força de lobo-alfa e carinho de filhote! 💚'],
+    declined: ['{b} prefere um abraço mais leve agora. Tudo bem! 🤗', '{b} recusou o abraço forte de {a}. Um aceno também vale! 👋'],
+    self: ['{a} deu um abraço forte em si mesmo(a). Autocuidado nível máximo! 🫂'],
+  },
+  // batalhas (sempre com aceitação; narração em rodadas)
+  guerradetravesseiros: {
+    emoji: '🛏️', title: 'GUERRA DE TRAVESSEIROS', mode: 'consent', pools: ['filhotes', 'dormindo'], aliases: ['guerradetravesseiro', 'guerratravesseiro'],
+    battle: { unit: '🪶 Fôlego', stat: 'guerras_travesseiro', moves: ['uma travesseirada giratória', 'um ataque de almofada surpresa', 'uma chuva de penas', 'um golpe de fronha voadora', 'uma emboscada atrás do sofá', 'o lendário travesseiro duplo'] },
+    ask: ['{a} declarou GUERRA DE TRAVESSEIROS contra {b}! Aceita a batalha? 🛏️🪶', '{a} montou um forte de almofadas e desafia {b}! Topa? 🏰', 'Alerta na toca: {a} quer uma guerra de travesseiros com {b}! 🪶'],
+    declined: ['{b} recusou a guerra de travesseiros e foi tirar uma soneca. 😴', '{b} levantou a bandeira branca (uma fronha). Sem guerra hoje! 🏳️'],
+    self: ['{a} lutou contra o próprio travesseiro... e perdeu. 🛏️😵'],
+  },
+  guerradeneve: {
+    emoji: '❄️', title: 'GUERRA DE NEVE', mode: 'consent', pools: ['neve'], aliases: ['guerradebolasdeneve'],
+    battle: { unit: '❄️ Calor', stat: 'guerras_neve', moves: ['uma bola de neve curva', 'uma rajada tripla', 'uma bola gigante rolando', 'um ataque surpresa do forte de gelo', 'uma bolinha teleguiada', 'uma avalanche de mentirinha'] },
+    ask: ['{a} construiu um forte de neve e desafia {b} para uma guerra de bolas de neve! ❄️', '{a} quer uma guerra de neve com {b}! Aceita? ☃️'],
+    declined: ['{b} preferiu ficar no quentinho perto da fogueira. 🔥', '{b} recusou a guerra de neve de {a}. Chocolate quente para todos! ☕'],
+    self: ['{a} fez uma guerra de neve contra um boneco de neve. O boneco venceu. ☃️'],
+  },
+  // carinho e gentileza
+  oferecerrosa: {
+    emoji: '🌹', title: 'ROSA VERMELHA', mode: 'instant', pools: ['carinho', 'arte'], aliases: ['darrosa', 'umarosa'],
+    lines: ['Uma rosa para quem deixa a floresta mais bonita.', 'Que esta rosa lembre: a matilha gosta de você.', 'Vermelha como a lua de sangue, delicada como você.', 'Colhida no jardim secreto da toca sombria.', 'Rosas não uivam, mas falam muito.'],
+    done: ['{a} ofereceu uma rosa vermelha a {b}. 🌹 _{line}_', '{a} colocou uma rosa na orelha de {b} sob a luz da lua. 🌹🌙 _{line}_', 'Entrega especial do jardim sombrio da matilha: uma rosa de {a} para {b}! 🌹🐺 _{line}_', '{a} deixou uma rosa com brilho verde-neon na toca de {b}. 🌹💚 _{line}_'],
+    self: ['{a} comprou uma rosa para si mesmo(a). Amor-próprio floresce! 🌹'],
+  },
+  consolar: {
+    emoji: '🫶', title: 'CONSOLO', mode: 'instant', pools: ['carinho', 'filhotes'], aliases: ['consolo', 'acalentar'],
+    lines: ['Depois da noite mais escura, a lua sempre volta.', 'Você não está sozinho(a): a matilha está aqui.', 'Respira fundo. Um passo de cada vez na trilha.', 'Até o lobo mais forte descansa a cabeça às vezes.', 'Tempestade passa; a floresta continua de pé.'],
+    done: ['{a} sentou ao lado de {b} e disse: "{line}" 🫶', '{a} enrolou {b} num cobertor e sussurrou: "{line}" 🌙', '{a} ofereceu o ombro a {b}: "{line}" 🐺💚', '{a} uivou baixinho para {b}: "{line}" 🌕'],
+    self: ['{a} se consolou: "vai ficar tudo bem". E vai! 🫶'],
+  },
+  apertarmao: {
+    emoji: '🤝', title: 'APERTO DE MÃO', mode: 'instant', pools: ['matilha', 'retrato'], aliases: ['apertodemao', 'apertodepata'],
+    done: ['{a} apertou a mão (pata) de {b} com firmeza de lobo! 🤝🐾', 'Aperto de mão oficial entre {a} e {b}. Negócio fechado! 📜🤝', '{a} e {b} fizeram o aperto de mão secreto da matilha! ✋🤚🐺', '{a} estendeu a pata e {b} retribuiu. Respeito mútuo! 🤝', '{a} cumprimentou {b} com um aperto de mão cerimonial sob a lua! 🌙🤝'],
+    self: ['{a} apertou a própria mão. Acordo consigo mesmo(a) firmado! 🤝'],
+  },
+  segurarmao: {
+    emoji: '🫱', title: 'DE MÃOS DADAS', mode: 'consent', pools: ['carinho', 'paisagem'], aliases: ['darmao', 'maosdadas'],
+    ask: ['{a} estendeu a mão para {b}: "vamos passear sob a lua?" 🫱🌙', '{a} quer andar de mãos dadas com {b} pela floresta! Aceita? 🌲'],
+    done: ['{a} e {b} andaram de mãos dadas pela trilha das rosas! 🌹🫱🫲', 'Sob a lua cheia, {a} e {b} seguiram de mãos dadas. 🌕💚', '{a} e {b} cruzaram a floresta de mãos dadas, e até os vagalumes acenderam! ✨'],
+    declined: ['{b} preferiu não dar as mãos agora. Tudo bem! 🍃', '{b} recusou o passeio de mãos dadas com {a}. Respeito sempre! 🐺'],
+    self: ['{a} juntou as próprias mãos e fez um coração. 🫶'],
+  },
+  focinhada: {
+    emoji: '🐽', title: 'FOCINHADA', mode: 'instant', pools: ['filhotes', 'olhar'], aliases: ['boop', 'focinho'],
+    done: ['{a} deu um *boop* no focinho de {b}! 🐾👃', 'BOOP! {a} encostou o focinho no focinho de {b}. Saudação oficial de lobo! 🐺', '{a} fez um boop surpresa em {b}, que espirrou de fofura! 🤧💚', '{b} recebeu uma focinhada carinhosa de {a}! 🐽✨', '{a} cheirou {b} e aprovou: "cheiro de matilha!" 🐺👃'],
+    self: ['{a} tentou fazer boop no próprio focinho e ficou vesgo(a). 😵'],
+  },
+  mandarbeijo: {
+    emoji: '😙', title: 'BEIJO NO AR', mode: 'instant', pools: ['carinho', 'retrato'], aliases: ['beijonoar', 'beijoaereo'],
+    done: ['{a} mandou um beijo no ar para {b}! 😙💨💋', '{a} soprou um beijo que atravessou a floresta até {b}! 🍃💋', 'Um beijinho voador de {a} pousou perto de {b}, sem encostar! 😘✈️', '{a} mandou um beijo-estrela para {b}: brilha no céu, não encosta em ninguém! ⭐'],
+    self: ['{a} mandou um beijo para o espelho. Correspondido! 😙🪞'],
+  },
+  highfive: {
+    emoji: '🙌', title: 'TOCA AQUI', mode: 'instant', pools: ['matilha', 'corrida'], aliases: ['bateaqui', 'tocaaqui'],
+    done: ['{a} e {b} bateram as patas no ar: TOCA AQUI! 🙌', 'High five lendário entre {a} e {b}! O estalo ecoou na floresta! 🐾✋', '{a} levantou a pata e {b} acertou em cheio! Dupla imbatível! 🙌🐺', '{a} tentou um high five, {b} errou, os dois riram e tentaram de novo. Acertaram! 😂🙌'],
+    self: ['{a} bateu as próprias mãos. Palmas solitárias, mas sinceras! 👏'],
+  },
+  oferecercha: {
+    emoji: '🍵', title: 'CHÁ DA TOCA', mode: 'instant', pools: ['paisagem', 'dormindo'], aliases: ['chazinho', 'oferecerchocolate'],
+    drinks: ['chá de camomila 🌼', 'chocolate quente com marshmallow 🍫', 'chá de hortelã verde-neon 🟢', 'chá de frutas vermelhas 🍒', 'leite morno com mel 🍯', 'chá de rosas 🌹'],
+    done: ['{a} serviu {drink} para {b} na toca, perto da lareira. ☕🔥', '{a} ofereceu {drink} a {b}: "pra aquecer o coração". 💚', '{b} ganhou {drink} de {a} e uma manta para acompanhar! 🧣', 'Pausa na floresta: {a} e {b} tomaram {drink} olhando a lua. 🌙🍵'],
+    self: ['{a} preparou {drink} para si mesmo(a). Autocuidado! 🍵'],
+  },
+  cobertor: {
+    emoji: '🧣', title: 'COBERTOR', mode: 'instant', pools: ['dormindo', 'carinho'], aliases: ['cobrir', 'aquecer'],
+    done: ['{a} cobriu {b} com um cobertor de pelúcia preto bordado com luas! 🧣🌙', '{a} enrolou {b} como um burrito de cobertor. Quentinho! 🌯💚', '{b} estava com frio e {a} trouxe o cobertor mais fofo da toca! 🧸', '{a} jogou um cobertor quentinho sobre {b}. Hora da soneca! 😴'],
+    self: ['{a} virou um casulo de cobertor. Ninguém tira! 🐛🧣'],
+  },
+  ninar: {
+    emoji: '🌙', title: 'CANÇÃO DE NINAR', mode: 'instant', pools: ['dormindo', 'uivo'], aliases: ['canticodeninar'],
+    lines: ['dorme, lobinho, que a lua vigia', 'as estrelas contam ovelhas por você', 'a floresta canta baixinho só para você', 'amanhã tem mais trilha, agora é sonhar'],
+    done: ['{a} cantou para {b}: 🎶 _{line}_ 🌙', '{a} ninou {b} com um uivo baixinho: 🎶 _{line}_ 😴', '{b} pegou no sono com a canção de {a}: 🎶 _{line}_ 💤'],
+    self: ['{a} cantou para si mesmo(a) e dormiu no segundo verso. 💤'],
+  },
+  animar: {
+    emoji: '💪', title: 'ÂNIMO', mode: 'instant', pools: ['corrida', 'uivo'], aliases: ['animo', 'incentivar'],
+    lines: ['você é mais forte do que imagina!', 'a matilha acredita em você!', 'cada passo conta, continua!', 'hoje é dia de uivar alto!', 'nenhuma tempestade dura para sempre!'],
+    done: ['{a} deu um gás em {b}: "{line}" 💪🐺', '{a} gritou da colina para {b}: "{line}" 📣', '{a} acendeu uma tocha verde-neon por {b}: "{line}" 🔦💚', 'Torcida organizada de {a} para {b}: "{line}" 🎉'],
+    self: ['{a} olhou no espelho e disse: "vai dar certo!" 💪'],
+  },
+  // celebração e diversão
+  surpreender: {
+    emoji: '🎁', title: 'SURPRESA', mode: 'instant', pools: ['filhotes', 'matilha'], aliases: ['surpresinha', 'fazersurpresa'],
+    surprises: ['uma caixa que solta borboletas 🦋', 'uma chuva de confete verde-neon 🎊', 'um bolo com uma lua de açúcar 🎂', 'um coral de corujas cantando 🦉🎶', 'um buquê de rosas vermelhas 🌹', 'um filhote de lobo de pelúcia 🧸', 'fogos de artifício em formato de lobo 🎆'],
+    done: ['SURPRESA! {a} preparou {surprise} para {b}! 🎉', '{a} vendou os olhos de {b} e revelou {surprise}! 😲✨', '{b} abriu a porta da toca e deu de cara com {surprise}, cortesia de {a}! 🎁', '{a} pulou de trás de um arbusto com {surprise} para {b}! 🌲🎊'],
+    self: ['{a} se surpreendeu consigo mesmo(a). Talento escondido! 😲'],
+  },
+  brindar: {
+    emoji: '🥂', title: 'BRINDE', mode: 'instant', pools: ['matilha', 'paisagem'], aliases: ['brinde', 'tintim'],
+    toasts: ['à lua cheia', 'à matilha', 'às rosas vermelhas', 'aos bons tempos', 'a mais uma noite de uivos', 'à amizade sem fim'],
+    done: ['{a} e {b} brindaram {toast}! Tim-tim! 🥂', '{a} ergueu o copo de suco de amora para {b}: "{toast}!" 🍇🥂', 'Brinde sob o luar: {a} e {b}, {toast}! 🌕🥂', '{a} brindou com {b} {toast}, e a matilha uivou junto! 🐺🎶'],
+    self: ['{a} brindou consigo mesmo(a): "a mim!" 🥂'],
+  },
+  serenata: {
+    emoji: '🎻', title: 'SERENATA', mode: 'instant', pools: ['uivo', 'carinho'], aliases: ['cantarpara'],
+    songs: ['"Uivo ao Luar" 🌕', '"Rosas Negras da Floresta" 🌹', '"Lobo Apaixonado" 🐺', '"Neon na Neblina" 💚', '"Balada da Matilha" 🎶'],
+    done: ['{a} fez uma serenata para {b} tocando {song} no violino! 🎻', '{a} cantou {song} na janela de {b}, acompanhado(a) por grilos! 🦗🎶', 'Show exclusivo: {a} dedicou {song} a {b}! 🎤✨', '{a} uivou {song} para {b}. Os vizinhos pediram bis! 👏'],
+    self: ['{a} cantou {song} no chuveiro. Plateia: o sabonete. 🧼🎤'],
+  },
+  uivarjunto: {
+    emoji: '🐺', title: 'UIVO EM DUETO', mode: 'instant', pools: ['uivo'], aliases: ['uivoemdupla'],
+    done: ['{a} e {b} uivaram juntos para a lua: AUUUUUU! 🌕🐺🐺', 'Dueto de lobos! {a} começou o uivo e {b} completou a harmonia! 🎶', '{a} chamou {b} para o topo da colina e os dois uivaram até as estrelas! ✨', 'A floresta inteira ouviu o uivo em dupla de {a} e {b}! 🌲🐺'],
+    self: ['{a} uivou sozinho(a), mas o eco respondeu. Dueto com o eco! 🏔️'],
+  },
+  dedicarlua: {
+    emoji: '🌕', title: 'LUA DEDICADA', mode: 'instant', pools: ['uivo', 'paisagem'], aliases: ['luaparavoce'],
+    done: ['{a} dedicou a lua cheia desta noite a {b}! 🌕💚', '{a} escreveu o nome de {b} nas estrelas ao lado da lua! ✨🌙', 'Por decreto de {a}, a lua de hoje brilha só para {b}! 🌕🐺', '{a} pediu para a lua iluminar o caminho de {b}. Pedido aceito! 🌙'],
+    self: ['{a} reservou a lua para si. Noite de autoamor! 🌕'],
+  },
+  confete: {
+    emoji: '🎊', title: 'CONFETE', mode: 'instant', pools: ['matilha', 'corrida'], aliases: ['jogarconfete'],
+    done: ['{a} jogou confete verde-neon em {b}! 🎊💚', '{b} ficou coberto(a) de confete, cortesia de {a}! 🎉', '{a} soltou um canhão de confete em homenagem a {b}! 🎊🐺', 'Chuva de serpentina! {a} celebrou {b} com confete e uivos! 🌕🎉'],
+    self: ['{a} jogou confete para cima e ele caiu todo em si. Festa garantida! 🎊'],
+  },
+  piscar: {
+    emoji: '😉', title: 'PISCADINHA', mode: 'instant', pools: ['olhar', 'retrato'], aliases: ['piscadinha'],
+    done: ['{a} deu uma piscadinha para {b}. 😉', '{a} piscou para {b} com olhos verde-neon de lobo! 😉💚', '{b} recebeu uma piscadinha misteriosa de {a}... 👀', '{a} piscou para {b}: "você sabe do que eu tô falando". 😏'],
+    self: ['{a} piscou para o espelho. O espelho piscou de volta! 😉'],
+  },
+  encarar: {
+    emoji: '👁️', title: 'ENCARADA', mode: 'instant', pools: ['olhar'], aliases: ['olhardesafio'],
+    done: ['{a} encarou {b} sem piscar por 10 segundos... e riu primeiro! 😂👁️', 'Duelo de olhares: {a} × {b}! Quem piscou foi a coruja! 🦉', '{a} lançou o olhar de lobo-alfa para {b}. {b} respondeu com olhar de filhote. Empate! 🐺', '{a} ficou encarando {b} até {b} mandar um emoji. Vitória de {a}! 👀'],
+    self: ['{a} encarou o próprio reflexo e piscou primeiro. Derrota interna! 🪞'],
+  },
+  pegapega: {
+    emoji: '🏃', title: 'PEGA-PEGA', mode: 'instant', pools: ['corrida', 'filhotes'], aliases: ['pique', 'tacomvoce'],
+    done: ['{a} tocou {b}: "TÁ COM VOCÊ!" e saiu correndo! 🏃💨', 'Pega-pega na floresta! {a} pegou {b}, agora {b} que corre atrás! 🌲🏃', '{a} pegou {b} de surpresa e sumiu na neblina. Tá com você! 🌫️', '{b}, você foi pego(a) por {a}! Conta até 10 e corre! 🔟🐺'],
+    self: ['{a} brincou de pega-pega sozinho(a) e ganhou. E perdeu. 🌀'],
+  },
+  cartinha: {
+    emoji: '💌', title: 'CARTINHA', mode: 'instant', pools: ['carinho', 'arte'], aliases: ['bilhete'],
+    lines: ['obrigado(a) por fazer parte da matilha', 'você deixa o grupo mais leve', 'a lua fica mais bonita com você por perto', 'conte comigo em qualquer trilha', 'seu uivo faz falta quando você some'],
+    done: ['{a} deixou uma cartinha para {b}: 💌 _"{line}"_', 'Correio da coruja! {b} recebeu um bilhete de {a}: _"{line}"_ 🦉💌', '{a} selou com cera verde-neon uma carta para {b}: _"{line}"_ 🟢✉️', 'Entre pétalas de rosa, {b} achou um bilhete de {a}: _"{line}"_ 🌹'],
+    self: ['{a} escreveu uma carta para o eu do futuro. Abrir daqui a 1 ano! 💌'],
+  },
+};
+
+// Menu section and free GIF action of every interaction (existing ones included).
+const SECTIONS = Object.freeze({
+  carinho: '💚 CARINHO & AFETO', zoeira: '🤪 ZOEIRA CARICATA', festa: '🎉 CELEBRAÇÃO & DIVERSÃO', lobo: '🐺 ALMA DE LOBO', vinculos: '💞 PEDIDOS & VÍNCULOS',
+});
+const META = Object.freeze({
+  beijo: { section: 'vinculos', anime: 'kiss', aliases: ['beijar', 'bejo', 'beijinho'] }, abraco: { section: 'carinho', anime: 'hug', aliases: ['abracar', 'abracinho'] },
+  casal: { section: 'vinculos' }, casamento: { section: 'vinculos' }, elogio: { section: 'carinho', anime: 'thumbsup' }, namorar: { section: 'vinculos', anime: 'blush' },
+  amizade: { section: 'vinculos', anime: 'highfive' }, presente: { section: 'carinho', anime: 'happy', aliases: ['presentear', 'mimo'] }, carinho: { section: 'carinho', anime: 'cuddle' },
+  dancar: { section: 'festa', anime: 'dance' }, aplaudir: { section: 'festa', anime: 'thumbsup' }, cumprimentar: { section: 'lobo', anime: 'wave' }, cafune: { section: 'carinho', anime: 'pat' },
+  comemorar: { section: 'festa', anime: 'happy' }, cutucar: { section: 'zoeira', anime: 'poke' }, assustar: { section: 'zoeira', anime: 'smug' },
+  cosquinha: { section: 'zoeira', anime: 'tickle', mode: 'playful', sfx: ['🤭 *hihihi!*', '🪶 *cosquinha de pena!*'],
+    ask: ['{a} está com as patinhas prontas para fazer cosquinha em {b}. Topa? 🤭', '{a} quer atacar {b} com cosquinhas! Liberado? 🐾'],
+    declined: ['{b} recusou as cosquinhas de {a}. Sem cócegas hoje! 🍃', '{b} cruzou os braços: nada de cosquinha agora. Respeito! 🐺'] },
+  imitar: { section: 'zoeira', anime: 'smug' }, proteger: { section: 'carinho', anime: 'hug' }, desafiar: { section: 'vinculos' }, perdoar: { section: 'carinho', anime: 'hug' },
+  desculpas: { section: 'carinho', anime: 'pout' }, saudade: { section: 'carinho', anime: 'cuddle' }, parabenizar: { section: 'festa', anime: 'happy' },
+  coroar: { section: 'festa', anime: 'smug' }, reverencia: { section: 'lobo', anime: 'nod' }, duelo: { section: 'vinculos' }, abracocoletivo: { section: 'carinho', anime: 'hug' },
+  amizadeeterna: { section: 'vinculos' },
+  chute: { section: 'zoeira', anime: 'kick' }, bater: { section: 'zoeira', anime: 'bonk' }, tapinha: { section: 'zoeira', anime: 'slap' }, empurrar: { section: 'zoeira', anime: 'yeet' },
+  travesseirada: { section: 'zoeira', anime: 'bonk' }, jogartorta: { section: 'zoeira' }, jogaragua: { section: 'zoeira' }, bolaneve: { section: 'zoeira' },
+  abracoforte: { section: 'carinho', anime: 'glomp' }, guerradetravesseiros: { section: 'zoeira', anime: 'bonk' }, guerradeneve: { section: 'zoeira' },
+  oferecerrosa: { section: 'carinho', anime: 'blush' }, consolar: { section: 'carinho', anime: 'pat' }, apertarmao: { section: 'lobo', anime: 'handshake' },
+  segurarmao: { section: 'vinculos', anime: 'handhold' }, focinhada: { section: 'lobo', anime: 'poke' }, mandarbeijo: { section: 'carinho', anime: 'wink' },
+  highfive: { section: 'festa', anime: 'highfive' }, oferecercha: { section: 'carinho', anime: 'feed' }, cobertor: { section: 'carinho', anime: 'cuddle' },
+  ninar: { section: 'carinho', anime: 'sleep' }, animar: { section: 'festa', anime: 'thumbsup' }, surpreender: { section: 'festa', anime: 'happy' },
+  brindar: { section: 'festa', anime: 'happy' }, serenata: { section: 'lobo', anime: 'blush' }, uivarjunto: { section: 'lobo' }, dedicarlua: { section: 'lobo' },
+  confete: { section: 'festa', anime: 'happy' }, piscar: { section: 'zoeira', anime: 'wink' }, encarar: { section: 'zoeira', anime: 'stare' },
+  pegapega: { section: 'festa', anime: 'run' }, cartinha: { section: 'carinho', anime: 'blush' },
 });
 
-module.exports = { INTERACTIONS };
+const INTERACTIONS = Object.freeze(Object.fromEntries(Object.entries({ ...BASE, ...EXPANSION })
+  .map(([kind, spec]) => [kind, Object.freeze({ ...spec, ...(META[kind] || {}) })])));
+
+module.exports = { INTERACTIONS, SECTIONS };

@@ -16,7 +16,7 @@ const ATTEMPTS = 3;
 
 function createMedia({
   store, seed, localDir, cache, download = safeDownload, convert = prepare, anime = null, random = secure, now = Date.now,
-  budgetMs = 6000, badMs = 30 * 60_000, maxDownload = 20 * 1024 * 1024,
+  budgetMs = 6000, badMs = 30 * 60_000, maxDownload = 20 * 1024 * 1024, providerMs = 2500,
 } = {}) {
   const bad = new Map(), loading = new Map();
 
@@ -59,10 +59,21 @@ function createMedia({
     return shuffle(preferred.length ? preferred : all, random);
   }
 
+  // A provider that is slow to answer never delays the reply: after providerMs the wolf media is used.
+  async function providerPick(animeKind) {
+    if (!animeKind || !anime) return null;
+    try { const extra = await withinBudget(Promise.resolve().then(() => anime.pick(animeKind)), providerMs); return extra && usable(extra) ? extra : null; } catch { return null; }
+  }
+
   // → { entry, ... } ready to send, or null.
-  async function resolve(poolKeys, { kinds, animeKind } = {}) {
-    const list = candidates(poolKeys, kinds);
-    if (animeKind && anime) { const extra = await anime.pick(animeKind); if (extra && usable(extra)) list.unshift(extra); }
+  // Order: `prefer` pools (media made for this very command: local files or owner links), the provider GIF, then the themed pools.
+  async function resolve(poolKeys, { kinds, animeKind, prefer } = {}) {
+    const own = prefer?.length ? candidates(prefer, kinds).filter(entry => entry.source !== 'seed') : [];
+    const ownIds = new Set(own.map(entry => entry.id));
+    const list = [...own];
+    const extra = own.length ? null : await providerPick(animeKind);
+    if (extra) list.push(extra);
+    list.push(...candidates(poolKeys, kinds).filter(entry => !ownIds.has(entry.id)));
     const deadline = now() + budgetMs;
     for (const entry of list.slice(0, ATTEMPTS)) {
       const left = deadline - now();
@@ -73,10 +84,10 @@ function createMedia({
   }
 
   // true when media with the text caption was sent; false means "send the text yourself".
-  async function send(sock, ctx, { pool, text, mentions = [], options, kinds, animeKind }) {
+  async function send(sock, ctx, { pool, text, mentions = [], options, kinds, animeKind, prefer }) {
     if (!text || text.length > CAPTION_LIMIT) return false;
     const poolKeys = (Array.isArray(pool) ? pool : [pool]).filter(Boolean);
-    const loaded = await resolve(poolKeys, { kinds, animeKind });
+    const loaded = await resolve(poolKeys, { kinds, animeKind, prefer: (Array.isArray(prefer) ? prefer : [prefer]).filter(Boolean) });
     if (!loaded) return false;
     const credit = loaded.credit ? `\n🎞️ _${loaded.credit}_` : '', caption = text + credit, extra = mentions.length ? { mentions } : {};
     if (loaded.kind === 'sticker') {
