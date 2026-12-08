@@ -242,8 +242,11 @@ test('cada grupo tem o seu próprio fantasma (isolamento por grupo)', async t =>
   f.player(ANA, 'Ana');
   f.player(BETO, 'Beto', { chat: OTHER_CHAT });
   await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA)));
-  const a = f.inChat(CHAT, () => f.db.getStrategy(f.identity.JID));
-  assert.equal(a.total_attacks + f.inChat(CHAT, () => f.db.getUser(f.identity.JID).battles) > 0, true);
+  // A batalha pode terminar em empate (sem vencedor): então nenhum contador do fantasma sobe. O que vale em
+  // qualquer desfecho é o registro da batalha e a existência do fantasma neste grupo.
+  const fought = f.inChat(CHAT, () => f.db.db.prepare('SELECT COUNT(*) n FROM battle_log WHERE defender=? AND group_id=?').get(f.identity.JID, CHAT).n);
+  assert.equal(fought, 1, 'a batalha foi registrada neste grupo');
+  assert.ok(f.inChat(CHAT, () => f.db.getUser(f.identity.JID)), 'o fantasma existe neste grupo');
   assert.equal(f.inChat(OTHER_CHAT, () => f.db.getUser(f.identity.JID)), undefined, 'o outro grupo não foi tocado');
   await f.inChat(OTHER_CHAT, () => f.stats.perfil(f.sock, f.ctx(BETO, ['grim'], { jid: OTHER_CHAT })));
   const b = f.inChat(OTHER_CHAT, () => f.db.getStrategy(f.identity.JID));
