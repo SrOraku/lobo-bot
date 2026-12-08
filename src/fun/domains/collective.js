@@ -12,7 +12,7 @@ const { fill } = require('../collective/common');
 
 const SWEEP_EVERY = 10_000;
 const OPEN_VERBS = new Set(['abrir', 'novo', 'nova', 'criar', 'sortear']);
-const ALIASES = Object.freeze({ quemmais: ['quemehmais', 'maisprovavel'], eununca: ['eununcafiz'], batataquente: ['batata'], telefone: ['telefonesemfio'], cacatesouro: ['tesouro'], quizgrupo: ['quizdogrupo'], olimpiadas: ['olimpiada'] });
+const ALIASES = Object.freeze({ quemmais: ['quemehmais', 'maisprovavel'], eununca: ['eununcafiz'], batataquente: ['batata'], telefone: ['telefonesemfio'], cacatesouro: ['tesouro'], quizgrupo: ['quizdogrupo'], olimpiadas: ['olimpiada'], stop: ['adedonha'], torneiolendario: ['torneiodalenda'] });
 
 const serviceOf = fun => (fun.services.collective ||= createCollective({ raw: fun.raw, store: fun.store, cards: fun.cards, now: fun.now, random: fun.random }));
 const isAdmin = ctx => (ctx.senderLevel ?? 0) >= LEVELS.GROUP_ADMIN;
@@ -126,6 +126,7 @@ function gameCommand(engine) {
     }
     if (!session) {
       if (['entrar', 'sair', 'iniciar', 'comecar', 'status', 'cancelar'].includes(verb) || !mayOpen(engine, words)) fail('FUN_COLETIVA', `Não há ${engine.title.toLowerCase()} em andamento. Abra com ${prefix}${engine.id}.`);
+      if (engine.adminOnly && !admin) fail('FUN_COLETIVA', `Só admins abrem ${engine.title.toLowerCase()}. Peça para alguém da administração usar ${prefix}${engine.id}.`);
       const target = engine.needsTarget ? fun.identity.target(sock, ctx, { allowSelf: true, selfDefault: true, allowRandom: true }) : null;
       if (target) fun.guard.aim(chat, target.key);
       const people = engine.needsPeople ? fun.store.participants(chat) : [];
@@ -202,7 +203,7 @@ async function sessao(fun, sock, ctx, me) {
 
 function definitions() {
   const base = { group: 'coletivas', feature: 'coletivas', cooldown: 0 };
-  const games = ENGINES.map(engine => ({ ...base, name: engine.id, aliases: ALIASES[engine.id] || [], emoji: engine.emoji, description: engine.about, usage: engine.usage.split(' • ')[0], groupOnly: !engine.dm, run: gameCommand(engine) }));
+  const games = ENGINES.map(engine => ({ ...base, group: engine.group || base.group, feature: engine.feature || base.feature, name: engine.id, aliases: ALIASES[engine.id] || [], emoji: engine.emoji, description: engine.about, usage: engine.usage.split(' • ')[0], groupOnly: !engine.dm, run: gameCommand(engine) }));
   return [
     ...games,
     { ...base, name: 'sessao', aliases: ['jogoatual', 'salacoletiva'], emoji: '🎪', description: 'Ver (ou cancelar) a brincadeira coletiva do grupo, histórico e placar', usage: '!sessao [historico|placar|cancelar]', groupOnly: true, run: sessao },

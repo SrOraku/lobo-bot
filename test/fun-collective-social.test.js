@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const { createFixture, CHAT, USERS } = require('./support/fun-fixture');
 const { seeded } = require('../src/fun/core/random');
 const { LEVELS } = require('../src/middlewares/permissions');
-const domain = require('../src/fun/domains/collective');
 const C = require('../src/fun/collective/common');
 
 const SYN = '551190000001@s.whatsapp.net';

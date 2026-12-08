@@ -24,14 +24,15 @@ function make(t, options = {}) {
 const reactions = f => f.sent.filter(item => item.payload.react);
 
 test('catálogo: motores com contrato completo e comandos do grupo coletivo', () => {
-  const defs = require('../src/fun/catalog').definitions().filter(def => def.group === 'coletivas');
+  const defs = require('../src/fun/catalog').definitions().filter(def => def.name === 'sessao' || ENGINES.some(engine => engine.id === def.name));
   for (const engine of ENGINES) {
     assert.ok(engine.title && engine.about && engine.usage.startsWith('!') && engine.emoji, engine.id);
     for (const fn of ['view', 'act', 'create', 'tick']) assert.equal(typeof engine[fn], 'function', `${engine.id}.${fn}`);
     assert.ok(defs.some(def => def.name === engine.id), engine.id);
   }
   assert.ok(defs.some(def => def.name === 'sessao'));
-  assert.ok(defs.every(def => def.feature === 'coletivas' && def.cooldown === 0 && def.usage.startsWith('!')));
+  assert.ok(defs.every(def => def.feature === (ENGINES.find(engine => engine.id === def.name)?.feature || 'coletivas') && def.cooldown === 0 && def.usage.startsWith('!')));
+  assert.deepEqual(defs.filter(def => def.group === 'eventos').map(def => def.name), ['torneiolendario'], 'só o torneio lendário vive na categoria de eventos');
   assert.equal(require('../src/fun/catalog').GROUPS?.coletivas?.existing?.[0] ?? 'gartic', 'gartic');
 });
 
@@ -176,7 +177,7 @@ test('registro global: nenhum comando ou alias coletivo colide com os existentes
   const interval = global.setInterval; global.setInterval = (...args) => interval(...args).unref();
   try { require('../src/handlers/commands').loadAllCommands(); } finally { global.setInterval = interval; }
   const registry = require('../src/core/commandRegistry').registry;
-  const defs = require('../src/fun/catalog').definitions().filter(def => def.group === 'coletivas');
+  const defs = require('../src/fun/catalog').definitions().filter(def => def.name === 'sessao' || ENGINES.some(engine => engine.id === def.name));
   for (const def of defs) for (const name of [def.name, ...def.aliases]) assert.ok(registry.has(name), name + ' registrado');
   assert.equal(registry.get('gartic')?.name, 'gartic', 'o !gartic existente continua intacto');
   assert.ok(BY_ID.verdade);

@@ -5,6 +5,8 @@ const ENGINES = [
   ...require('./party'),
   ...require('./social'),
   ...require('./mystery'),
+  ...require('./rounds'),
+  ...require('./tournament'),
 ].filter(Boolean);
 
 const BY_ID = Object.freeze(Object.fromEntries(ENGINES.map(engine => [engine.id, engine])));
