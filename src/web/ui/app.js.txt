@@ -2,7 +2,7 @@
 // Painel Lobo Bot — interface. Só monta DOM com textContent: nada vindo do servidor entra como HTML.
 (() => {
   const root = document.getElementById('root');
-  const state = { csrf: '', owner: '', insecure: false, view: 'dashboard', timer: null, data: null };
+  const state = { csrf: '', owner: '', insecure: false, view: 'dashboard', timer: null, data: null, jid: null, detail: null, draft: null, filter: '' };
   const NS = 'http://www.w3.org/2000/svg';
 
   const h = (tag, props, ...kids) => {
@@ -50,7 +50,7 @@
     let data = {};
     try { data = await response.json(); } catch { /* corpo vazio */ }
     if (response.status === 401 && path !== '/api/auth/exchange') { stopRefresh(); gate('expired'); throw Object.assign(new Error('expired'), { handled: true }); }
-    if (!response.ok) throw Object.assign(new Error(data.error || 'erro'), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(data.error || 'erro'), { status: response.status, detail: data.message });
     return data;
   }
   const toast = (text, bad = false) => {
@@ -58,7 +58,7 @@
     const el = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status', text });
     document.body.append(el); setTimeout(() => el.remove(), 4200);
   };
-  const failText = error => ({ limite: 'Muitas tentativas. Aguarde um pouco.', csrf: 'Sessão desatualizada. Recarregue a página.', origem: 'Origem não permitida.', sessao: 'Sessão não encontrada.' }[error.message] || 'Não foi possível concluir. Tente de novo.');
+  const failText = error => error.detail || ({ limite: 'Muitas tentativas. Aguarde um pouco.', csrf: 'Sessão desatualizada. Recarregue a página.', origem: 'Origem não permitida.', sessao: 'Sessão não encontrada.' }[error.message] || 'Não foi possível concluir. Tente de novo.');
 
   // ---------- telas de entrada ----------
   function gate(kind, extra) {
@@ -107,17 +107,19 @@
     key: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 8, cy: 15, r: 4 }), s('path', { d: 'M10.8 12.2 20 3M16 7l3 3' })),
     list: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' })),
     lock: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('rect', { x: 4, y: 11, width: 16, height: 10, rx: 2 }), s('path', { d: 'M8 11V7a4 4 0 0 1 8 0v4' })),
+    groups: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2' }), s('circle', { cx: 9, cy: 7, r: 4 }), s('path', { d: 'M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' })),
     menu: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M4 6h16M4 12h16M4 18h16' })),
   };
 
   // ---------- estrutura principal ----------
-  const VIEWS = { dashboard: ['Dashboard', icons.dash], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
+  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
+  const TITLES = { group: 'Grupo' };
   let content; let titleEl;
 
   function shell() {
-    const nav = Object.entries(VIEWS).map(([id, [label, icon]]) => h('button', { class: 'nav', type: 'button', 'data-view': id, 'aria-current': id === state.view ? 'page' : null, onclick: () => go(id) }, icon(), label));
+    const nav = Object.entries(VIEWS).map(([id, [label, icon]]) => h('button', { class: 'nav', type: 'button', 'data-view': id, 'aria-current': id === (state.view === 'group' ? 'groups' : state.view) ? 'page' : null, onclick: () => go(id) }, icon(), label));
     const soon = (state.data?.unavailable || []).map(item => h('button', { class: 'nav', type: 'button', 'aria-disabled': 'true', title: item.note, onclick: e => { e.preventDefault(); toast(`${item.label}: ${item.note}.`); } }, icons.lock(), item.label.split(' (')[0], h('span', { class: 'tag', text: 'em breve' })));
-    titleEl = h('h2', { text: VIEWS[state.view][0] });
+    titleEl = h('h2', { text: (VIEWS[state.view] || [TITLES[state.view]])[0] });
     content = h('div', { class: 'content' });
     root.replaceChildren(h('div', { class: 'shell' },
       h('aside', { class: 'side', id: 'side', 'aria-label': 'Menu' },
@@ -141,8 +143,9 @@
 
   function go(view) {
     state.view = view; document.body.classList.remove('menu-open');
-    for (const el of root.querySelectorAll('.nav[data-view]')) el.setAttribute('aria-current', el.dataset.view === view ? 'page' : 'false');
-    titleEl.textContent = VIEWS[view][0];
+    const navView = view === 'group' ? 'groups' : view;
+    for (const el of root.querySelectorAll('.nav[data-view]')) el.setAttribute('aria-current', el.dataset.view === navView ? 'page' : 'false');
+    titleEl.textContent = (VIEWS[view] || [TITLES[view]])[0];
     render(); if (view === 'dashboard') startRefresh(); else stopRefresh();
   }
 
@@ -222,10 +225,145 @@
         : h('div', { class: 'empty', text: 'Nada registrado ainda.' })));
   }
 
+
+  // ---------- grupos e ativações ----------
+  const when2 = value => (value ? when(value) : '—');
+  const ISSUES = { HANDLER_AUSENTE: 'sem função associada', CONFIGURACAO_INCOMPLETA: 'configuração incompleta', BOT_NAO_ADMIN: 'o bot precisa ser admin do grupo' };
+  const issueText = (issue, names) => (ISSUES[issue] || (issue.startsWith('DEPENDENCIA:') ? `depende de “${names[issue.slice(12)] || issue.slice(12)}”, que está desligado` : issue.startsWith('INCOMPATIVEL:') ? `incompatível com “${names[issue.slice(13)] || issue.slice(13)}”, que está ligado` : issue));
+  const MODE_LABEL = { delete: 'apagar a mensagem', warn: 'avisar', kick: 'remover o membro' };
+
+  async function renderGroups() {
+    const { groups } = await api('/api/groups');
+    const input = h('input', { class: 'search', type: 'search', placeholder: 'Buscar grupo…', 'aria-label': 'Buscar grupo', value: state.filter, autocomplete: 'off', spellcheck: 'false' });
+    const body = h('div', {});
+    const paint = () => {
+      const q = input.value.trim().toLowerCase(); state.filter = input.value;
+      const shown = groups.filter(g => !q || g.name.toLowerCase().includes(q));
+      body.replaceChildren(shown.length
+        ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Grupo', 'Bot', 'Recursos ligados', 'Ativos 24 h', 'Última atividade', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, shown.map(g => h('tr', {}, h('td', { 'data-label': 'Grupo' }, h('b', { text: g.name })),
+            h('td', { 'data-label': 'Bot' }, g.bot === null ? h('span', { class: 'chip off', text: 'ilegível' }) : h('span', { class: 'chip ' + (g.bot ? 'on' : 'off'), text: g.bot ? 'ligado' : 'pausado' })),
+            h('td', { 'data-label': 'Recursos ligados', text: `${g.enabled} de ${g.total}` }), h('td', { 'data-label': 'Ativos 24 h', text: num(g.active24h) }), h('td', { 'data-label': 'Última atividade', text: when2(g.lastActivity) }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => openGroup(g.jid) }, 'Abrir'))))))
+        : h('div', { class: 'empty', text: groups.length ? 'Nenhum grupo com esse nome.' : 'O bot ainda não registrou nenhum grupo.' }));
+    };
+    input.addEventListener('input', paint); paint();
+    content.replaceChildren(h('div', { class: 'card' }, h('h3', { text: `Grupos registrados (${groups.length})` }), input, body),
+      h('div', { class: 'sub', text: 'As alterações feitas aqui usam o mesmo gerenciador do WhatsApp (!ativar / !desativar), valem na hora e ficam no histórico do grupo.' }));
+  }
+
+  function openGroup(jid) { state.jid = jid; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); }
+
+  const draftCount = () => state.draft.features.size + Object.keys(state.draft.options).length + (state.draft.bot === undefined ? 0 : 1);
+  const currentOf = (d, id) => (state.draft.features.has(id) ? state.draft.features.get(id) : d.features.find(f => f.id === id).enabled);
+
+  function toggle(on, label, disabled, onchange) {
+    const el = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label, disabled: disabled || null });
+    el.addEventListener('click', () => { if (el.disabled) return; const next = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', String(next)); onchange(next); });
+    return el;
+  }
+
+  const OPTION_LABEL = { antilink_mode: 'AntiLink geral: ação', antilinkgrupo_mode: 'AntiLink de grupos: ação', antilinkexterno_mode: 'AntiLink externo: ação', inactivity_days: 'Limpeza de inativos: dias' };
+  const historyLabel = (feature, names) => {
+    const id = String(feature || '');
+    if (id === 'bot') return 'Bot neste grupo';
+    if (id.startsWith('features.')) return names[id.slice(9)] || id.slice(9);
+    if (id.startsWith('options.')) return OPTION_LABEL[id.slice(8)] || id.slice(8);
+    return id;
+  };
+
+  async function renderGroup() {
+    const d = await api('/api/groups/detail?jid=' + encodeURIComponent(state.jid));
+    state.detail = d;
+    const names = Object.fromEntries(d.features.map(f => [f.id, f.name]));
+    const bar = h('div', { class: 'draftbar hidden', role: 'region', 'aria-label': 'Alterações pendentes' });
+    const refreshBar = () => {
+      const n = draftCount();
+      bar.classList.toggle('hidden', n === 0);
+      bar.replaceChildren(h('span', { text: `${n} alteração(ões) pendente(s) — nada foi aplicado ainda.` }), h('span', { class: 'space' }),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { state.draft = { features: new Map(), options: {}, bot: undefined }; renderGroup(); } }, 'Descartar'),
+        h('button', { class: 'btn small primary', type: 'button', onclick: () => review(d) }, 'Revisar e aplicar'));
+    };
+    const botSwitch = toggle(state.draft.bot === undefined ? d.bot : state.draft.bot, 'Bot ligado neste grupo', false, on => { if (on === d.bot) state.draft.bot = undefined; else state.draft.bot = on; refreshBar(); });
+    const cards = d.categories.map(category => h('div', { class: 'card' }, h('h3', { text: category }),
+      h('ul', { class: 'features' }, d.features.filter(f => f.category === category).map(f => {
+        const on = currentOf(d, f.id);
+        const row = h('li', { class: 'feature' + (state.draft.features.has(f.id) ? ' dirty' : '') });
+        const info = h('div', { class: 'info' }, h('b', { text: f.name }),
+          f.description && f.description !== f.name ? h('div', { class: 'sub', text: f.description }) : null,
+          f.locked ? h('div', { class: 'note', text: '🔒 ' + f.locked }) : null,
+          f.issues.length && f.enabled ? h('div', { class: 'note warn', text: '⚠️ ' + f.issues.map(i => issueText(i, names)).join(' · ') }) : null,
+          f.needsBotAdmin && !f.locked ? h('div', { class: 'sub', text: 'exige que o bot seja admin do grupo' }) : null);
+        if (f.option) {
+          const key = f.option.key; const cur = key in state.draft.options ? state.draft.options[key] : f.option.value;
+          const control = f.option.type === 'mode'
+            ? h('select', { 'aria-label': 'Ação do ' + f.name }, f.option.values.map(v => h('option', { value: v, selected: v === cur || null, text: MODE_LABEL[v] })))
+            : h('input', { type: 'number', min: f.option.min, max: f.option.max, step: 1, value: cur, 'aria-label': 'Dias de inatividade' });
+          control.addEventListener('change', () => { const v = f.option.type === 'mode' ? control.value : Number(control.value); if (v === f.option.value) delete state.draft.options[key]; else state.draft.options[key] = v; refreshBar(); });
+          info.append(h('label', { class: 'opt' }, f.option.type === 'mode' ? 'Ao detectar: ' : 'Dias: ', control));
+        }
+        row.append(info, h('div', { class: 'ctl' }, h('span', { class: 'chip ' + (f.enabled ? 'on' : 'off'), text: f.enabled ? 'ligado' : 'desligado' }),
+          toggle(on, f.name, Boolean(f.locked), next => { if (next === f.enabled) state.draft.features.delete(f.id); else state.draft.features.set(f.id, next); row.classList.toggle('dirty', state.draft.features.has(f.id)); refreshBar(); })));
+        return row;
+      }))));
+    const history = h('div', { class: 'card' }, h('h3', { text: 'Histórico deste grupo' }),
+      d.history.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Recurso', 'Mudança', 'Por', 'Origem'].map(t => h('th', { text: t })))),
+        h('tbody', {}, d.history.map(x => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(x.at) }), h('td', { 'data-label': 'Recurso', text: historyLabel(x.feature, names) }),
+          h('td', { 'data-label': 'Mudança' }, h('span', { class: 'chip off', text: String(x.from ?? '—') }), ' → ', h('span', { class: 'chip on', text: String(x.to ?? '—') })),
+          h('td', { 'data-label': 'Por', class: 'mono', text: x.by }), h('td', { 'data-label': 'Origem', text: x.via === 'painel' ? 'painel' : 'WhatsApp' })))))
+        : h('div', { class: 'empty', text: 'Nenhuma alteração registrada.' }));
+    content.replaceChildren(
+      h('div', { class: 'hero' }, h('button', { class: 'btn small', type: 'button', onclick: () => go('groups') }, '← Grupos'), h('h1', { class: 'brand-text', text: d.name }), h('span', { class: 'sub mono', text: d.jid })),
+      h('div', { class: 'card' }, h('h3', { text: 'Bot neste grupo' }),
+        h('div', { class: 'feature' }, h('div', { class: 'info' }, h('b', { text: 'Bot ligado' }), h('div', { class: 'sub', text: 'Pausado, o bot não responde a nenhum comando neste grupo (religar pelo WhatsApp: !boton).' }),
+          h('div', { class: 'sub', text: d.botAdmin === true ? 'O bot é administrador deste grupo.' : d.botAdmin === false ? '⚠️ O bot NÃO é administrador: recursos de moderação ficam pendentes.' : 'Não consegui confirmar se o bot é administrador agora.' })),
+          h('div', { class: 'ctl' }, h('span', { class: 'chip ' + (d.bot ? 'on' : 'off'), text: d.bot ? 'ligado' : 'pausado' }), botSwitch))),
+      ...cards, history, bar);
+    refreshBar();
+  }
+
+  // ---------- confirmação (preview → aplicar) ----------
+  function modal(title, bodyNodes, actions) {
+    const prev = document.activeElement;
+    const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus(); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    const scrim = h('div', { class: 'modal-scrim', onclick: e => { if (e.target === scrim) close(); } },
+      h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', { text: title }), ...bodyNodes, h('div', { class: 'modal-actions' }, ...actions(close))));
+    document.body.append(scrim); document.addEventListener('keydown', onKey);
+    const first = scrim.querySelector('.primary') || scrim.querySelector('button'); if (first) first.focus();
+    return close;
+  }
+
+  async function review(d) {
+    const request = { jid: d.jid, features: [...state.draft.features].map(([id, enabled]) => ({ id, enabled })), options: state.draft.options, ...(state.draft.bot === undefined ? {} : { bot: state.draft.bot }) };
+    let preview;
+    try { preview = await api('/api/groups/preview', { method: 'POST', body: request }); }
+    catch (error) { if (!error.handled) toast(failText(error), true); return; }
+    const sum = preview.summary; const lines = [];
+    if (sum.bot) lines.push(h('li', {}, h('b', { text: 'Bot neste grupo: ' }), `${sum.bot.from ? 'ligado' : 'pausado'} → ${sum.bot.to ? 'ligado' : 'pausado'}`));
+    for (const f of sum.features) lines.push(h('li', {}, h('b', { text: f.name + ': ' }), `${f.from ? 'ligado' : 'desligado'} → ${f.to ? 'ligado' : 'desligado'}`, f.cascade ? h('span', { class: 'chip off', text: 'em cascata' }) : null));
+    const fmt = (key, v) => (key === 'inactivity_days' ? `${v} dias` : (MODE_LABEL[v] || v));
+    for (const o of sum.options) lines.push(h('li', {}, h('b', { text: (o.key === 'inactivity_days' ? 'Prazo de inatividade' : 'Modo de moderação (' + o.key.replace('_mode', '') + ')') + ': ' }), `${fmt(o.key, o.from)} → ${fmt(o.key, o.to)}`));
+    modal('Confirmar alterações em “' + d.name + '”', [
+      h('ul', { class: 'changes' }, lines),
+      ...(sum.warnings.length ? [h('div', { class: 'banner', role: 'alert' }, sum.warnings.map(w => h('div', { text: '⚠️ ' + w })))] : []),
+      h('div', { class: 'sub', text: 'Vale na hora, igual ao comando no WhatsApp, e fica registrado no histórico. Esta revisão expira em 90 segundos.' }),
+    ], close => [
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+      h('button', { class: 'btn primary', type: 'button', onclick: async e => {
+        e.target.disabled = true;
+        try { await api('/api/groups/apply', { method: 'POST', body: { token: preview.token } }); close(); toast('Alterações aplicadas.'); state.draft = { features: new Map(), options: {}, bot: undefined }; renderGroup(); }
+        catch (error) { close(); if (!error.handled) toast(failText(error), true); renderGroup(); }
+      } }, 'Confirmar e aplicar'),
+    ]);
+  }
+
   // ---------- ciclo ----------
   async function render() {
     try {
       if (state.view === 'dashboard') { if (!state.data) content.replaceChildren(h('div', { class: 'spinner' })); state.data = await api('/api/dashboard'); renderDashboard(state.data); }
+      else if (state.view === 'groups') await renderGroups();
+      else if (state.view === 'group') await renderGroup();
       else if (state.view === 'sessions') await renderSessions();
       else await renderAudit();
     } catch (error) { if (!error.handled) content.replaceChildren(h('div', { class: 'banner bad', role: 'alert', text: 'Não foi possível carregar os dados agora. ' + failText(error) })); }

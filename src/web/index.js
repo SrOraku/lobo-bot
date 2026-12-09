@@ -8,9 +8,11 @@ const { createAuth } = require('./auth');
 const { createAudit } = require('./audit');
 const { createStatus } = require('./status');
 const { createPanelServer } = require('./server');
+const { createGroups, createBotAdminLookup } = require('./groups');
 
 let instance = null;
 let listened = null; // socket cujo connection.update estamos ouvindo
+let liveSocket = null; // socket atual (trocado a cada reconexão) para consultas ao WhatsApp
 const connection = { state: 'desconhecido', since: null, reconnects: 0, lastCode: null };
 
 // Lê e valida a configuração do ambiente. Nunca lança: devolve os motivos para o !painel explicar ao dono.
@@ -57,12 +59,15 @@ function build(cfg, deps = {}) {
     db, logger, updater, pkg: require('../../package.json'), botName: () => require('../config').get('BOT_NAME'),
     dbFile: deps.dbFile || path.resolve(__dirname, '../../data/lobo.db'), getConnection: () => ({ ...connection }), readLicense,
   });
-  const server = createPanelServer({ auth, audit, status, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
-  return { cfg, auth, audit, status, server };
+  // Grupos/ativações usam o MESMO repositório e gerenciador do WhatsApp (deps.store só existe nos testes).
+  const groups = createGroups({ db, store: deps.store || null, logger, getBotAdmin: createBotAdminLookup({ getSocket: () => liveSocket }) });
+  const server = createPanelServer({ auth, audit, status, groups, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
+  return { cfg, auth, audit, status, groups, server };
 }
 
 // Chamado pelo runtime a cada abertura de conexão (inclusive reconexões).
 function attach(sock, deps = {}) {
+  liveSocket = sock;
   noteConnection({ connection: 'open' });
   if (listened && listened !== sock) listened.ev?.off?.('connection.update', noteConnection); // socket antigo não pode mais mexer no estado
   if (listened !== sock) { sock?.ev?.on?.('connection.update', noteConnection); listened = sock; }
@@ -99,7 +104,7 @@ function noteConnection(update = {}) {
 }
 
 async function stop() {
-  const current = instance; instance = null;
+  const current = instance; instance = null; liveSocket = null;
   if (!current) return;
   try { await current.starting; } catch { /* já tratado */ }
   current.status.sampler.stop();

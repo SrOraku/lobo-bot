@@ -20,6 +20,13 @@ test('vários processos migrando o mesmo banco novo não colidem', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-migrations-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const file = path.join(directory, 'fresh.db');
+  // O modo WAL é definido uma vez, antes da corrida (em produção ele também é definido uma única vez, numa só
+  // conexão). Trocar o modo do arquivo a partir de vários processos ao mesmo tempo pode devolver SQLITE_BUSY na
+  // hora, sem esperar o timeout: é comportamento do SQLite, não das migrações. O banco continua novo (sem tabelas)
+  // e o que a corrida testa é a aplicação simultânea das migrações.
+  const seed = new Database(file);
+  seed.pragma('journal_mode = WAL');
+  seed.close();
   const runs = Array.from({ length: 6 }, () => new Promise(resolve => {
     const child = spawn(process.execPath, ['-e', script, file], { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';

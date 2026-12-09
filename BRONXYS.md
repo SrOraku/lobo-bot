@@ -12,9 +12,9 @@ Uma instalação com o inicializador antigo precisa receber esta correção uma 
 
 Os testes executam o inicializador e o ponto de entrada reais em instalações temporárias, substituindo apenas a rede, o instalador e o supervisor WhatsApp. Cobrem cadastro único, reinício com dono salvo, prioridade de ambiente, recusa da licença antes do cadastro, console fechado e preservação de arquivos privados. Outros testes usam as mídias oficiais reais e verificam os hashes e os limites de download. Isso não representa um teste no servidor Bronxys do usuário.
 
-## Painel web (Fase 1, somente leitura) — configuração
+## Painel web (Fases 1 e 2) — configuração
 
-O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANEL_PUBLIC_URL` (endereço `https://` que você abre no navegador) e reinicie. No privado, `!painel` entrega um link de uso único (5 minutos); `!painel sair` encerra tudo. Precisa de uma porta liberada na aba Rede/Network da hospedagem e de HTTPS na frente (proxy ou túnel); `PANEL_ALLOW_HTTP=1` existe só para teste. Passo a passo, verificação, limitações e o que não foi confirmado na Bronxys: `docs/PAINEL-WEB.md`. Antes de atualizar para esta versão, confira com `!atualizar status` que o commit instalado é `43ee925` ou mais novo (mais de 500 arquivos).
+O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANEL_PUBLIC_URL` (endereço `https://` que você abre no navegador) e reinicie. No privado, `!painel` entrega um link de uso único (5 minutos); `!painel sair` encerra tudo. Precisa de uma porta liberada na aba Rede/Network da hospedagem e de HTTPS na frente (proxy ou túnel); `PANEL_ALLOW_HTTP=1` existe só para teste. Fase 2: em **Grupos** o dono liga/desliga recursos de um grupo (mesmas regras do `!ativar`, com revisão e confirmação antes de aplicar). Passo a passo, verificação, limitações e o que não foi confirmado na Bronxys: `docs/PAINEL-WEB.md`. Antes de atualizar para esta versão, confira com `!atualizar status` que o commit instalado é `43ee925` ou mais novo (mais de 500 arquivos).
 
 ## Atualização pelo WhatsApp: diagnóstico e commit instalado — 08/12/2026
 
