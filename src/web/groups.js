@@ -9,7 +9,7 @@ const registry = require('../activations/registry');
 const { createManager, groupId } = require('../activations/manager');
 const { change: changePolicy } = require('../activations/policy');
 const { maskPhone } = require('./audit');
-const { PanelError } = require('./errors');
+const { PanelError, userMessage } = require('./errors');
 
 const CONFIRM_TTL_MS = 90_000;
 const MAX_PENDING = 20;
@@ -123,14 +123,6 @@ function createGroups({ db, store = null, now = Date.now, getBotAdmin = async ()
 
   const actorFor = (phone, botAdmin) => ({ owner: true, admin: true, securityLevel: 0, phone: phone + VIA, jid: phone + '@s.whatsapp.net', botAdmin: botAdmin === true });
   const fingerprint = (policy) => crypto.createHash('sha256').update(JSON.stringify(policy)).digest('hex');
-  // Texto seguro para o dono: mensagens de validação do gerenciador passam; falha interna (banco, bug) vira erro genérico.
-  function userMessage(error) {
-    if (error instanceof PanelError) return error.message;
-    if (!(error instanceof Error) || error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError) return null;
-    if (String(error.code || '').startsWith('SQLITE') || /SQLITE|database|JSON|Configuração de ativação/i.test(error.message)) return null;
-    return error.message;
-  }
-
   // Executa a alteração sobre um repositório (o real, ou o de simulação) pela mesma rota do WhatsApp.
   async function execute(target, jid, request, phone, botAdmin) {
     const manager = createManager(target);

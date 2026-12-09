@@ -9,6 +9,9 @@ const { createAudit } = require('./audit');
 const { createStatus } = require('./status');
 const { createPanelServer } = require('./server');
 const { createGroups, createBotAdminLookup } = require('./groups');
+const { createAutomation } = require('./automation');
+const { createActions } = require('./actions');
+const { createManager } = require('../activations/manager');
 
 let instance = null;
 let listened = null; // socket cujo connection.update estamos ouvindo
@@ -61,8 +64,12 @@ function build(cfg, deps = {}) {
   });
   // Grupos/ativações usam o MESMO repositório e gerenciador do WhatsApp (deps.store só existe nos testes).
   const groups = createGroups({ db, store: deps.store || null, logger, getBotAdmin: createBotAdminLookup({ getSocket: () => liveSocket }) });
-  const server = createPanelServer({ auth, audit, status, groups, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
-  return { cfg, auth, audit, status, groups, server };
+  // Respostas automáticas, avisos e proteções: mesmos serviços dos comandos; toda gravação passa por actions (revisão + confirmação).
+  const repository = () => deps.store || require('../activations/store').getStore();
+  const automation = createAutomation({ db, checkGroup: groups.checkGroup, featureEnabled: (jid, feature) => createManager(repository()).isEnabled(jid, feature) });
+  const actions = createActions({ domains: automation.domains, logger, sendCode: deps.sendCode || null });
+  const server = createPanelServer({ auth, audit, status, groups, automation, actions, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
+  return { cfg, auth, audit, status, groups, automation, actions, server };
 }
 
 // Chamado pelo runtime a cada abertura de conexão (inclusive reconexões).

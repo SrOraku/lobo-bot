@@ -61,6 +61,23 @@ const UNAVAILABLE = [
   { id: 'administracao', label: 'Administração (donos, permissões, backups)', note: 'ainda não disponível' },
 ];
 
+// Os jogadores vivem em tabelas por grupo (chat_<hash>_users; ver isolation/sqlite.js). A tabela "users" sem prefixo é só o
+// registro antigo, que o bot não usa mais fora de um grupo: contá-la mostraria um número desatualizado. Conta jogadores
+// distintos nas partições; sem partições (instalação nova), usa a tabela antiga.
+const PARTITION_PREFIX = /^chat_[0-9a-f]{32}_$/;
+function countUsers(db) {
+  const raw = db[Symbol.for('lobo.rawDatabase')] || db;   // consulta de leitura: não polui o cache de comandos do banco escopado
+  let prefixes = [];
+  try { prefixes = raw.prepare('SELECT table_prefix FROM chat_partitions').all().map(r => r.table_prefix).filter(p => PARTITION_PREFIX.test(p)); } catch { prefixes = []; }
+  if (!prefixes.length) return raw.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  const seen = new Set();
+  for (let i = 0; i < prefixes.length; i += 100) {
+    const sql = prefixes.slice(i, i + 100).map(p => `SELECT jid FROM "${p}users"`).join(' UNION ');
+    for (const row of raw.prepare(sql).all()) seen.add(row.jid);
+  }
+  return seen.size;
+}
+
 function createStatus({ db, getConnection = () => ({ state: 'desconhecido' }), updater = null, pkg = {}, botName = () => '', dbFile = null,
   readLicense = () => ({ configured: false }), graceMs = 24 * 3600_000, sampler = createSampler(), now = Date.now, logger = null, cacheMs = CACHE_MS } = {}) {
   let cache = null;
@@ -71,7 +88,7 @@ function createStatus({ db, getConnection = () => ({ state: 'desconhecido' }), u
     const one = (sql) => { try { return db.prepare(sql).get().n; } catch (error) { warn(error.code || 'PANEL_QUERY_FAILED'); return null; } };
     const value = {
       groups: one('SELECT COUNT(*) AS n FROM groups'),
-      users: one('SELECT COUNT(*) AS n FROM users'),
+      users: (() => { try { return countUsers(db); } catch (error) { warn(error.code || 'PANEL_QUERY_FAILED'); return null; } })(),
       active24h: one("SELECT COUNT(DISTINCT jid) AS n FROM activity_log WHERE last_message >= datetime('now','-1 day')"),
       dbBytes: (() => { try { return dbFile ? fs.statSync(dbFile).size : null; } catch { return null; } })(),
       activations: (() => {
