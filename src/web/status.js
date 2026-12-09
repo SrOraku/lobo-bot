@@ -56,7 +56,6 @@ function licenseView({ configured, lastAuthorizedAt, graceMs, now }) {
 // Funções que o painel ainda NÃO tem. A interface mostra esta lista como está: nada de botão que finge funcionar.
 const UNAVAILABLE = [
   { id: 'comandos', label: 'Estatísticas de comandos', note: 'o bot ainda não guarda contagem de uso por comando' },
-  { id: 'economia', label: 'Economia (WoK, investimentos)', note: 'ainda não disponível' },
   { id: 'alcateias', label: 'Alcateias, clãs e territórios', note: 'ainda não disponível' },
   { id: 'administracao', label: 'Administração (donos, permissões, backups)', note: 'ainda não disponível' },
 ];

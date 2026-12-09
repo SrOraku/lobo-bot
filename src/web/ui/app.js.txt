@@ -108,11 +108,12 @@
     list: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' })),
     lock: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('rect', { x: 4, y: 11, width: 16, height: 10, rx: 2 }), s('path', { d: 'M8 11V7a4 4 0 0 1 8 0v4' })),
     groups: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2' }), s('circle', { cx: 9, cy: 7, r: 4 }), s('path', { d: 'M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' })),
+    coin: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 12, cy: 12, r: 9 }), s('path', { d: 'M14.5 9a2.5 2.5 0 0 0-2.5-1.5c-1.5 0-2.5.9-2.5 2s1 1.7 2.5 2 2.5.9 2.5 2-1 2-2.5 2A2.5 2.5 0 0 1 9.5 15M12 6v1.5M12 16.5V18' })),
     menu: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M4 6h16M4 12h16M4 18h16' })),
   };
 
   // ---------- estrutura principal ----------
-  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
+  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], economy: ['Economia', icons.coin], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
   const TITLES = { group: 'Grupo' };
   let content; let titleEl;
 
@@ -324,7 +325,7 @@
   }
 
   // ---------- abas do grupo ----------
-  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['protecoes', 'Proteções']];
+  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['economia', 'Economia'], ['protecoes', 'Proteções']];
   const groupHead = d => h('div', { class: 'hero' }, h('button', { class: 'btn small', type: 'button', onclick: () => go('groups') }, '← Grupos'), h('h1', { class: 'brand-text', text: d.name }), h('span', { class: 'sub mono', text: d.jid }));
   const groupTabs = () => h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Seções do grupo' }, TABS.map(([id, label]) =>
     h('button', { class: 'tab' + (state.tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': state.tab === id ? 'true' : 'false', text: label, onclick: () => { if (state.tab !== id) { state.tab = id; renderGroup(); } } })));
@@ -332,6 +333,7 @@
     const head = [groupHead(d), groupTabs()];
     if (state.tab === 'respostas') return content.replaceChildren(...head, ...await responsesCards(d));
     if (state.tab === 'avisos') return content.replaceChildren(...head, ...await warningsCards(d));
+    if (state.tab === 'economia') return content.replaceChildren(...head, ...await economyCards(d));
     return content.replaceChildren(...head, ...await protectionCards(d));
   }
 
@@ -417,6 +419,69 @@
     ];
   }
 
+  // ---------- economia (WoK coin) ----------
+  const coin = value => (value == null ? '—' : nf.format(value));
+  async function renderEconomy() {
+    const r = await api('/api/economy');
+    content.replaceChildren(
+      h('div', { class: 'grid stats' },
+        h('div', { class: 'card' }, h('h3', { text: 'WoK coin em circulação' }), h('div', { class: 'big', text: coin(r.totals.supply) }), h('div', { class: 'sub', text: `${num(r.totals.groups)} grupo(s) com carteiras` })),
+        h('div', { class: 'card' }, h('h3', { text: 'Carteiras' }), h('div', { class: 'big', text: num(r.totals.wallets) }), h('div', { class: 'sub', text: 'uma por jogador em cada grupo' }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Por grupo' }),
+        r.groups.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Grupo', 'Carteiras', 'Em circulação', 'Maior saldo', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.groups.map(g => h('tr', {}, h('td', { 'data-label': 'Grupo' }, h('b', { text: g.name })), h('td', { 'data-label': 'Carteiras', text: num(g.wallets) }), h('td', { 'data-label': 'Em circulação', text: coin(g.supply) }), h('td', { 'data-label': 'Maior saldo', text: coin(g.richest) }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => { state.jid = g.jid; state.tab = 'economia'; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); } }, 'Abrir')))))) 
+          : h('div', { class: 'empty', text: 'Nenhum grupo tem carteiras ainda.' }),
+        r.others ? h('div', { class: 'sub', text: `Fora dos grupos registrados: ${num(r.others.wallets)} carteira(s) em ${num(r.others.chats)} conversa(s), ${coin(r.others.supply)} WoK coin.` }) : null),
+      h('div', { class: 'sub', text: 'Os saldos vêm das carteiras do bot (as mesmas dos comandos). Emitir WoK coin exige confirmação com código enviado ao seu WhatsApp.' }));
+  }
+
+  function issueDialog(d, row, refresh) {
+    const amount = input({ type: 'number', min: 1, max: 1000000, step: 1, value: 100, 'aria-label': 'Quantidade de WoK coin' });
+    modal('Emitir WoK coin', [
+      h('div', { class: 'sub', text: `Destinatário: ${row.name ? row.name + ' — ' : ''}${row.who} · saldo atual ${coin(row.balance)}` }),
+      field('Quantidade (1 a 1.000.000)', amount),
+      h('div', { class: 'banner', role: 'alert', text: '⚠️ Operação crítica: o próximo passo mostra o resumo e envia um código de 6 dígitos para o seu WhatsApp privado.' }),
+    ], close => [
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { const value = Number(amount.value); close(); confirmAction({ domain: 'wok', jid: d.jid, action: 'issue', user: row.id, amount: value }, refresh); } }, 'Revisar'),
+    ]);
+  }
+
+  async function economyCards(d) {
+    const r = await api('/api/groups/economy?jid=' + encodeURIComponent(d.jid));
+    const refresh = () => renderGroup();
+    const status = p => [p.banned ? 'banido' : null, p.muted ? 'silenciado' : null, p.premium ? 'premium' : null].filter(Boolean).join(', ') || '—';
+    return [
+      h('div', { class: 'grid stats four' },
+        h('div', { class: 'card' }, h('h3', { text: 'Em circulação' }), h('div', { class: 'big', text: coin(r.stats.supply) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Carteiras' }), h('div', { class: 'big', text: num(r.stats.wallets) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Saldo médio' }), h('div', { class: 'big', text: coin(r.stats.average) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Maior saldo' }), h('div', { class: 'big', text: coin(r.stats.richest) }))),
+      h('div', { class: 'card' }, h('h3', { text: `Ranking de WoK coin (top ${r.ranking.length})` }),
+        r.ranking.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['#', 'Jogador', 'Saldo', '% do total', 'Nível', 'V / D', 'Situação', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.ranking.map(p => h('tr', {}, h('td', { 'data-label': '#', text: String(p.position) }),
+            h('td', { 'data-label': 'Jogador' }, h('b', { text: p.name || '(sem nome)' }), h('div', { class: 'sub mono', text: p.who })),
+            h('td', { 'data-label': 'Saldo', text: coin(p.balance) }), h('td', { 'data-label': '% do total', text: String(p.sharePercent).replace('.', ',') + '%' }),
+            h('td', { 'data-label': 'Nível', text: p.level == null ? '—' : String(p.level) }), h('td', { 'data-label': 'V / D', text: p.wins == null ? '—' : `${p.wins} / ${p.losses}` }), h('td', { 'data-label': 'Situação', text: status(p) }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', disabled: p.canIssue ? null : true, title: p.canIssue ? '' : 'Sem número verificado ou banido: emita pelo WhatsApp', onclick: () => issueDialog(d, p, refresh) }, 'Emitir WoK'))))))
+          : h('div', { class: 'empty', text: 'Nenhuma carteira neste grupo ainda.' }),
+        h('div', { class: 'sub', text: 'Banir, silenciar e remover jogadores continua pelo WhatsApp (dependem da conexão ao vivo e das permissões do grupo).' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Emissões de WoK coin (últimas)' }),
+        r.issuances.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Por', 'Para', 'Valor', 'Saldo depois'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.issuances.map(x => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(x.at) }), h('td', { 'data-label': 'Por', class: 'mono', text: x.by || '—' }), h('td', { 'data-label': 'Para', class: 'mono', text: x.to || '—' }), h('td', { 'data-label': 'Valor', text: '+' + coin(x.amount) }), h('td', { 'data-label': 'Saldo depois', text: coin(x.after) })))))
+          : h('div', { class: 'empty', text: 'Nenhuma emissão registrada.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Movimentos de carteira (auditoria da moeda)' }),
+        r.movements.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Tipo', 'Jogador', 'Valor'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.movements.map(m => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(m.at) }), h('td', { 'data-label': 'Tipo', text: m.action }), h('td', { 'data-label': 'Jogador', class: 'mono', text: m.who || '—' }), h('td', { 'data-label': 'Valor', text: (m.amount > 0 ? '+' : '') + coin(m.amount) })))))
+          : h('div', { class: 'empty', text: 'Sem movimentos registrados.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Transações de ouro (últimas)' }),
+        r.transactions.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'De', 'Para', 'Valor', 'Motivo'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.transactions.map(x => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(x.at) }), h('td', { 'data-label': 'De', class: 'mono', text: x.from || '—' }), h('td', { 'data-label': 'Para', class: 'mono', text: x.to || '—' }), h('td', { 'data-label': 'Valor', text: coin(x.amount) }), h('td', { 'data-label': 'Motivo', text: x.reason || '—' })))))
+          : h('div', { class: 'empty', text: 'Sem transações registradas.' })),
+    ];
+  }
+
   // ---------- confirmação (preview → aplicar) ----------
   function modal(title, bodyNodes, actions) {
     const prev = document.activeElement;
@@ -486,6 +551,7 @@
       if (state.view === 'dashboard') { if (!state.data) content.replaceChildren(h('div', { class: 'spinner' })); state.data = await api('/api/dashboard'); renderDashboard(state.data); }
       else if (state.view === 'groups') await renderGroups();
       else if (state.view === 'group') await renderGroup();
+      else if (state.view === 'economy') await renderEconomy();
       else if (state.view === 'sessions') await renderSessions();
       else await renderAudit();
     } catch (error) { if (!error.handled) content.replaceChildren(h('div', { class: 'banner bad', role: 'alert', text: 'Não foi possível carregar os dados agora. ' + failText(error) })); }
