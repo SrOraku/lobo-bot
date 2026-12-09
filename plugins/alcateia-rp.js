@@ -126,7 +126,7 @@ async function defaultLoadModules(root) {
   const imported = await Promise.all([
     'store.js', 'game/service.js', 'game/commands.js', 'identity.js', 'messages.js',
     'game/backup.js', 'game/validation.js', 'game/rate-limit.js', 'game/players.js',
-    'game/war.js', 'game/war-messages.js',
+    'game/war.js', 'game/war-messages.js', 'game/clans.js',
   ].map(file => import(pathToFileURL(path.join(base, file)).href)));
   return Object.assign({}, ...imported);
 }
@@ -308,6 +308,30 @@ function createPlugin({ root = path.join(__dirname, '..'), loadModules = default
         });
         if(!result.duplicate&&state.store.linkWallet)state.upstream.db.db.prepare('INSERT INTO security_audit(chat_jid,actor,action,details) VALUES(?,?,?,?)').run(request.chat,request.actor,'wok.issue',JSON.stringify(result));
         return result;
+      });
+    },
+    // ── Painel web (src/web/alcateias.js) ──
+    // Leitura: entrega ao painel uma CÓPIA do estado do jogo do grupo (nunca a referência viva) e deixa a montagem da tela com ele.
+    // Com o SQLite ligado o estado oficial é o de universal_game_states (o JSON em memória fica velho), por isso usa o mesmo
+    // snapshot() do relógio da guerra; sem SQLite (testes) cai no estado em memória.
+    async panelRead(chat, project) {
+      const state = await initialize();
+      const games = typeof state.store.snapshot === 'function' ? state.store.snapshot().games : state.store.data.games;
+      if (chat === null) return project(structuredClone(games || {}), state.modules);    // visão geral: todos os grupos
+      const game = games && Object.hasOwn(games, chat) ? structuredClone(games[chat]) : null;
+      return project(game, state.modules);
+    },
+    // Administração do jogo: o MESMO GameService.admin do !admin (inclui a conferência de dono e a proteção do desenvolvedor),
+    // dentro da transação do grupo. Só as ações sem efeito na moeda: ban, unban e resetcooldown.
+    async panelAdmin(chat, { actor, action, number }) {
+      if (!['ban', 'unban', 'resetcooldown'].includes(action)) throw new Error('Ação de administração não permitida no painel.');
+      const state = await initialize();
+      const store = state.store.scoped(chat);
+      const owners = require('../src/utils/owners').ownerNumbers(state.upstream.config);
+      const service = new state.modules.GameService({ store, now, rng: random, isOwner: jid => owners.includes(String(jid).split('@')[0]) });
+      return store.transactionGame(game => {
+        const result = service.admin(game, { actor: { jid: actor }, args: [action, number], argText: `${action} ${number}` }, now());
+        return { action: result.action, jid: result.player.jid, banned: Boolean(result.player.banned) };
       });
     },
     warTick,

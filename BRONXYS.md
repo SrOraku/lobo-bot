@@ -12,7 +12,7 @@ Uma instalação com o inicializador antigo precisa receber esta correção uma 
 
 Os testes executam o inicializador e o ponto de entrada reais em instalações temporárias, substituindo apenas a rede, o instalador e o supervisor WhatsApp. Cobrem cadastro único, reinício com dono salvo, prioridade de ambiente, recusa da licença antes do cadastro, console fechado e preservação de arquivos privados. Outros testes usam as mídias oficiais reais e verificam os hashes e os limites de download. Isso não representa um teste no servidor Bronxys do usuário.
 
-## Painel web (Fases 1 a 4) — configuração
+## Painel web (Fases 1 a 5) — configuração
 
 O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANEL_PUBLIC_URL` (endereço `https://` que você abre no navegador) e reinicie. No privado, `!painel` entrega um link de uso único (5 minutos); `!painel sair` encerra tudo. Precisa de uma porta liberada na aba Rede/Network da hospedagem e de HTTPS na frente (proxy ou túnel); `PANEL_ALLOW_HTTP=1` existe só para teste. Fase 2: em **Grupos** o dono liga/desliga recursos de um grupo (mesmas regras do `!ativar`, com revisão e confirmação antes de aplicar). Fase 3: no mesmo grupo, abas **Respostas** (autorrespostas), **Avisos** (zerar) e **Proteções** (só leitura da LOBO SECURITY), também com revisão antes de gravar. Fase 4: menu **Economia** (leitura das carteiras de WoK) e emissão de WoK com **código de 6 dígitos enviado ao seu WhatsApp privado** (precisa do bot conectado). Passo a passo, verificação, limitações e o que não foi confirmado na Bronxys: `docs/PAINEL-WEB.md`. Antes de atualizar para esta versão, confira com `!atualizar status` que o commit instalado é `43ee925` ou mais novo (mais de 500 arquivos).
 
