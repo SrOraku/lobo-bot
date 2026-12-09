@@ -12,6 +12,7 @@ function diagnosisLines(data) {
   if (report) {
     lines.push(`${report.ok ? '✅' : '❌'} *Última tentativa:* ${mono(when(report.at))} • ${Math.round((report.durationMs || 0) / 1000)}s`);
     if (!report.ok) lines.push(`🧭 *Etapa:* ${mono(report.stage || '?')} • *Código:* ${mono(report.code || '?')}`, `💬 ${report.reason || ''}`);
+    if (!report.ok && report.detail) lines.push(`🔎 *Detalhe:* ${report.detail}`);
     if (report.tests?.length) lines.push(`🧪 *Testes:* ${report.tests.map(mono).join(', ')}`);
     for (const item of (report.testDetails || []).slice(0, 3)) lines.push(`  ✖ ${mono(item.file + (item.line ? ':' + item.line : ''))}${item.name ? ' › ' + item.name : ''} — ${item.message}`);
     if (report.testsUnfinished?.length) lines.push(`⏳ *Não terminou:* ${report.testsUnfinished.map(mono).join(', ')}`);

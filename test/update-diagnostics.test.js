@@ -56,3 +56,45 @@ test('nos testes críticos a falha diz quais testes reprovaram, sem vazar o text
   assert.equal(describeFailure({ stdout }, 'instalação de dependências').tests, undefined, 'só vale nos testes críticos');
   assert.equal(describeFailure({ stdout: 'ok 1 - test/a.test.js' }, 'testes críticos').tests, undefined);
 });
+
+test('erro sem código conhecido mostra o motivo real (primeira linha, filtrada) em vez de só "não consegui concluir"', () => {
+  const os = require('node:os');
+  const d = describeFailure(new Error('Manifesto de atualização inválido.'), 'consulta ao GitHub');
+  assert.equal(d.code, 'UPDATE_FAILED'); assert.equal(d.reason, 'Não consegui concluir esta etapa.');
+  assert.equal(d.detail, 'Manifesto de atualização inválido.');
+  // Só a primeira linha, sem caminhos da máquina, sem segredos, sem controle e no máximo 200 caracteres.
+  const dirty = new Error(`falhou em ${os.homedir()}/lobo e ${os.tmpdir()}/stage token=abc123 senha: hunter2\nsegunda linha com segredo-privado\u0007${'x'.repeat(400)}`);
+  const clean = describeFailure(dirty, 'consulta ao GitHub').detail;
+  assert.ok(clean.length <= 200 && !clean.includes('\n'), 'uma linha, até 200 caracteres');
+  assert.ok(!clean.includes(os.homedir() + '/') && !clean.includes('abc123') && !clean.includes('hunter2') && !clean.includes('segredo-privado'), clean);
+  assert.match(clean, /token=\*\*\*/);
+});
+
+test('o detalhe nunca vem de stderr/stdout, nem dos testes críticos, nem de erros que já têm código e explicação', () => {
+  const viaStderr = describeFailure({ message: 'falhou', stderr: 'stderr-secreto', stdout: 'stdout-secreto' }, 'consulta ao GitHub');
+  assert.equal(viaStderr.detail, 'falhou'); assert.doesNotMatch(JSON.stringify(viaStderr), /secreto/);
+  assert.equal(describeFailure(new Error('mensagem-do-teste'), 'testes críticos').detail, undefined, 'nos testes o texto do erro é do teste');
+  assert.equal(describeFailure(Object.assign(new Error('private URL and token'), { code: 'DOWNLOAD_HASH_MISMATCH' }), 'download').detail, undefined);
+  assert.equal(describeFailure({ response: { status: 503 }, message: 'x' }, 'download').detail, undefined, 'HTTP já tem explicação própria');
+  assert.equal(describeFailure({}, 'verificação de inicialização').detail, undefined, 'sem mensagem, sem detalhe');
+});
+
+test('limite de arquivos do atualizador tem código próprio e a explicação aponta o passo manual', async () => {
+  const { githubSnapshot, MAX_FILES } = require('../src/updater/source');
+  const hex = c => c.repeat(40), root = hex('b');
+  const required = ['package.json', 'package-lock.json', 'src/index.js', 'src/bootstrap.js', 'scripts/check-startup.js'];
+  const build = total => {
+    const names = [...required]; for (let i = 0; names.length < total; i++) names.push(`test/arquivo-${i}.test.js`);
+    const entries = names.map((p, i) => ({ path: p, size: 10, sha: i.toString(16).padStart(40, '0'), mode: '100644', type: 'blob' }));
+    const dirs = ['src', 'scripts', 'test'].map((p, i) => ({ path: p, sha: String(i + 1).repeat(40), mode: '040000', type: 'tree' }));
+    return async url => {
+      if (url.endsWith('/commits/main')) return { sha: hex('a'), commit: { tree: { sha: root } } };
+      if (url.endsWith('/git/trees/' + root + '?recursive=1')) return { truncated: false, tree: entries.concat(dirs) };
+      throw Error('requisição inesperada: ' + url);
+    };
+  };
+  assert.equal((await githubSnapshot({ get: build(MAX_FILES) })).files.length, MAX_FILES, 'no limite ainda passa');
+  await assert.rejects(githubSnapshot({ get: build(MAX_FILES + 1) }), error => error.code === 'MANIFEST_TOO_LARGE' && error.message.includes(String(MAX_FILES)));
+  const d = describeFailure(Object.assign(new Error('x'), { code: 'MANIFEST_TOO_LARGE' }), 'consulta ao GitHub');
+  assert.equal(d.code, 'MANIFEST_TOO_LARGE'); assert.match(d.reason, /mais arquivos gerenciados.*BRONXYS\.md/s); assert.equal(d.detail, undefined);
+});

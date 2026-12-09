@@ -18,6 +18,8 @@ O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANE
 
 ## Atualização pelo WhatsApp: diagnóstico e commit instalado — 08/12/2026
 
+**`UPDATE_FAILED` na etapa "consulta ao GitHub"?** Atualizadores anteriores ao commit `43ee925` recusam versões com mais de 500 arquivos (a main passou disso com o painel). O passo a passo para destravar, sem terminal, está em `docs/ATUALIZACAO-BRONXYS.md`.
+
 `!atualizar status` mostra o commit instalado, o commit em execução e o mais recente do GitHub (a versão do pacote fica sempre em 1.0.0). `!atualizar diagnostico` resume a última tentativa: etapa, testes que reprovaram (arquivo, linha e motivo), tempos e memória. O arquivo completo fica em `updates/last-report.json` e, para os testes, em `updates/last-test-report.json`. O aviso final "ATUALIZAÇÃO ATIVA" só é enviado pelo processo novo, depois do reinício, informando o commit que está de fato rodando. Se o `!atualizar bot` falhar em *testes críticos*, o motivo aparece na própria mensagem (`TESTS_FAILED`, `TESTS_TIMEOUT` ou `TESTS_KILLED`) e nada é aplicado. Para forçar um teste por vez em servidores com pouca memória, defina `LOBO_TEST_CONCURRENCY=1`. Procedimento completo de recuperação: `docs/ATUALIZACAO-BRONXYS.md`.
 
 ## Diagnóstico da conexão do WhatsApp

@@ -53,6 +53,12 @@ async function request(url, binary = false) {
   } catch (error) { throw rateLimitError(error); }
 }
 
+// Mais arquivos gerenciados do que o atualizador aceita: erro com código próprio, para o WhatsApp e o painel explicarem o limite
+// em vez de mostrar "não consegui concluir esta etapa" (foi o que aconteceu quando o projeto passou de 500 arquivos).
+function tooManyFiles() {
+  return Object.assign(new Error(`A versão tem mais de ${MAX_FILES} arquivos gerenciados, acima do limite deste atualizador.`), { code: 'MANIFEST_TOO_LARGE' });
+}
+
 function downloadError(message, code, file, original) {
   const error = Object.assign(new Error(message), { code, updateFile: file.path });
   const status = original?.response?.status;
@@ -113,7 +119,7 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
         throw new Error(item.type === 'tree' ? 'Diretório inválido na atualização.' : 'Estrutura de diretórios inválida na atualização.');
       }
       if (item.type !== 'tree') add(item, '', name);
-      if (files.length > MAX_FILES) throw new Error('Manifesto de atualização inválido.');
+      if (files.length > MAX_FILES) throw tooManyFiles();
     }
     return finish();
   }
@@ -154,7 +160,7 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
             : managedPath(normalizedName) ? normalizedName : directName;
           add(item, prefix, resolvedName);
         }
-        if (files.length > MAX_FILES) throw new Error('Manifesto de atualização inválido.');
+        if (files.length > MAX_FILES) throw tooManyFiles();
       }
     };
     await walk(directory.sha, `${name}/`);
@@ -162,7 +168,8 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
   return finish();
 
   function finish() {
-  if (files.length > MAX_FILES || new Set(files.map(f => f.path)).size !== files.length) throw new Error('Manifesto de atualização inválido.');
+  if (files.length > MAX_FILES) throw tooManyFiles();
+  if (new Set(files.map(f => f.path)).size !== files.length) throw new Error('Manifesto de atualização inválido.');
   for (const name of ['package.json', 'package-lock.json', 'src/index.js', 'src/bootstrap.js', 'scripts/check-startup.js']) {
     if (!files.some(f => f.path === name)) throw new Error('A atualização não contém todos os arquivos necessários.');
   }

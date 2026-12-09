@@ -170,7 +170,7 @@ Se `!painel` responder "PAINEL WEB DESLIGADO", a mensagem lista exatamente o que
 
 ## Atualização do bot
 
-A versão com o painel tem mais de 500 arquivos gerenciados. O atualizador atual (a partir do commit `43ee925`) aceita até 2000; os anteriores recusavam mais de 500 e simplesmente **não instalam nada** (o bot segue como está). Antes de atualizar, confira com `!atualizar status` que o commit instalado é `43ee925` ou mais novo. A interface do painel fica em arquivos `.txt` dentro de `src/web/ui/` porque o atualizador só instala certas extensões; não renomeie esses arquivos.
+A versão com o painel tem mais de 500 arquivos gerenciados. O atualizador atual (a partir do commit `43ee925`) aceita até 2000; os anteriores recusavam mais de 500 e simplesmente **não instalam nada** (o bot segue como está). Antes de atualizar, confira com `!atualizar status` que o commit instalado é `43ee925` ou mais novo. Se `!atualizar bot` já falhou com `UPDATE_FAILED` na etapa "consulta ao GitHub", é este limite: o passo a passo está em `docs/ATUALIZACAO-BRONXYS.md`. A interface do painel fica em arquivos `.txt` dentro de `src/web/ui/` porque o atualizador só instala certas extensões; não renomeie esses arquivos.
 
 ## O que o painel nunca faz
 
