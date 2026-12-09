@@ -605,7 +605,7 @@
     }
     if (last) {
       items.push(h('div', { class: 'kv' }, h('span', { text: 'Última tentativa' }), h('b', { text: `${last.ok ? '✅ sucesso' : '❌ falhou'} • ${last.at ? when(last.at) : '—'}${last.durationMs != null ? ` • ${Math.round(last.durationMs / 1000)} s` : ''}` })));
-      if (!last.ok) items.push(h('div', { class: 'banner bad', text: `Etapa ${last.stage || '?'} • código ${last.code || '?'}: ${last.reason || ''}` }));
+      if (!last.ok) items.push(h('div', { class: 'banner bad', text: `Etapa ${last.stage || '?'} • código ${last.code || '?'}: ${last.reason || ''}${last.detail ? ' Detalhe: ' + last.detail : ''}` }));
       for (const f of last.failures) items.push(h('div', { class: 'sub', text: `✖ ${f.file || ''}${f.line ? ':' + f.line : ''}${f.name ? ' › ' + f.name : ''} — ${f.message || ''}` }));
       if (last.unfinished.length) items.push(h('div', { class: 'sub', text: 'Não terminou: ' + last.unfinished.join(', ') }));
       if (last.tests.length) items.push(h('div', { class: 'sub', text: 'Testes: ' + last.tests.join(', ') }));

@@ -38,6 +38,25 @@ Se aparecer erro, envie `!atualizar diagnostico` e me mande o resultado.
 6. Inicie o servidor e envie `!atualizar status`.
 7. Apague o ZIP e a pasta `lobo-bot-main/` depois de conferir.
 
+## Falhou na "consulta ao GitHub" com `UPDATE_FAILED` (limite de 500 arquivos do atualizador antigo)
+
+**Sintoma:** `!atualizar bot` responde "ATUALIZAÇÃO NÃO CONCLUÍDA — Etapa: consulta ao GitHub. Código: UPDATE_FAILED". Nada é baixado nem trocado; o bot segue como estava.
+
+**Causa:** atualizadores instalados antes do commit `43ee925` recusam qualquer versão com **mais de 500 arquivos gerenciados**. O projeto passou desse número quando o painel web entrou (a main tem hoje mais de 520). Esses atualizadores lançam "Manifesto de atualização inválido" sem código, e a mensagem só dizia "Não consegui concluir esta etapa". Confirme com `!atualizar status`: se o **commit instalado** for mais antigo que `43ee925`, é este caso. (Reproduzido em teste: o código antigo aceita 499 arquivos e recusa 525; com o limite em 2000 aceita os dois.)
+
+**Como destravar sem terminal** (o atualizador antigo não consegue instalar a versão que o corrige, então a edição é manual e acontece uma vez só):
+1. No gerenciador de **Arquivos** da hospedagem, abra `src/updater/source.js`.
+2. Procure `files.length > 500`. São **3 ocorrências**: troque o `500` por `2000` nas três (não mexa em outros números `500` do arquivo).
+3. Salve e **reinicie o servidor** pelo painel da hospedagem: o bot guarda o código antigo na memória, então só a edição não basta.
+4. Envie `!atualizar bot`. A atualização traz o atualizador novo, que já tem o limite de 2000 e mostra o motivo real das falhas.
+
+Alternativa: o caminho do ZIP da seção anterior ("recuperação segura") também resolve, porque troca os arquivos do atualizador junto com o resto.
+
+**O que mudou para esse tipo de falha não se repetir às cegas:**
+- Erro sem código conhecido agora mostra `Detalhe: …` na mensagem do `!atualizar bot`, em `!atualizar diagnostico` e na tela Administração do painel. O detalhe é a primeira linha da mensagem do erro, filtrada (sem caminhos do servidor nem segredos, até 200 caracteres); nunca vem de stderr/stdout nem dos testes críticos.
+- Passar do limite de arquivos tem código próprio, `MANIFEST_TOO_LARGE`, com a explicação.
+- Isso só vale depois que o servidor estiver com o atualizador novo.
+
 ## Se os testes reprovarem por falta de memória
 
 O executor escolhe sozinho quantos testes rodam juntos pela memória livre. Para forçar um por vez, crie no painel a variável de ambiente `LOBO_TEST_CONCURRENCY=1`. O resumo `🧠 Suspeita de falta de memória` e o código `TESTS_KILLED` indicam esse caso.
@@ -53,4 +72,4 @@ O executor escolhe sozinho quantos testes rodam juntos pela memória livre. Para
 | Versão revertida pela verificação de saúde | `updates/rollback.json`, `updates/bad-releases.json` |
 | Backup antes de cada aplicação | `updates/backup-*` |
 
-Nenhum desses arquivos tem senhas, chaves nem caminhos do servidor.
+Nenhum desses arquivos tem senhas, chaves nem caminhos do servidor (o campo `detail` do relatório é a primeira linha da mensagem do erro, já filtrada).

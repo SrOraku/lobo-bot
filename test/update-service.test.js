@@ -331,3 +331,17 @@ test('o status não fica preso quando o GitHub não responde', async t => {
   assert.ok(Date.now() - started < 2000);
   assert.equal(warnings[0][0].code, 'REMOTE_HEAD_TIMEOUT');
 });
+
+test('falha sem código na consulta ao GitHub: WhatsApp, relatório e diagnóstico dizem o motivo real (filtrado)', async t => {
+  const f = await fixture(t, { beforeSnapshot: () => { throw new Error('Manifesto de atualização inválido.'); } });
+  await assert.rejects(f.service.update('bot'), error => error.code === 'UPDATE_FAILED' &&
+    /^Etapa: consulta ao GitHub\. Código: UPDATE_FAILED\. Detalhe: Manifesto de atualização inválido\. Não consegui concluir esta etapa\. Os arquivos anteriores foram preservados\.$/.test(error.message), 'a mensagem do WhatsApp traz o detalhe uma vez só, sem ponto duplicado');
+  const report = JSON.parse(await f.read('updates/last-report.json'));
+  assert.equal(report.detail, 'Manifesto de atualização inválido.'); assert.equal(report.stage, 'consulta ao GitHub');
+  assert.equal(JSON.parse(await f.read('updates/last-error.json')).detail, 'Manifesto de atualização inválido.');
+  const { report: seen } = await new UpdateService({ root: f.root, head: async () => null, bootSha: null, logger: { warn() {} } }).diagnostic();
+  assert.equal(seen.detail, 'Manifesto de atualização inválido.', 'o diagnóstico (WhatsApp e painel) lê o mesmo relatório');
+  const { diagnosisLines } = require('../src/commands/update');
+  assert.ok(diagnosisLines({ report: seen, tests: null, status: null }).some(line => line.includes('Detalhe:') && line.includes('Manifesto de atualização inválido.')));
+  assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
+});

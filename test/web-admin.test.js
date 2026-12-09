@@ -236,7 +236,7 @@ test('atualização: só campos conhecidos, textos limitados, sem HTML executáv
   const updater = { diagnostic: async () => ({
     status: { version: '1.2.3', node: '22.1.0', baileys: '7.0.0', active: false, needsRestart: false, commitPending: true, installedSha: 'a'.repeat(40), runningSha: 'b'.repeat(40), health: null, segredo: 'TOKEN-XYZ' },
     remote: 'c'.repeat(40),
-    report: { at: '2027-01-15T10:00:00.000Z', action: 'bot', ok: false, durationMs: 4200, stage: 'tests', code: 'TESTS_FAILED', reason: 'x'.repeat(900) + '<script>alert(1)</script>', installedBefore: 'a'.repeat(40), target: 'c'.repeat(40), node: '22.1.0', platform: 'linux-x64', memoryMb: 1024,
+    report: { at: '2027-01-15T10:00:00.000Z', action: 'bot', ok: false, durationMs: 4200, stage: 'tests', code: 'TESTS_FAILED', detail: 'd'.repeat(500), reason: 'x'.repeat(900) + '<script>alert(1)</script>', installedBefore: 'a'.repeat(40), target: 'c'.repeat(40), node: '22.1.0', platform: 'linux-x64', memoryMb: 1024,
       tests: ['a.test.js', 'b.test.js'], testDetails: [{ file: 'a.test.js', line: 10, name: 'falha', message: 'm'.repeat(500), extra: 'x' }], testsUnfinished: ['c.test.js'], token: 'TOKEN-XYZ', backup: '/home/user/backups/x' },
     error: { at: '2027-01-15', code: 'E', reason: 'ruim', stack: 'pilha com /home/user' }, rollback: { at: 1700000000000, reason: 'voltou', sha: 'd'.repeat(40) },
   }) };
@@ -245,6 +245,7 @@ test('atualização: só campos conhecidos, textos limitados, sem HTML executáv
   assert.equal(u.available, true); assert.deepEqual([u.status.installed, u.status.running, u.remote], ['aaaaaaa', 'bbbbbbb', 'ccccccc']);
   assert.equal(u.status.commitPending, true); assert.equal(u.last.ok, false); assert.equal(u.last.reason.length, 400);
   assert.equal(u.last.failures[0].message.length, 200); assert.deepEqual(u.last.tests, ['a.test.js', 'b.test.js']);
+  assert.equal(u.last.detail.length, 200, 'o detalhe do erro sem código chega à tela, limitado a 200 caracteres');
   assert.equal(u.rollback.reason, 'voltou');
   const raw = JSON.stringify(u);
   for (const leak of ['TOKEN-XYZ', '/home/user', 'pilha', 'segredo', 'extra']) assert.ok(!raw.includes(leak), leak);

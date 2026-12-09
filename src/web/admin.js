@@ -77,7 +77,7 @@ function createAdmin({ owners = null, updater = null, backups = null, now = Date
         installed: short(st.installedSha), running: short(st.runningSha), inHealthPeriod: Boolean(st.health) } : null,
       remote: short(d.remote),
       last: report ? {
-        at: text(report.at, 40), action: text(report.action, 20), ok: Boolean(report.ok), durationMs: finite(report.durationMs), stage: text(report.stage, 40), code: text(report.code, 60), reason: text(report.reason, 400),
+        at: text(report.at, 40), action: text(report.action, 20), ok: Boolean(report.ok), durationMs: finite(report.durationMs), stage: text(report.stage, 40), code: text(report.code, 60), reason: text(report.reason, 400), detail: text(report.detail, 200),
         from: short(report.installedBefore), to: short(report.target), node: text(report.node, 30), platform: text(report.platform, 40), memoryMb: finite(report.memoryMb),
         tests: Array.isArray(report.tests) ? report.tests.slice(0, 10).map(t => clean(t, 80)) : [],
         failures: Array.isArray(report.testDetails) ? report.testDetails.slice(0, 3).map(t => ({ file: text(t.file, 100), line: finite(t.line), name: text(t.name, 120), message: text(t.message, 200) })) : [],
