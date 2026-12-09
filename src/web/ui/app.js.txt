@@ -110,11 +110,12 @@
     groups: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2' }), s('circle', { cx: 9, cy: 7, r: 4 }), s('path', { d: 'M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' })),
     coin: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 12, cy: 12, r: 9 }), s('path', { d: 'M14.5 9a2.5 2.5 0 0 0-2.5-1.5c-1.5 0-2.5.9-2.5 2s1 1.7 2.5 2 2.5.9 2.5 2-1 2-2.5 2A2.5 2.5 0 0 1 9.5 15M12 6v1.5M12 16.5V18' })),
     menu: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M4 6h16M4 12h16M4 18h16' })),
+    shield: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z' })),
     paw: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 6, cy: 11, r: 1.6 }), s('circle', { cx: 10, cy: 6.5, r: 1.6 }), s('circle', { cx: 14.5, cy: 6.5, r: 1.6 }), s('circle', { cx: 18.5, cy: 11, r: 1.6 }), s('path', { d: 'M12 12.5c-3 0-5 2.6-5 4.6 0 1.5 1.2 2.4 2.6 2.4 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.4 0 2.6-.9 2.6-2.4 0-2-2-4.6-5-4.6z' })),
   };
 
   // ---------- estrutura principal ----------
-  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], economy: ['Economia', icons.coin], alcateias: ['Alcateias', icons.paw], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
+  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], economy: ['Economia', icons.coin], alcateias: ['Alcateias', icons.paw], admin: ['Administração', icons.shield], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
   const TITLES = { group: 'Grupo' };
   let content; let titleEl;
 
@@ -555,6 +556,76 @@
     ].filter(Boolean);
   }
 
+  // ---------- administração (donos, atualização, backups) ----------
+  const ROLE = { criador: 'Criador (dono absoluto)', principal: 'Dono principal', ambiente: 'Dono do ambiente (instalação)', cadastrado: 'Cadastrado' };
+  const size = n => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1).replace('.', ',')} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`);
+
+  function ownersCard(o, refresh) {
+    const add = () => {
+      const number = input({ type: 'tel', inputmode: 'numeric', placeholder: '5511999999999', maxlength: 20, 'aria-label': 'Número do novo dono, com DDI' });
+      modal('Cadastrar dono', [
+        field('Número com DDI, só dígitos', number, 'Ex.: 5511999999999'),
+        h('div', { class: 'banner', role: 'alert', text: '⚠️ Operação crítica: o próximo passo mostra o resumo e envia um código de 6 dígitos para o seu WhatsApp privado.' }),
+      ], close => [
+        h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => { const value = number.value; close(); confirmAction({ domain: 'owners', action: 'add', number: value }, refresh); } }, 'Revisar'),
+      ]);
+    };
+    return h('div', { class: 'card' }, h('h3', { text: `Donos (${o.owners.length})` }),
+      h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Número', 'Função', ''].map(t => h('th', { text: t })))),
+        h('tbody', {}, o.owners.map(x => h('tr', {}, h('td', { 'data-label': 'Número', class: 'mono', text: x.who }), h('td', { 'data-label': 'Função', text: ROLE[x.role] || x.role }),
+          h('td', {}, x.removable ? h('button', { class: 'btn small danger', type: 'button', onclick: () => confirmAction({ domain: 'owners', action: 'remove', owner: x.id }, refresh) }, 'Remover') : null))))),
+      o.canManage
+        ? h('div', { class: 'row-actions' }, h('button', { class: 'btn small primary', type: 'button', disabled: o.registered >= o.limit ? true : null, onclick: add }, 'Cadastrar dono'), h('span', { class: 'sub', text: `${o.registered} de ${o.limit} cadastrados por aqui ou pelo !donos.` }))
+        : h('div', { class: 'sub', text: 'Somente o dono principal ou o criador cadastram e removem donos (igual ao !donos).' }),
+      h('div', { class: 'sub', text: 'Cadastrar e remover exigem o código enviado ao seu WhatsApp. Quem é removido perde o acesso ao painel na hora. Donos do ambiente só saem alterando a lista de donos da instalação (arquivo .env).' }));
+  }
+
+  function backupsCard(b, refresh) {
+    return h('div', { class: 'card' }, h('h3', { text: 'Backups do jogo da alcateia' }),
+      h('div', { class: 'sub', text: `${num(b.total)} cópia(s) • ${size(b.bytes)}${b.everyHours ? ` • automático a cada ${num(b.everyHours)} h` : ''}. Mostrando as 20 mais recentes.` }),
+      b.items.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Arquivo', 'Tamanho', 'Criado em'].map(t => h('th', { text: t })))),
+        h('tbody', {}, b.items.map(i => h('tr', {}, h('td', { 'data-label': 'Arquivo', class: 'mono', text: i.name }), h('td', { 'data-label': 'Tamanho', text: size(i.size) }), h('td', { 'data-label': 'Criado em', text: i.at ? when(i.at) : '—' })))))
+        : h('div', { class: 'empty', text: 'Nenhuma cópia ainda.' }),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn small primary', type: 'button', onclick: () => confirmAction({ domain: 'backup', action: 'create' }, refresh) }, 'Criar backup agora')),
+      h('div', { class: 'sub', text: 'Restaurar não é feito pelo painel: o bot não tem restauração, e com o banco SQLite ligado copiar o arquivo de volta não troca o estado oficial do jogo. Os arquivos ficam em storage/alcateia/backups (só o jogo da alcateia; veja os limites em docs/PAINEL-WEB.md).' }));
+  }
+
+  function updateCard(u) {
+    if (!u.available) return h('div', { class: 'card' }, h('h3', { text: 'Atualização' }), h('div', { class: 'empty', text: 'Não consegui ler o diagnóstico de atualização agora. Use !atualizar diagnostico no WhatsApp.' }));
+    const st = u.status; const last = u.last;
+    const items = [];
+    if (st) {
+      items.push(h('div', { class: 'kv' }, h('span', { text: 'Versão / Node / Baileys' }), h('b', { text: `${st.version || '—'} / ${st.node || '—'} / ${st.baileys || '—'}` })));
+      items.push(h('div', { class: 'kv' }, h('span', { text: 'Commit instalado / em execução / no GitHub' }), h('b', { class: 'mono', text: `${st.installed || '—'} / ${st.running || '—'} / ${u.remote || '—'}` })));
+      if (st.commitPending) items.push(h('div', { class: 'banner', text: '⏳ Os arquivos novos já estão no disco, mas o bot ainda roda o código antigo: falta reiniciar.' }));
+      else if (u.remote && st.installed && u.remote !== st.installed) items.push(h('div', { class: 'banner', text: '🆕 Há versão mais nova no GitHub. Atualize pelo WhatsApp: !atualizar bot.' }));
+      else if (u.remote && st.installed && u.remote === st.installed) items.push(h('div', { class: 'sub', text: '✅ Você está na versão mais recente do GitHub.' }));
+      if (st.inHealthPeriod) items.push(h('div', { class: 'sub', text: 'A versão nova está no período de saúde (volta sozinha à anterior se a conexão não ficar estável).' }));
+    }
+    if (last) {
+      items.push(h('div', { class: 'kv' }, h('span', { text: 'Última tentativa' }), h('b', { text: `${last.ok ? '✅ sucesso' : '❌ falhou'} • ${last.at ? when(last.at) : '—'}${last.durationMs != null ? ` • ${Math.round(last.durationMs / 1000)} s` : ''}` })));
+      if (!last.ok) items.push(h('div', { class: 'banner bad', text: `Etapa ${last.stage || '?'} • código ${last.code || '?'}: ${last.reason || ''}` }));
+      for (const f of last.failures) items.push(h('div', { class: 'sub', text: `✖ ${f.file || ''}${f.line ? ':' + f.line : ''}${f.name ? ' › ' + f.name : ''} — ${f.message || ''}` }));
+      if (last.unfinished.length) items.push(h('div', { class: 'sub', text: 'Não terminou: ' + last.unfinished.join(', ') }));
+      if (last.tests.length) items.push(h('div', { class: 'sub', text: 'Testes: ' + last.tests.join(', ') }));
+    } else items.push(h('div', { class: 'empty', text: 'Nenhuma tentativa de atualização registrada neste servidor ainda.' }));
+    if (u.error) items.push(h('div', { class: 'sub', text: `Último erro registrado: ${u.error.code || '?'} — ${u.error.reason || ''}` }));
+    if (u.rollback) items.push(h('div', { class: 'banner', text: `↩️ Retorno automático à versão anterior: ${u.rollback.reason || ''}` }));
+    return h('div', { class: 'card' }, h('h3', { text: 'Atualização e diagnóstico (somente leitura)' }), ...items,
+      h('div', { class: 'sub', text: 'Atualizar continua pelo WhatsApp (!atualizar bot): troca arquivos e reinicia o bot, o que derrubaria este painel no meio da operação.' }));
+  }
+
+  async function renderAdmin() {
+    const refresh = () => renderAdmin();
+    const r = await api('/api/admin');
+    const updateSlot = h('div', {}, h('div', { class: 'card' }, h('h3', { text: 'Atualização e diagnóstico (somente leitura)' }), h('div', { class: 'sub', text: 'Consultando…' })));
+    content.replaceChildren(ownersCard(r.owners, refresh), updateSlot, backupsCard(r.backups, refresh),
+      h('div', { class: 'sub', text: 'Desempenho (memória, CPU, conexão) está no Dashboard. Permissões por comando e ativações estão em Grupos e ativações. Estatísticas de uso por comando não existem porque o bot não guarda essa contagem.' }));
+    try { updateSlot.replaceChildren(updateCard(await api('/api/admin/update'))); }
+    catch (error) { if (!error.handled) updateSlot.replaceChildren(h('div', { class: 'card' }, h('h3', { text: 'Atualização' }), h('div', { class: 'empty', text: failText(error) }))); }
+  }
+
   // ---------- confirmação (preview → aplicar) ----------
   function modal(title, bodyNodes, actions) {
     const prev = document.activeElement;
@@ -626,6 +697,7 @@
       else if (state.view === 'group') await renderGroup();
       else if (state.view === 'economy') await renderEconomy();
       else if (state.view === 'alcateias') await renderAlcateias();
+      else if (state.view === 'admin') await renderAdmin();
       else if (state.view === 'sessions') await renderSessions();
       else await renderAudit();
     } catch (error) { if (!error.handled) content.replaceChildren(h('div', { class: 'banner bad', role: 'alert', text: 'Não foi possível carregar os dados agora. ' + failText(error) })); }

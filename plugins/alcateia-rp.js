@@ -334,6 +334,26 @@ function createPlugin({ root = path.join(__dirname, '..'), loadModules = default
         return { action: result.action, jid: result.player.jid, banned: Boolean(result.player.banned) };
       });
     },
+    // Backups do jogo (o mesmo BackupManager do backup automático e do !admin backup). Só lista e cria; não existe restauração.
+    async panelBackups() {
+      const state = await initialize();
+      const fs = require('node:fs/promises');
+      const directory = state.backupManager.directory;
+      let names = [];
+      try { names = (await fs.readdir(directory)).filter(name => /^lobo-game-[\w.-]+\.json$/.test(name)); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+      const items = [];
+      for (const name of names) {
+        try { const info = await fs.stat(path.join(directory, name)); if (info.isFile()) items.push({ name, size: info.size, at: info.mtimeMs }); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
+      items.sort((a, b) => b.at - a.at || b.name.localeCompare(a.name));
+      return { items: items.slice(0, 20), total: items.length, bytes: items.reduce((sum, item) => sum + item.size, 0), everyHours: state.backupManager.intervalMs / 3_600_000 };
+    },
+    async panelBackup() {
+      const state = await initialize();
+      return { name: path.basename(await state.backupManager.create()) };
+    },
     warTick,
     async onLoad(sock) {
       const state = await initialize();
