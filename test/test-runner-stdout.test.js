@@ -196,8 +196,11 @@ test('executor: teste travado é encerrado no prazo e apontado pelo nome', { tim
 });
 
 test('executor: a pasta de preparo só tem os arquivos que o atualizador instala', () => {
-  const { stage, copied } = runner.stageFromTree();
+  const { stage, base, copied, gitParent } = runner.stageFromTree();
   try {
+    // mesmo desenho do atualizador (<instalação>/updates/stage-*), dentro de uma cópia git como na hospedagem
+    assert.equal(path.relative(base, stage), path.join('updates', 'stage-ci'));
+    if (gitParent) assert.ok(fs.existsSync(path.join(base, '.git')), 'a instalação na hospedagem é uma cópia git');
     assert.ok(copied.includes('package.json') && copied.includes('scripts/run-tests.js') && copied.includes('src/updater/service.js'));
     assert.ok(!fs.existsSync(path.join(stage, 'docs')), 'docs/ não é instalado pelo atualizador');
     assert.ok(!fs.existsSync(path.join(stage, '.github')));
@@ -207,5 +210,5 @@ test('executor: a pasta de preparo só tem os arquivos que o atualizador instala
     const env = runner.stagedEnvironment({ CI: 'true', PATH: '/bin' });
     assert.deepEqual(env, { PATH: '/bin' }, 'o servidor não define CI: o modo preparado também não');
     assert.equal(runner.testEnvironment(env).CI, undefined);
-  } finally { fs.rmSync(stage, { recursive: true, force: true }); }
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
