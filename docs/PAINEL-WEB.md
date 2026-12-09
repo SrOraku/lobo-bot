@@ -1,16 +1,17 @@
-# Painel web do Lobo Bot — Fases 1, 2 e 3
+# Painel web do Lobo Bot — Fases 1 a 4
 
 Painel administrativo aberto no navegador (celular ou computador), só para donos.
 
 - **Fase 1 (somente leitura):** estado do bot e gestão dos próprios acessos.
 - **Fase 2 (Grupos e Central de ativações):** além de ler, o dono pode alterar **as ativações de um grupo** — e somente isso. Economia, alcateias, permissões, donos, backups e demais dados continuam fora do alcance do painel.
-- **Fase 3 (Respostas automáticas, avisos e proteções do grupo):** dentro do mesmo grupo, o dono gerencia as autorrespostas, zera avisos de membros e **lê** a situação da LOBO SECURITY. Continua sem tocar em economia, alcateias, permissões, donos e backups.
+- **Fase 3 (Respostas automáticas, avisos e proteções do grupo):** dentro do mesmo grupo, o dono gerencia as autorrespostas, zera avisos de membros e **lê** a situação da LOBO SECURITY. Continua sem tocar em alcateias, permissões, donos e backups.
+- **Fase 4 (Economia):** leitura das carteiras de WoK coin (resumo geral e por grupo) e **uma** escrita: emitir WoK coin para um jogador, pelo mesmo caminho do `!doarwok`, com confirmação por **código de 6 dígitos enviado ao seu WhatsApp privado**.
 
 ## O que existe e o que ainda não existe
 
 | Disponível agora | Ainda NÃO existe (aparece como "em breve" no painel) |
 | --- | --- |
-| Login por link temporário enviado no privado (`!painel`) | Economia (WoK, investimentos) |
+| Login por link temporário enviado no privado (`!painel`) | Investimentos, profissões, lojas e inventários |
 | Dashboard: conexão, versão/commit, tempo ligado, grupos registrados, usuários, ativos em 24 h, banco, memória e CPU (gráfico de 30 min), licença | Alcateias, clãs e territórios |
 | Atividade recente de ativações, com a origem da mudança (painel ou WhatsApp) | Administração (donos, permissões, backups) |
 | Sessões abertas e encerramento individual | Estatísticas de comandos (o bot ainda não guarda essa contagem) |
@@ -20,6 +21,7 @@ Painel administrativo aberto no navegador (celular ou computador), só para dono
 | **Respostas (por grupo):** autorrespostas do grupo e globais (adicionar texto, ligar/desligar, apagar) e respostas simples antigas (adicionar/apagar) | |
 | **Avisos (por grupo):** membros com avisos (número mascarado) e "zerar avisos" | |
 | **Proteções (por grupo, só leitura):** nível da LOBO SECURITY, limites, admins de confiança, último incidente e auditoria recente | |
+| **Economia:** WoK coin em circulação por grupo, ranking, jogadores (nível, vitórias/derrotas, situação), emissões recentes, movimentos de carteira e transações de ouro; **emitir WoK coin** com código no WhatsApp | |
 
 ## Central de ativações (Fase 2)
 
@@ -50,9 +52,26 @@ Cada grupo ganhou abas: **Ativações**, **Respostas**, **Avisos** e **Proteçõ
 
 **Toda gravação é em duas etapas** (`src/web/actions.js`): `POST /api/actions/preview` valida e mostra exatamente o que vai acontecer, **sem gravar**; `POST /api/actions/apply` grava. A confirmação vale 90 s, é de uso único, presa à sessão e ao dono, e é recusada se as regras (ou o total de avisos) mudaram depois da revisão — nada é aplicado e a tela pede nova revisão. As mensagens de erro de validação do serviço chegam ao dono; falhas internas viram erro genérico (o detalhe vai só para o log, sem dados pessoais). Auditoria: `panel.action` (área, ação, grupo, id, gatilho truncado) e `panel.action_refused`.
 
-**Operações críticas (preparado, ainda sem uso nesta fase).** A mesma estrutura aceita domínios marcados como críticos: a revisão envia um código de 6 dígitos ao WhatsApp privado do dono e o painel só aplica com ele (3 erros bloqueiam; o código não volta na resposta do painel nem vai para o log). Nenhuma operação da Fase 3 é crítica, então **nenhum código é enviado hoje**; o fluxo está coberto por testes com um domínio de teste e será usado pela economia (WoK).
+**Operações críticas.** A mesma estrutura aceita domínios marcados como críticos: a revisão envia um código de 6 dígitos ao WhatsApp privado do dono e o painel só aplica com ele (3 erros bloqueiam; o código não volta na resposta do painel nem vai para o log). Nenhuma operação da Fase 3 é crítica; o primeiro uso real é a emissão de WoK (Fase 4, abaixo).
 
 **Boas-vindas.** Ligar/desligar a mensagem de boas-vindas do grupo já está na aba Ativações (`bemvindo`). O texto personalizado de boas-vindas só existe no módulo de Alcateias e será tratado junto dele; o painel não finge ter um editor de texto que o bot não tenha.
+
+## Economia (Fase 4)
+
+**O que se vê.** Em **Economia** (menu) o total de WoK coin em circulação e as carteiras por grupo; em cada grupo, a aba **Economia**: saldo total, número de carteiras, saldo médio e maior, ranking (top 20, com % do total, nível, vitórias/derrotas e situação banido/silenciado/premium), emissões de WoK recentes, movimentos de carteira (`universal_currency_audit`) e transações de ouro (`gold_transactions`). O saldo vem de `universal_wallets`, a mesma carteira que os comandos usam; perfil e transações vêm das tabelas particionadas por grupo, lidas dentro do contexto do grupo escolhido (um grupo nunca enxerga o perfil de outro). Números aparecem mascarados e cada jogador é identificado por um código opaco (grupo + carteira).
+
+**Emitir WoK coin (operação crítica).** O botão **Emitir WoK** fica em cada linha do ranking e segue este caminho:
+1. Você informa a quantidade (1 a 1.000.000, o mesmo limite do `!doarwok`). O painel valida e mostra o resumo (destinatário mascarado, quantidade, saldo antes → depois) **sem emitir nada**.
+2. Nesse momento o bot envia **um código de 6 dígitos ao seu WhatsApp privado**, junto de um resumo do que está sendo confirmado. O código não aparece no navegador, não vai para o log e vale por 90 s, uma única vez, para aquela revisão e aquela sessão.
+3. Você digita o código no painel. Código errado 3 vezes bloqueia a revisão (é preciso revisar de novo para receber outro código).
+4. Só então o painel chama `plugins/alcateia-rp.donateWok`, que aplica `security/wok-donation.applyDonation`: confere se quem emite é dono cadastrado, o limite por operação, o saldo seguro, banimento do destinatário e idempotência (a emissão usa um identificador `panel:<uuid>`), tudo dentro da fila de transações do jogo e da carteira unificada. O registro `wok.issue` em `security_audit` é o mesmo da emissão pelo WhatsApp; o painel soma `panel.action` (área `economia`).
+5. Se o saldo do jogador mudou entre a revisão e a confirmação, nada é emitido e a tela pede nova revisão.
+
+**Se o WhatsApp estiver desconectado ou não aceitar a mensagem do código, a operação nem começa** (erro "não consegui enviar o código"). Sem código, o painel não emite.
+
+**O que o painel recusa nesta tela.** Carteira que só tem o identificador interno do WhatsApp (`@lid`, sem número verificado) e jogador banido: a emissão fica pelo WhatsApp (`!doarwok`), que confirma a identidade do participante com o grupo ao vivo. O painel emite para a carteira que **já existe** naquele grupo e **não confirma se a pessoa ainda está no grupo**.
+
+**Gestão de jogadores.** O painel mostra a situação (nível, vitórias/derrotas, banido/silenciado/premium), mas **banir, silenciar e remover continuam pelo WhatsApp**: removem a pessoa do grupo ao vivo e dependem das permissões do bot, que o painel não tem.
 
 ## Como o acesso funciona
 
@@ -110,14 +129,15 @@ A versão com o painel tem mais de 500 arquivos gerenciados. O atualizador atual
 
 ## O que o painel nunca faz
 
-Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. Os únicos dados que ele escreve são: (1) as ativações do grupo escolhido, pelo gerenciador oficial (`group_activations`, `activation_audit` e o espelho nas colunas legadas de `groups` que o próprio gerenciador já mantém); (2) as autorrespostas e respostas simples do grupo escolhido (`smart_responses`, `auto_replies`), pelos serviços do bot; (3) o zerar de avisos (`group_warnings` e o evento em `group_warning_events`), pelo serviço de moderação; e (4) o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
+Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. Os únicos dados que ele escreve são: (1) as ativações do grupo escolhido, pelo gerenciador oficial (`group_activations`, `activation_audit` e o espelho nas colunas legadas de `groups` que o próprio gerenciador já mantém); (2) as autorrespostas e respostas simples do grupo escolhido (`smart_responses`, `auto_replies`), pelos serviços do bot; (3) o zerar de avisos (`group_warnings` e o evento em `group_warning_events`), pelo serviço de moderação; (4) a emissão de WoK coin, **somente** por `donateWok` do jogo (nunca por SQL nos saldos), com código no WhatsApp; e (5) o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
 
 ## Limitações conhecidas
 
 - As sessões ficam na memória: reiniciar o bot (inclusive por `!atualizar`) desconecta o painel; é só pedir outro link.
 - O texto do link continua no histórico do chat privado até você apagá-lo; ele já não vale depois de usado ou de 5 minutos.
 - Só donos. Admins de grupo ainda não têm acesso (decisão padrão desta fase: reduz o risco; pode ser reavaliada).
-- A confirmação das mudanças é feita dentro do painel (duas etapas). **Não** há código de confirmação enviado ao WhatsApp nas operações atuais (o mecanismo existe e será usado na economia).
+- A confirmação das mudanças é feita dentro do painel (duas etapas); só a **emissão de WoK** exige também o código enviado ao WhatsApp.
+- A emissão de WoK **não foi exercitada com um WhatsApp real conectado nem com o jogo real**: os testes usam a regra real `applyDonation`, o banco real e um socket simulado. Teste com uma quantia pequena num grupo seu antes de confiar.
 - Cada pedido ao painel tem no máximo 4 KB: uma resposta com textos muito longos e com muitos acentos/emojis pode ser recusada por tamanho (a tela mostra o aviso).
 - Só texto pode ser cadastrado como autoresposta pelo painel; mídia continua pelo WhatsApp. Editar uma regra existente não é possível: apague e crie outra.
 - Avisos só podem ser **zerados** (não há "dar aviso" pelo painel).

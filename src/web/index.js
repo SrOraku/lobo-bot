@@ -11,6 +11,7 @@ const { createPanelServer } = require('./server');
 const { createGroups, createBotAdminLookup } = require('./groups');
 const { createAutomation } = require('./automation');
 const { createActions } = require('./actions');
+const { createEconomy } = require('./economy');
 const { createManager } = require('../activations/manager');
 
 let instance = null;
@@ -43,6 +44,17 @@ function settings(env = process.env) {
   return { enabled: problems.length === 0, problems, port, host, publicUrl, allowHttp, trustProxy };
 }
 
+// Mensagem do código de confirmação: diz o que será confirmado, para o dono estranhar um código que não pediu.
+function confirmationText(code, summary = {}) {
+  const lines = (summary.lines || []).slice(0, 4).map(line => `• ${String(line).slice(0, 120)}`);
+  return ['🔐 *CÓDIGO DO PAINEL*', '', `Digite no painel para confirmar: *${code}*`, '', `*${String(summary.title || 'Operação').slice(0, 80)}*`, ...lines, '',
+    '_Vale por 90 segundos e uma única vez. Se você não pediu isto, ignore e envie_ *!painel sair*.'].join('\n');
+}
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'PANEL_SEND_TIMEOUT' })), ms); })]).finally(() => clearTimeout(timer));
+}
+
 function readLicense() {
   let configured = false;
   try { configured = require('../licensing/licenseClient').configured(); } catch { /* licenciamento indisponível */ }
@@ -67,9 +79,16 @@ function build(cfg, deps = {}) {
   // Respostas automáticas, avisos e proteções: mesmos serviços dos comandos; toda gravação passa por actions (revisão + confirmação).
   const repository = () => deps.store || require('../activations/store').getStore();
   const automation = createAutomation({ db, checkGroup: groups.checkGroup, featureEnabled: (jid, feature) => createManager(repository()).isEnabled(jid, feature) });
-  const actions = createActions({ domains: automation.domains, logger, sendCode: deps.sendCode || null });
-  const server = createPanelServer({ auth, audit, status, groups, automation, actions, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
-  return { cfg, auth, audit, status, groups, automation, actions, server };
+  const economy = createEconomy({ db, checkGroup: groups.checkGroup, issue: deps.issueWok || null });
+  // Operações críticas (emitir WoK): o código de confirmação vai ao WhatsApp privado do dono, nunca ao navegador.
+  const sendCode = deps.sendCode || (async (phone, code, summary) => {
+    const sock = liveSocket;
+    if (!sock) throw Object.assign(new Error('WhatsApp desconectado'), { code: 'PANEL_NO_SOCKET' });
+    await withTimeout(sock.sendMessage(`${phone}@s.whatsapp.net`, { text: confirmationText(code, summary) }), 8000);
+  });
+  const actions = createActions({ domains: { ...automation.domains, ...economy.domains }, logger, sendCode });
+  const server = createPanelServer({ auth, audit, status, groups, automation, economy, actions, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
+  return { cfg, auth, audit, status, groups, automation, economy, actions, server };
 }
 
 // Chamado pelo runtime a cada abertura de conexão (inclusive reconexões).
@@ -119,4 +138,4 @@ async function stop() {
   await current.server.stop();
 }
 
-module.exports = { settings, attach, stop, current: () => instance, noteConnection, connection, build };
+module.exports = { settings, attach, stop, current: () => instance, noteConnection, connection, build, confirmationText };

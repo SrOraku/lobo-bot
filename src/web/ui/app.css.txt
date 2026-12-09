@@ -91,10 +91,12 @@ button { font: inherit; color: inherit; }
 .btn.danger { border-color: #5a1f27; color: #ff9aa5; }
 .btn.danger:hover { background: #2a1015; border-color: var(--bad); }
 .btn.small { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.btn:disabled { opacity: .4; cursor: not-allowed; border-color: var(--line2); background: var(--panel); }
 .banner { padding: 10px 14px; border-radius: 10px; border: 1px solid #6b5a14; background: rgba(255,210,63,.08); color: var(--warn); font-size: 14px; }
 .banner.bad { border-color: #6b1f28; background: rgba(255,77,94,.08); color: #ff9aa5; }
 .grid { display: grid; gap: 14px; }
 .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 900px) { .stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .card {
   position: relative; background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
