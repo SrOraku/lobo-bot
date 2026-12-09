@@ -38,7 +38,28 @@ Se aparecer erro, envie `!atualizar diagnostico` e me mande o resultado.
 6. Inicie o servidor e envie `!atualizar status`.
 7. Apague o ZIP e a pasta `lobo-bot-main/` depois de conferir.
 
+## Falhou em "testes críticos" com `UPDATE_FAILED` na Bronxys (causa: a instalação é uma cópia git)
+
+**Sintoma:** depois de passar da consulta ao GitHub (seção seguinte), `!atualizar bot` responde "ATUALIZAÇÃO NÃO CONCLUÍDA — Etapa: testes críticos. Código: UPDATE_FAILED. Não consegui concluir esta etapa". Nada é aplicado; o bot segue como estava.
+
+**Causa raiz (reproduzida com o atualizador antigo real, o commit `194a126`):** a Bronxys instala o bot por **Git Clone**, então a pasta do bot tem um `.git`. O atualizador monta a pasta de preparo (`updates/stage-*`) **dentro** dessa pasta e roda `npm test` ali. Um teste de trava que eu tinha acrescentado chamava `git ls-files`; dentro da pasta de preparo o git achava o `.git` da instalação, respondia **0 arquivos**, e o teste reprovava com `a lista tem de existir (0)`. No GitHub Actions e nos meus testes não existe `.git` acima da pasta de preparo, por isso nunca tinha falhado. Era **1 teste em 1575**; o resto passava (inclusive no Node 24.18.0 com as dependências de produção). O atualizador antigo não diz qual teste caiu, por isso a mensagem era genérica.
+
+**Correção:** o teste agora lê o `manifest.json` (sem git) e existe um teste de regressão que roda a conferência dentro de uma cópia git. O `npm run test:staged` do CI agora também monta `updates/stage-ci` dentro de uma cópia git, para qualquer diferença desse tipo aparecer no CI antes de chegar à hospedagem. Como o atualizador roda os testes **da versão nova**, basta atualizar: o teste corrigido já vem na própria atualização.
+
+**Como atualizar pelo celular (nada de terminal, nada é apagado):**
+1. Se você editou `src/updater/source.js` (trocou 500 por 2000), **não precisa desfazer**: o atualizador substitui esse arquivo.
+2. Envie `!atualizar bot` no privado.
+3. Quando o bot reiniciar, envie `!atualizar status`. Agora ele mostra o **commit instalado**, o **commit em execução** e o do **GitHub**, e `!atualizar diagnostico` existe.
+4. Se falhar de novo, **abra no gerenciador de Arquivos `updates/last-test-report.json`** e me mande o conteúdo (só tem nomes de testes, memória e versão do Node; sem senhas, sessão ou dados). Também sirvo-me de `updates/last-error.json`.
+
+**Não use o "Git Pull" da hospedagem para isto.** Como o atualizador já trocou arquivos, o git vê alterações locais e pode recusar o pull (por causa dessas alterações). Não use `git reset --hard` nem `git clean`. A atualização pelo WhatsApp não depende do git.
+
+**Diagnóstico completo no console (somente leitura):** depois de atualizar, no painel da hospedagem coloque no campo **EXTRA** da inicialização `node scripts/diagnostico-instalacao.js` e reinicie o servidor (se não houver EXTRA, use `node scripts/diagnostico-instalacao.js; ` antes do comando que já está em START). O console mostra: versão e commit instalados, se o atualizador é o novo, se a instalação é cópia git, memória e CPU, arquivos que não conferem com o `manifest.json` e resíduos de versões anteriores, se `better-sqlite3`/`sharp` carregam, se as pastas de dados existem (só a existência) e **a última falha, com os testes que reprovaram**. Ele não altera, não move e não apaga nada, não lê o `.env`, as sessões nem o banco, e não impede o bot de iniciar. Depois de ler, volte o campo EXTRA ao que era.
+
+**O que foi e o que não foi testado:** reproduzi a falha e a correção com o código real do atualizador antigo (`194a126`), numa instalação git com o limite 500→2000 editado à mão, banco SQLite com saldo, sessão e `.env`: com a main anterior dá exatamente a sua mensagem; com a correção, 485 de 485 arquivos idênticos, dados intactos, atualizador novo instalado. Também rodei a suíte inteira no Node 24.18.0 com `npm ci --omit=dev` e `.git` acima da pasta de preparo (1574 ok, 0 falhas). **Nada disso foi executado na Bronxys real.**
+
 ## Falhou na "consulta ao GitHub" com `UPDATE_FAILED` (limite de 500 arquivos do atualizador antigo)
+(limite de 500 arquivos do atualizador antigo)
 
 **Sintoma:** `!atualizar bot` responde "ATUALIZAÇÃO NÃO CONCLUÍDA — Etapa: consulta ao GitHub. Código: UPDATE_FAILED". Nada é baixado nem trocado; o bot segue como estava.
 

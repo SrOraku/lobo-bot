@@ -101,3 +101,45 @@ test('o atualizador não tem teto de quantidade de arquivos (o limite de 500 dos
   // O que continua protegendo: duplicados e arquivos essenciais ausentes seguem recusados, não importa a quantidade.
   await assert.rejects(githubSnapshot({ get: async url => url.endsWith('/commits/main') ? { sha: hex('a'), commit: { tree: { sha: root } } } : { truncated: false, tree: [{ path: 'README.md', size: 1, sha: hex('c'), mode: '100644', type: 'blob' }] } }), /necessários/);
 });
+
+test('diagnóstico da instalação: mostra versão, causa da última falha e resíduos, sem ler segredos nem alterar nada', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
+  const { diagnose } = require('../scripts/diagnostico-instalacao');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-diag-'));
+  const put = (name, data) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), data); };
+  const hash = data => crypto.createHash('sha256').update(data).digest('hex');
+  try {
+    put('package.json', JSON.stringify({ name: 'lobo-bot', version: '1.0.0' }));
+    put('node_modules/@whiskeysockets/baileys/package.json', JSON.stringify({ version: '7.0.0-rc14' }));
+    put('src/updater/source.js', "// if (files.length > 500) throw\nmodule.exports = { managedPath: name => /\\.js$/.test(name) };\n");
+    put('src/commands/update.js', 'module.exports = {};\n');
+    put('src/index.js', 'ok'); put('src/residuo-antigo.js', 'sobrou de uma versão anterior');
+    put('manifest.json', JSON.stringify({ files: { 'src/index.js': hash('ok'), 'src/updater/source.js': 'f'.repeat(64), 'src/ausente.js': 'e'.repeat(64) } }));
+    fs.mkdirSync(path.join(root, '.git'));
+    put('.env', 'BOT_OWNER=5543999999999\nSEGREDO_DA_LICENCA=nao-pode-aparecer\n');
+    put('sessions/creds.json', '{"noiseKey":"SEGREDO_DA_SESSAO"}');
+    put('data/lobo.db', 'banco de teste');
+    put('updates/state.json', JSON.stringify({ at: '2026-12-08T21:16:36.798Z', sha: 'a'.repeat(40), integrity: 'UNSIGNED_DEVELOPMENT_MODE', files: ['src/index.js'] }));
+    put('updates/apply-journal.json', '{}');
+    put('updates/last-error.json', JSON.stringify({ at: '2026-12-09T02:26:00Z', stage: 'testes críticos', code: 'UPDATE_FAILED', reason: `falhou em ${root}/updates/stage-1` }));
+    put('updates/last-test-report.json', JSON.stringify({ at: '2026-12-09T02:26:00Z', ok: false, exitCode: 1, signal: null, timedOut: false, suspectedMemoryKill: true, node: '24.18.0', concurrency: 2, durationMs: 41000,
+      memory: { limitMb: 512 }, counts: { pass: 1500, fail: 1 }, failed: [{ file: 'test/exemplo.test.js', line: 12, name: 'teste que reprovou', message: 'a lista tem de existir (0)' }] }));
+    const before = fs.readdirSync(root, { recursive: true }).sort().map(name => { const file = path.join(root, name); return fs.statSync(file).isFile() ? `${name}:${hash(fs.readFileSync(file))}` : name; });
+    const { text, problems } = diagnose({ root, env: { SERVER_MEMORY: '512' }, node: '24.18.0' });
+    assert.match(text, /Node\.js 24\.18\.0/); assert.match(text, /Baileys instalado: 7\.0\.0-rc14/);
+    assert.match(text, /Cópia git: sim/); assert.match(text, /versão antiga \(limite de 500 arquivos\)/);
+    assert.match(text, /!atualizar diagnostico: ainda não existe/);
+    assert.match(text, /commit aaaaaaa/); assert.match(text, /integridade UNSIGNED_DEVELOPMENT_MODE/);
+    assert.match(text, /atualização interrompida/);
+    assert.match(text, /etapa "testes críticos", código UPDATE_FAILED/); assert.match(text, /<raiz>\/updates\/stage-1/); assert.doesNotMatch(text, new RegExp(root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.match(text, /Teste reprovado: test\/exemplo\.test\.js:12 › teste que reprovou — a lista tem de existir \(0\)/);
+    assert.match(text, /Suspeita de falta de memória/); assert.match(text, /LOBO_TEST_CONCURRENCY/);
+    assert.match(text, /3 arquivos no manifesto: 1 conferem • 1 diferentes • 1 ausentes • 2 fora do manifesto/); assert.match(text, /\+ src\/residuo-antigo\.js/);
+    assert.ok(problems.length >= 5, `pontos de atenção: ${problems.length}`);
+    // segredos: só a existência; nada do conteúdo
+    assert.doesNotMatch(text, /SEGREDO|5543999999999|nao-pode-aparecer|noiseKey/); assert.match(text, /✅ configuração \(\.env\)/);
+    // somente leitura
+    const after = fs.readdirSync(root, { recursive: true }).sort().map(name => { const file = path.join(root, name); return fs.statSync(file).isFile() ? `${name}:${hash(fs.readFileSync(file))}` : name; });
+    assert.deepEqual(after, before, 'o diagnóstico não pode alterar a instalação');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
