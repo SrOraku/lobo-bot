@@ -120,6 +120,8 @@ function createAdmin({ owners = null, updater = null, backups = null, now = Date
     },
     fingerprint: () => JSON.stringify(ownerState(null).registered),
     execute(plan, { phone }) {
+      // Reconfere na hora de gravar: a permissão do prepare vale até 90 s antes. O ator chega como "<numero>#painel".
+      if (!ownerState(String(phone).split('#')[0]).canManage) throw new PanelError(403, 'somente_principal', 'Somente o dono principal ou o criador cadastram ou removem donos.');
       const s = ownerState(null);
       const next = plan.action === 'add' ? [...new Set([...s.registered, plan.number])] : s.registered.filter(n => n !== plan.number);
       if (next.length > MAX_REGISTERED) throw new PanelError(422, 'limite', `Limite de ${MAX_REGISTERED} donos cadastrados por aqui.`);

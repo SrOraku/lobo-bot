@@ -27,7 +27,8 @@ const ENV_OWNER = '5511900000002';
 const CREATOR = ownersLib.CREATOR.number;
 const NEW_OWNER = '5521988887777';
 const UA = 'teste/1.0';
-const config = { get: key => ({ BOT_OWNER: ROOT, BOT_OWNERS: ENV_OWNER })[key] };
+const env = { BOT_OWNER: ROOT, BOT_OWNERS: ENV_OWNER };
+const config = { get: key => env[key] };
 
 function request(port, { method = 'GET', url = '/', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -169,6 +170,17 @@ test('quem não é dono principal nem criador não cadastra nem remove (igual ao
   assert.equal(app.sent.length, 0);
   const creator = await app.login(CREATOR);
   assert.equal((await app.overview(creator)).owners.canManage, true, 'o criador gerencia donos');
+});
+
+test('a permissão de gerenciar donos é reconferida ao gravar, não só na revisão', async t => {
+  const app = await setup(t); const s = await app.login();
+  t.after(() => { env.BOT_OWNER = ROOT; });
+  const preview = await app.post('/api/actions/preview', { domain: 'owners', action: 'add', number: NEW_OWNER }, s);
+  assert.equal(preview.status, 200, 'o dono principal consegue revisar');
+  env.BOT_OWNER = ENV_OWNER; // a instalação passa a ter outro dono principal entre a revisão e a confirmação
+  const apply = await app.post('/api/actions/apply', { token: preview.json().token, code: app.sent.at(-1).code }, s);
+  assert.equal(apply.status, 403); assert.equal(apply.json().error, 'somente_principal');
+  assert.deepEqual(app.settings.get('owners', []), [], 'nada foi gravado');
 });
 
 test('validação do número e dos limites', async t => {
