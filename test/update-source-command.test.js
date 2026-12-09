@@ -457,8 +457,7 @@ test('a falha mostra o motivo e aponta o diagnóstico completo', async () => {
   assert.match(text, /Código: TESTS FAILED/); assert.match(text, /!!atualizar diagnostico/);
 });
 
-// Substitui o antigo scripts/check-expansion-startup.js (sem nenhum uso) e mantém a lista de arquivos gerenciados
-// com folga no teto de arquivos do atualizador (2000 desde o commit 43ee925; as versões anteriores aceitavam só 500).
+// Substitui o antigo scripts/check-expansion-startup.js (sem nenhum uso).
 test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos essenciais, inclusive !atualizarbot', () => {
   require('../src/handlers/commands').loadAllCommands();
   const { registry } = require('../src/core/commandRegistry');
@@ -466,14 +465,23 @@ test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos esse
     assert.equal(typeof registry.get(command)?.handler, 'function', `comando essencial ausente: ${command}`);
 });
 
-test('a lista de arquivos gerenciados cabe com folga no teto do atualizador atual (MAX_FILES)', () => {
+// TRAVA DE TRANSIÇÃO. O atualizador atual não tem teto de quantidade de arquivos, mas as instalações que ainda têm o atualizador antigo
+// recusam qualquer versão com mais de 500 arquivos gerenciados ou mais de 15 MiB e falham na "consulta ao GitHub" (UPDATE_FAILED).
+// Elas só aceitam a main assim: o atualizador antigo consulta sempre a main. Quando todas as instalações tiverem rodado `!atualizar bot`
+// uma vez a partir desta versão (o commit instalado aparece em `!atualizar status`), esta trava deixa de fazer sentido: apague este teste.
+// Detalhes e o passo manual para instalações travadas: docs/ATUALIZACAO-BRONXYS.md.
+test('transição: a main continua dentro do limite do atualizador antigo (500 arquivos e 15 MiB)', () => {
   const { execFileSync } = require('node:child_process');
-  const { MAX_FILES } = require('../src/updater/source');
+  const fs = require('node:fs');
+  const LEGACY_UPDATER_MAX_FILES = 500, LEGACY_UPDATER_MAX_BYTES = 15 * 1024 * 1024;
   let listed;
   try { listed = execFileSync('git', ['ls-files'], { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); }
   catch (error) { if (error.code === 'ENOENT' || error.status) return; throw error; } // sem git ou sem repositório (pasta instalada pelo atualizador)
-  const count = listed.filter(name => managedPath(name) && require('node:fs').existsSync(path.join(__dirname, '..', name))).length;
-  assert.ok(count > 400, `a lista tem de existir (${count})`);
-  // Atualizadores anteriores ao commit 43ee925 recusavam mais de 500 arquivos; o atual aceita MAX_FILES. A folga evita chegar ao teto sem aviso.
-  assert.ok(count <= MAX_FILES * 0.6, `${count} arquivos gerenciados: perto do teto de ${MAX_FILES} do atualizador. Remova arquivos sem uso ou aumente o teto com teste.`);
+  const files = listed.filter(name => managedPath(name) && fs.existsSync(path.join(__dirname, '..', name)));
+  assert.ok(files.length > 400, `a lista tem de existir (${files.length})`);
+  const bytes = files.reduce((total, name) => total + fs.statSync(path.join(__dirname, '..', name)).size, 0);
+  assert.ok(files.length <= LEGACY_UPDATER_MAX_FILES, `${files.length} arquivos gerenciados: acima de ${LEGACY_UPDATER_MAX_FILES}, o limite do atualizador antigo. As instalações antigas deixariam de conseguir atualizar. Junte arquivos de teste pequenos ou, se todas as instalações já têm o atualizador novo, apague este teste.`);
+  assert.ok(bytes <= LEGACY_UPDATER_MAX_BYTES, `${(bytes / 1048576).toFixed(1)} MiB gerenciados: acima do limite de 15 MiB do atualizador antigo.`);
+  // O atualizador atual, ao contrário do antigo, não limita a quantidade.
+  assert.equal(require('../src/updater/source').MAX_FILES, Infinity);
 });

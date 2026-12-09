@@ -79,8 +79,9 @@ test('o detalhe nunca vem de stderr/stdout, nem dos testes críticos, nem de err
   assert.equal(describeFailure({}, 'verificação de inicialização').detail, undefined, 'sem mensagem, sem detalhe');
 });
 
-test('limite de arquivos do atualizador tem código próprio e a explicação aponta o passo manual', async () => {
+test('o atualizador não tem teto de quantidade de arquivos (o limite de 500 dos antigos não existe mais)', async () => {
   const { githubSnapshot, MAX_FILES } = require('../src/updater/source');
+  assert.equal(MAX_FILES, Infinity);
   const hex = c => c.repeat(40), root = hex('b');
   const required = ['package.json', 'package-lock.json', 'src/index.js', 'src/bootstrap.js', 'scripts/check-startup.js'];
   const build = total => {
@@ -93,8 +94,10 @@ test('limite de arquivos do atualizador tem código próprio e a explicação ap
       throw Error('requisição inesperada: ' + url);
     };
   };
-  assert.equal((await githubSnapshot({ get: build(MAX_FILES) })).files.length, MAX_FILES, 'no limite ainda passa');
-  await assert.rejects(githubSnapshot({ get: build(MAX_FILES + 1) }), error => error.code === 'MANIFEST_TOO_LARGE' && error.message.includes(String(MAX_FILES)));
-  const d = describeFailure(Object.assign(new Error('x'), { code: 'MANIFEST_TOO_LARGE' }), 'consulta ao GitHub');
-  assert.equal(d.code, 'MANIFEST_TOO_LARGE'); assert.match(d.reason, /mais arquivos gerenciados.*BRONXYS\.md/s); assert.equal(d.detail, undefined);
+  for (const total of [500, 501, 2000, 2001, 6000]) {
+    const snapshot = await githubSnapshot({ get: build(total) });
+    assert.equal(snapshot.files.length, total, `${total} arquivos devem passar`);
+  }
+  // O que continua protegendo: duplicados e arquivos essenciais ausentes seguem recusados, não importa a quantidade.
+  await assert.rejects(githubSnapshot({ get: async url => url.endsWith('/commits/main') ? { sha: hex('a'), commit: { tree: { sha: root } } } : { truncated: false, tree: [{ path: 'README.md', size: 1, sha: hex('c'), mode: '100644', type: 'blob' }] } }), /necessários/);
 });

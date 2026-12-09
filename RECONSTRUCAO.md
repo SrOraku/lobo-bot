@@ -20,7 +20,7 @@ Arquivos criados:
 
 - `src/updater/recovery.js`: recuperação idempotente do journal, pré-validação de todos os backups, recusa de caminhos protegidos/symlinks, restauração do código e dependências anteriores quando disponíveis. Não restaura .env, sessões ou banco.
 - `test/update-recovery.test.js`: interrupção, integridade do backup e proteção de dados.
-- `test/activation-diagnostics.test.js`: diagnóstico de dependências/admin e entradas inválidas.
+- `test/ativacoes.test.js` (bloco de diagnóstico): diagnóstico de dependências/admin e entradas inválidas.
 - Este relatório.
 
 Antes, uma morte do processo no meio da aplicação poderia deixar arquivos misturados, sem registro suficiente para restaurá-los. Agora o journal fica persistido antes da troca; na inicialização supervisionada seguinte, restaura-se o código anterior antes de carregar o runtime. Se a integridade do backup não for comprovada, a inicialização é recusada. A troca de vários arquivos continua não sendo uma operação única do filesystem; a garantia implementada é recuperação antes do boot seguinte.

@@ -104,7 +104,7 @@ test('a árvore pode passar de 500 arquivos gerenciados (limite antigo) sem reje
   const source = await githubSnapshot({ get: f.get });
   assert.ok(source.files.length > 600, `${source.files.length} arquivos aceitos`);
   const { MAX_FILES, remoteHead } = require('../src/updater/source');
-  assert.ok(MAX_FILES >= 1000);
+  assert.equal(MAX_FILES, Infinity, 'sem teto de quantidade de arquivos');
   assert.equal(await remoteHead({ get: async () => ({ sha: 'a'.repeat(40) }) }), 'a'.repeat(40));
   assert.equal(await remoteHead({ get: async () => ({ sha: 'inválido' }) }), null);
 });
