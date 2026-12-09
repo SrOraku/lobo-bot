@@ -7,8 +7,10 @@ const API = `https://api.github.com/repos/${REPOSITORY}`;
 const ROOT_FILES = new Set(['.version','manifest.json','manifest.sig','EXPANSAO.md','atualizar.sh', 'package.json', 'package-lock.json', 'README.md', 'DEPLOY.md',
   'MENUS.md', 'BRONXYS.md', 'MODERNIZACAO.md', 'MOEDA-UNIVERSAL.md', 'eslint.config.js', 'ATALHOS.md', 'ATIVACOES.md', 'ISOLAMENTO.md', 'SECURITY.md', '.dockerignore', 'Dockerfile', 'docker-compose.yml', 'ecosystem.config.js', '.gitignore', '.env.example', 'INICIAR-AQUI.txt']);
 const ROOT_DIRS = ['src', 'scripts', 'plugins', 'addons', 'test'];
-// Folga para o projeto crescer: versões antigas do atualizador (instaladas nos servidores) paravam em 500 arquivos.
-const MAX_FILES = 2000;
+// Sem teto de quantidade de arquivos. As versões antigas do atualizador (instaladas nos servidores) paravam em 500 e, ao passar disso,
+// falhavam já na consulta ao GitHub. O que protege a instalação não é a quantidade: é o hash de cada arquivo, o manifesto SHA-256,
+// o tamanho máximo por arquivo e o total baixado (MAX_UPDATE_BYTES em service.js), que continuam valendo.
+const MAX_FILES = Infinity;
 const MAX_FILE_SIZE = 2 * 1024 * 1024;
 const MAX_MENU_GIF_SIZE = 64 * 1024 * 1024;
 const MEDIA_LIMITS = new Map([
@@ -51,12 +53,6 @@ async function request(url, binary = false) {
     });
     return response.data;
   } catch (error) { throw rateLimitError(error); }
-}
-
-// Mais arquivos gerenciados do que o atualizador aceita: erro com código próprio, para o WhatsApp e o painel explicarem o limite
-// em vez de mostrar "não consegui concluir esta etapa" (foi o que aconteceu quando o projeto passou de 500 arquivos).
-function tooManyFiles() {
-  return Object.assign(new Error(`A versão tem mais de ${MAX_FILES} arquivos gerenciados, acima do limite deste atualizador.`), { code: 'MANIFEST_TOO_LARGE' });
 }
 
 function downloadError(message, code, file, original) {
@@ -119,7 +115,6 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
         throw new Error(item.type === 'tree' ? 'Diretório inválido na atualização.' : 'Estrutura de diretórios inválida na atualização.');
       }
       if (item.type !== 'tree') add(item, '', name);
-      if (files.length > MAX_FILES) throw tooManyFiles();
     }
     return finish();
   }
@@ -160,7 +155,6 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
             : managedPath(normalizedName) ? normalizedName : directName;
           add(item, prefix, resolvedName);
         }
-        if (files.length > MAX_FILES) throw tooManyFiles();
       }
     };
     await walk(directory.sha, `${name}/`);
@@ -168,7 +162,6 @@ async function githubSnapshot({ get = request, wait = ms => new Promise(resolve 
   return finish();
 
   function finish() {
-  if (files.length > MAX_FILES) throw tooManyFiles();
   if (new Set(files.map(f => f.path)).size !== files.length) throw new Error('Manifesto de atualização inválido.');
   for (const name of ['package.json', 'package-lock.json', 'src/index.js', 'src/bootstrap.js', 'scripts/check-startup.js']) {
     if (!files.some(f => f.path === name)) throw new Error('A atualização não contém todos os arquivos necessários.');

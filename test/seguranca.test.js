@@ -1,4 +1,10 @@
 'use strict';
+// Junção de arquivos de teste pequenos (segurança: LOBO SECURITY, auditoria, endurecimento dos auxiliares e partições do painel).
+// Cada arquivo original é um bloco com o mesmo conteúdo e a mesma ordem; nenhum teste foi alterado ou removido.
+// Motivo: as instalações com o atualizador antigo só aceitam 500 arquivos gerenciados (docs/ATUALIZACAO-BRONXYS.md).
+
+// ── test/lobo-security.test.js ──
+{
 const {test}=require('node:test'),assert=require('node:assert/strict'),Database=require('better-sqlite3');
 const {runMigrations}=require('../src/config/migrations'),{createSecurity}=require('../src/security/groups/service'),{createSecurityCommand}=require('../src/commands/security');
 const G='120000@g.us',H='120001@g.us',OWNER='5543920030769@s.whatsapp.net',CREATOR='5511991111111@s.whatsapp.net',ADMIN='5511992222222@s.whatsapp.net',TRUST='5511993333333@s.whatsapp.net',MEMBER='5511994444444@s.whatsapp.net',BOT='5511995555555@s.whatsapp.net';
@@ -50,3 +56,171 @@ test('legacy guard failure invalidates activation cache and rolls back trust cha
 test('a registered owner revoked during target resolution cannot replace the new owner',async t=>{const x=fixture(t),lid='555555@lid';x.meta.participants.find(p=>p.id===MEMBER).id=lid;x.s.store.put(G,{...x.s.store.get(G),owner:TRUST});let release,started;const waiting=new Promise(resolve=>{started=resolve;});const gate=new Promise(resolve=>{release=resolve;});x.sock.signalRepository={lidMapping:{getPNForLID:async()=>{started();await gate;return MEMBER;}}};const ctx=x.ctx(TRUST);ctx.msg.message.extendedTextMessage.contextInfo.mentionedJid=[lid];const task=createSecurityCommand('setdono',{service:x.s})(x.sock,ctx);await waiting;x.s.store.put(G,{...x.s.store.get(G),owner:OWNER});release();await task;assert.equal(x.s.store.get(G).owner,OWNER);});
 test('a trusted admin cannot externally demote the higher registered owner unnoticed',async t=>{const x=fixture(t);await x.enable(['antidemote']);x.s.store.trust(G,TRUST,OWNER,true);x.s.store.put(G,{...x.s.store.get(G),owner:MEMBER});await x.s.engine.participants(x.sock,{id:G,author:TRUST,action:'demote',participants:[MEMBER]});assert.equal(x.calls.length,1);assert.equal(x.calls[0].action,'promote');assert.deepEqual(x.calls[0].ids,[MEMBER]);});
 test('mass activity by a trusted admin is audited and alerted as authorized without punishment',async t=>{const x=fixture(t);await x.enable(['antimasskick']);x.s.store.trust(G,TRUST,OWNER,true);x.s.store.put(G,{...x.s.store.get(G),masskick:{max:1,windowMs:10000}});await x.s.engine.participants(x.sock,{id:G,author:TRUST,action:'remove',participants:[MEMBER]});assert.equal(x.calls.length,0);assert.equal(x.messages.length,1);assert.equal(x.s.store.audits(G)[0].authorized,1);assert.equal(x.s.store.latest(G).reason,'TRUSTED_MASS_ACTIVITY');});
+}
+
+// ── test/security-audit.test.js ──
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { EXCEPTIONS, evaluate, main } = require('../scripts/check-audit');
+
+const NESTED = 'node_modules/@imgly/background-removal-node/node_modules/zod';
+const installed = node => ({ [NESTED]: '3.25.76', 'node_modules/zod': '4.6.7' }[node]);
+const advisory = (id, severity = 'high', title = 'Aviso de teste') => ({ source: 1, name: 'x', title, url: 'https://github.com/advisories/' + id, severity, range: '*' });
+
+// Relatório como o npm devolve hoje: o aviso no zod aninhado e a entrada transitiva da biblioteca.
+function report(extra = {}, zod = {}) {
+  return { auditReportVersion: 2, vulnerabilities: {
+    '@imgly/background-removal-node': { name: '@imgly/background-removal-node', severity: 'high', via: ['zod'], nodes: ['node_modules/@imgly/background-removal-node'] },
+    zod: { name: 'zod', severity: 'high', via: [advisory('GHSA-mrhx-c7xc-m3w5')], nodes: [NESTED], ...zod },
+    ...extra,
+  }, metadata: { vulnerabilities: { high: 2 } } };
+}
+
+test('a única exceção é o zod 3 aninhado da biblioteca do !sfundo, com motivo e condição de remoção', () => {
+  assert.equal(EXCEPTIONS.length, 1, 'novas exceções precisam ser decididas e testadas uma a uma');
+  const [exception] = EXCEPTIONS;
+  assert.equal(exception.advisory, 'GHSA-mrhx-c7xc-m3w5'); assert.equal(exception.package, 'zod');
+  assert.equal(exception.version, '3.25.76'); assert.equal(exception.node, NESTED);
+  assert.ok(exception.reason.length > 40); assert.ok(exception.remove.length > 10);
+  assert.ok(Object.isFrozen(EXCEPTIONS) && Object.isFrozen(exception));
+  // A exceção descreve exatamente o que o lockfile instala.
+  const lock = require('../package-lock.json');
+  assert.equal(lock.packages[NESTED].version, exception.version);
+  assert.match(lock.packages['node_modules/zod'].version, /^4\./);
+});
+
+test('o aviso aceito passa, fica visível e não libera mais nada', () => {
+  const result = evaluate(report(), { installed });
+  assert.deepEqual(result.blocking, []); assert.deepEqual(result.unused, []);
+  assert.equal(result.accepted.length, 1);
+  assert.equal(result.accepted[0].advisory, 'GHSA-mrhx-c7xc-m3w5'); assert.deepEqual(result.accepted[0].nodes, [NESTED]);
+  assert.ok(result.accepted[0].reason);
+  // Sem relatório de vulnerabilidade, a exceção aparece como sem uso.
+  assert.deepEqual(evaluate({ vulnerabilities: {} }, { installed }).unused, [...EXCEPTIONS]);
+});
+
+test('o mesmo aviso em outro caminho, versão ou pacote continua reprovando', () => {
+  const blocked = (data, options = { installed }) => evaluate(data, options).blocking;
+  // zod vulnerável também no topo do projeto.
+  assert.equal(blocked(report({}, { nodes: [NESTED, 'node_modules/zod'] })).length, 1);
+  assert.equal(blocked(report({}, { nodes: ['node_modules/zod'] })).length, 1);
+  assert.equal(blocked(report({}, { nodes: [] })).length, 1);
+  // Mesmo caminho, mas o lockfile instalou outra versão.
+  assert.equal(blocked(report(), { installed: () => '3.21.4' }).length, 1);
+  assert.equal(blocked(report(), { installed: () => undefined }).length, 1);
+  // Mesmo identificador em outro pacote.
+  const other = blocked(report({ lodash: { name: 'lodash', severity: 'high', via: [advisory('GHSA-mrhx-c7xc-m3w5')], nodes: [NESTED] } }));
+  assert.equal(other.length, 1); assert.equal(other[0].package, 'lodash');
+});
+
+test('qualquer outro aviso alto ou crítico reprova, inclusive no próprio zod aninhado', () => {
+  const second = evaluate(report({}, { via: [advisory('GHSA-mrhx-c7xc-m3w5'), advisory('GHSA-aaaa-bbbb-cccc', 'critical', 'Outro aviso')] }), { installed });
+  assert.equal(second.accepted.length, 1); assert.equal(second.blocking.length, 1);
+  assert.equal(second.blocking[0].advisory, 'GHSA-aaaa-bbbb-cccc'); assert.equal(second.blocking[0].severity, 'critical');
+
+  const extra = evaluate(report({ axios: { name: 'axios', severity: 'high', via: [advisory('GHSA-1111-2222-3333')], nodes: ['node_modules/axios'] } }), { installed });
+  assert.deepEqual(extra.blocking.map(item => item.package), ['axios']);
+
+  // Gravidades menores não reprovam, como em --audit-level=high.
+  const moderate = evaluate(report({ semver: { name: 'semver', severity: 'moderate', via: [advisory('GHSA-4444-5555-6666', 'moderate')], nodes: ['node_modules/semver'] } }), { installed });
+  assert.deepEqual(moderate.blocking, []);
+});
+
+test('relatórios estranhos falham fechados', () => {
+  for (const bad of [null, {}, { vulnerabilities: [] }, { vulnerabilities: 'x' }]) assert.throws(() => evaluate(bad, { installed }), /formato inesperado/);
+  const blocked = data => evaluate({ vulnerabilities: data }, { installed }).blocking.length;
+  assert.equal(blocked({ mystery: { name: 'mystery', severity: 'high', via: [], nodes: [] } }), 1, 'alta sem detalhes');
+  assert.equal(blocked({ mystery: { name: 'mystery', severity: 'high', via: ['ghost'], nodes: [] } }), 1, 'transitiva sem origem');
+  assert.equal(blocked({ mystery: { name: 'mystery', via: [{ title: 'sem gravidade', url: 'https://example.com/x' }], nodes: ['node_modules/mystery'] } }), 1, 'gravidade desconhecida');
+  assert.equal(blocked({ zod: { name: 'zod', severity: 'high', via: [{ title: 'sem identificador', severity: 'high' }], nodes: [NESTED] } }), 1, 'aviso sem GHSA');
+});
+
+test('a saída sempre mostra a exceção aceita e reprova quando há bloqueio', async () => {
+  const lines = [];
+  assert.equal(await main({ audit: async () => report(), log: line => lines.push(line), annotate: true }), true);
+  const output = lines.join('\n');
+  assert.match(output, /Exceções aceitas e documentadas/); assert.ok(output.includes('GHSA-mrhx-c7xc-m3w5')); assert.ok(output.includes(NESTED));
+  assert.match(output, /Motivo: /); assert.match(output, /::warning title=Exceção de auditoria aceita::zod GHSA-mrhx-c7xc-m3w5/);
+  assert.match(output, /✅ Nenhuma outra vulnerabilidade alta ou crítica/);
+
+  lines.length = 0;
+  const failing = report({ axios: { name: 'axios', severity: 'critical', via: [advisory('GHSA-1111-2222-3333', 'critical', 'Falha grave')], nodes: ['node_modules/axios'] } });
+  assert.equal(await main({ audit: async () => failing, log: line => lines.push(line), annotate: false }), false);
+  assert.match(lines.join('\n'), /❌ Vulnerabilidades altas ou críticas sem exceção \(1\)/); assert.ok(lines.join('\n').includes('GHSA-1111-2222-3333'));
+  assert.ok(!lines.join('\n').includes('✅'));
+  await assert.rejects(main({ audit: async () => { throw Error('rede indisponível'); }, log: () => {} }), /rede indisponível/);
+});
+}
+
+// ── test/helpers-hardening.test.js ──
+{
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const helpers = require('../src/utils/helpers');
+
+test('JID helpers normalize device suffixes and preserve complete JIDs', () => {
+  assert.equal(helpers.cleanJid('5511999999999:12@s.whatsapp.net'), '5511999999999@s.whatsapp.net');
+  assert.equal(helpers.cleanJid(12), '');
+  assert.equal(helpers.getNumber('5511999999999:4@s.whatsapp.net'), '5511999999999');
+  assert.equal(helpers.toJid('5511999999999@s.whatsapp.net'), '5511999999999@s.whatsapp.net');
+  assert.equal(helpers.toJid('5511999999999:4@s.whatsapp.net'), '5511999999999@s.whatsapp.net');
+  assert.equal(helpers.toJid(''), '');
+  assert.equal(helpers.getNumber('5511999999999:4@s.whatsapp.net'), '5511999999999');
+  assert.equal(helpers.toJid('5511999999999'), '5511999999999@s.whatsapp.net');
+});
+
+test('formatTime, progressBar e validateStrategy lidam com entradas inválidas', () => {
+  assert.equal(helpers.formatTime(3661), '1h 1m 1s');
+  assert.equal(helpers.formatTime(-1), '0s');
+  assert.equal(helpers.formatTime('x'), '0s');
+  assert.equal(helpers.progressBar(5, 10, 10), '█████░░░░░');
+  assert.equal(helpers.progressBar(10, 0, 5), '░░░░░');
+  assert.equal(helpers.progressBar(99, 10, 5), '█████');
+  assert.equal(helpers.validateStrategy(30, 40, 30).valid, true);
+  assert.equal(helpers.validateStrategy(Infinity, 0, 0).valid, false);
+  assert.equal(helpers.validateStrategy(NaN, 50, 50).valid, false);
+});
+}
+
+// ── test/web-panel-partitions.test.js ──
+{
+// O dashboard precisa contar jogadores nas partições por grupo (como o bot grava de verdade), não na tabela "users" antiga.
+// Usa o banco escopado real (isolation/sqlite) sobre o esquema das migrações.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Database = require('better-sqlite3');
+const { runMigrations } = require('../src/config/migrations');
+const { createScopedDatabase } = require('../src/isolation/sqlite');
+const context = require('../src/isolation/context');
+const { createStatus } = require('../src/web/status');
+
+const G1 = '120363000000000001@g.us', G2 = '120363000000000002@g.us';
+const A = '5511900000001@s.whatsapp.net', B = '5511900000002@s.whatsapp.net', C = '5511900000003@s.whatsapp.net';
+
+function setup() {
+  const raw = new Database(':memory:');
+  const log = console.log; console.log = () => {}; try { runMigrations(raw); } finally { console.log = log; }
+  return { raw, scoped: createScopedDatabase(raw) };
+}
+const addUser = (scoped, group, jid) => context.run(group, () => scoped.prepare('INSERT INTO users(jid,name) VALUES (?,?) ON CONFLICT(jid) DO NOTHING').run(jid, 'x'));
+
+test('dashboard: conta jogadores distintos nas partições por grupo e ignora a tabela antiga', async t => {
+  const { raw, scoped } = setup();
+  t.after(() => raw.close());
+  addUser(scoped, G1, A); addUser(scoped, G1, B); addUser(scoped, G2, B); addUser(scoped, G2, C);   // B está nos dois grupos
+  raw.prepare("INSERT INTO users(jid,name) VALUES ('5500000000000@s.whatsapp.net','legado')").run();  // só na tabela antiga
+  const { totals } = await createStatus({ db: scoped, cacheMs: 0 }).dashboard();
+  assert.equal(totals.users, 3, 'A, B e C: B conta uma vez e o registro antigo não entra');
+});
+
+test('dashboard: sem partições (instalação nova) usa a tabela antiga, e uma falha vira "indisponível" sem derrubar o painel', async t => {
+  const { raw, scoped } = setup();
+  t.after(() => raw.close());
+  raw.prepare("INSERT INTO users(jid,name) VALUES ('5500000000001@s.whatsapp.net','a')").run();
+  assert.equal((await createStatus({ db: scoped, cacheMs: 0 }).dashboard()).totals.users, 1);
+  raw.prepare("INSERT INTO chat_partitions(chat_jid,table_prefix) VALUES (?,?)").run(G1, 'chat_' + 'a'.repeat(32) + '_');   // partição registrada, mas sem tabela
+  assert.equal((await createStatus({ db: scoped, cacheMs: 0 }).dashboard()).totals.users, null, 'falha de leitura não inventa número');
+});
+}
