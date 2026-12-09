@@ -56,7 +56,6 @@ function licenseView({ configured, lastAuthorizedAt, graceMs, now }) {
 // Funções que o painel ainda NÃO tem. A interface mostra esta lista como está: nada de botão que finge funcionar.
 const UNAVAILABLE = [
   { id: 'comandos', label: 'Estatísticas de comandos', note: 'o bot ainda não guarda contagem de uso por comando' },
-  { id: 'administracao', label: 'Administração (donos, permissões, backups)', note: 'ainda não disponível' },
 ];
 
 // Os jogadores vivem em tabelas por grupo (chat_<hash>_users; ver isolation/sqlite.js). A tabela "users" sem prefixo é só o

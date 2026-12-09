@@ -46,7 +46,7 @@ function parseCookies(header) {
   return jar;
 }
 
-function createPanelServer({ auth, audit, status, groups = null, automation = null, economy = null, alcateias = null, actions = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
+function createPanelServer({ auth, audit, status, groups = null, automation = null, economy = null, alcateias = null, admin = null, actions = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
   sessions = { api: 120, exchange: 10, unauthenticated: 60 } } = {}) {
   if (!auth || !audit || !status) throw new TypeError('auth, audit e status são obrigatórios');
   let ui = assets;
@@ -218,6 +218,14 @@ function createPanelServer({ auth, audit, status, groups = null, automation = nu
     if (pathname === '/api/alcateias' && method === 'GET') {
       if (!alcateias) return fail(res, 404, 'nao_disponivel');
       return json(res, 200, await alcateias.summary());
+    }
+    if (pathname === '/api/admin' && method === 'GET') {
+      if (!admin) return fail(res, 404, 'nao_disponivel');
+      return json(res, 200, await admin.overview({ phone: session.phone }));
+    }
+    if (pathname === '/api/admin/update' && method === 'GET') {
+      if (!admin) return fail(res, 404, 'nao_disponivel');
+      return json(res, 200, await admin.updateOverview());
     }
     // ---- ações com revisão e confirmação (respostas automáticas, avisos, economia, ...) ----
     if (pathname === '/api/actions/preview' || pathname === '/api/actions/apply') {

@@ -1,4 +1,4 @@
-# Painel web do Lobo Bot — Fases 1 a 5
+# Painel web do Lobo Bot — Fases 1 a 6
 
 Painel administrativo aberto no navegador (celular ou computador), só para donos.
 
@@ -7,6 +7,7 @@ Painel administrativo aberto no navegador (celular ou computador), só para dono
 - **Fase 3 (Respostas automáticas, avisos e proteções do grupo):** dentro do mesmo grupo, o dono gerencia as autorrespostas, zera avisos de membros e **lê** a situação da LOBO SECURITY. Continua sem tocar em alcateias, permissões, donos e backups.
 - **Fase 4 (Economia):** leitura das carteiras de WoK coin (resumo geral e por grupo) e **uma** escrita: emitir WoK coin para um jogador, pelo mesmo caminho do `!doarwok`, com confirmação por **código de 6 dígitos enviado ao seu WhatsApp privado**.
 - **Fase 5 (Alcateias, clãs e territórios):** leitura do jogo da alcateia de cada grupo (clãs, jogadores, guerra e mapa de territórios, placar e batalhas) e **uma** escrita: banir, desbanir e zerar esperas de um jogador do jogo, pelo mesmo `GameService.admin` do `!admin`.
+- **Fase 6 (Administração):** donos (listar, cadastrar e remover, com código no WhatsApp), diagnóstico da atualização (**somente leitura**) e backups do jogo da alcateia (listar e criar). Fecha com testes de carga.
 
 ## O que existe e o que ainda não existe
 
@@ -14,7 +15,7 @@ Painel administrativo aberto no navegador (celular ou computador), só para dono
 | --- | --- |
 | Login por link temporário enviado no privado (`!painel`) | Investimentos, profissões, lojas e inventários |
 | Dashboard: conexão, versão/commit, tempo ligado, grupos registrados, usuários, ativos em 24 h, banco, memória e CPU (gráfico de 30 min), licença | Alcateias: criar/dissolver clã, mover território ou líder (o jogo só permite ao próprio jogador/líder) |
-| Atividade recente de ativações, com a origem da mudança (painel ou WhatsApp) | Administração (donos, permissões, backups) |
+| Atividade recente de ativações, com a origem da mudança (painel ou WhatsApp) | Restaurar backup, aplicar atualização, permissões por comando e editar o `.env` (ficam fora do painel de propósito) |
 | Sessões abertas e encerramento individual | Estatísticas de comandos (o bot ainda não guarda essa contagem) |
 | Auditoria das ações do painel | |
 | **Grupos:** lista com busca (bot ligado/pausado, recursos ligados, ativos em 24 h, última atividade) | |
@@ -24,6 +25,7 @@ Painel administrativo aberto no navegador (celular ou computador), só para dono
 | **Proteções (por grupo, só leitura):** nível da LOBO SECURITY, limites, admins de confiança, último incidente e auditoria recente | |
 | **Alcateias:** visão geral por grupo; em cada grupo a aba **Alcateias** com clãs (líder, membros, vitórias/derrotas, cofre, títulos de guerra), mapa dos 7 territórios (dono e defesa), placar e semanas fechadas da guerra, ranking de jogadores, banidos do jogo e últimas batalhas; **banir, desbanir e zerar esperas** de um jogador | |
 | **Economia:** WoK coin em circulação por grupo, ranking, jogadores (nível, vitórias/derrotas, situação), emissões recentes, movimentos de carteira e transações de ouro; **emitir WoK coin** com código no WhatsApp | |
+| **Administração:** donos com função (criador, principal, ambiente, cadastrado), **cadastrar e remover donos** com código no WhatsApp; diagnóstico da última atualização (somente leitura); lista de backups do jogo e **criar backup agora** | |
 
 ## Central de ativações (Fase 2)
 
@@ -85,6 +87,37 @@ Cada grupo ganhou abas: **Ativações**, **Respostas**, **Avisos** e **Proteçõ
 
 **O que não tem botão, de propósito.** Criar, dissolver, expulsar, mudar líder e tomar território: o jogo só permite essas ações ao próprio jogador/líder, dentro da partida, e não existe operação de administração para isso. O painel não inventa um caminho paralelo e não mostra botão que não teria serviço oficial por trás. Avisos automáticos da guerra continuam por `!guerra avisos on/off`.
 
+## Administração (Fase 6)
+
+Menu **Administração**. Três blocos, cada um pelo caminho oficial do bot.
+
+**Donos.** Mostra quem tem autoridade de dono, sempre com número mascarado e a função: **Criador** (dono absoluto, número fixo do projeto), **Dono principal** (o primeiro de `BOT_OWNER`), **Dono do ambiente** (`BOT_OWNERS`) e **Cadastrado** (os que entram por `!donos` ou por aqui). Os cadastrados são guardados no mesmo lugar e pelo mesmo `createSettings` do `!donos` (`settings.set('owners', ...)`), que já grava `security_audit`; não existe lista paralela, então cadastrar pelo painel vale no WhatsApp na hora e vice-versa. As regras são as do `!donos`:
+- só o **criador ou o dono principal** cadastram e removem (um dono comum vê a lista, sem botões);
+- o criador, o dono principal e os do ambiente **não podem ser removidos** (os do ambiente só saindo de `BOT_OWNERS` na instalação);
+- no máximo **20** cadastrados; número inválido (10 a 15 dígitos), já dono ou o do criador é recusado com a explicação.
+
+**É uma operação crítica**: revisão (resumo com o número mascarado e o aviso do que o número passa a poder fazer) → **código de 6 dígitos enviado ao seu WhatsApp privado** → você digita o código → só então grava. O código vale 90 s, é de uso único e preso à sua sessão; 3 erros bloqueiam a revisão. Sem WhatsApp conectado a operação nem começa. Remover derruba o acesso ao painel daquele número **na hora** (o dono é conferido a cada requisição). Ninguém consegue remover o criador nem o dono principal, e dono cadastrado comum não vê botões de cadastro/remoção.
+
+**Atualização (somente leitura).** Mostra versão, Node, Baileys, commit instalado, em execução e o mais novo no GitHub (consulta com cache de 1 min e limite de 6 s; se o GitHub não responder, o campo aparece como "—", nunca um valor inventado) e o relatório da última tentativa: etapa, código, motivo, testes que falharam (até 10) e se houve volta à versão anterior. Vem do `UpdateService.diagnostic()`, o mesmo do `!atualizar diagnostico`; o painel só repassa campos escolhidos (commits com 7 caracteres, textos curtos), sem caminhos do servidor nem credenciais. **Aplicar a atualização continua só pelo WhatsApp (`!atualizar bot`)**, porque ela troca os arquivos e reinicia o bot, o que derrubaria o próprio painel no meio da operação.
+
+**Backups do jogo da alcateia.** Lista os 20 mais recentes (nome, tamanho, data), o total e o espaço usado, e **Criar backup agora** chama o mesmo `BackupManager` do backup automático (a cada 6 h) e do `!admin backup`. Há um intervalo mínimo de 30 s entre dois backups manuais (429 `muito_cedo`); uma falha ao gravar (disco cheio, por exemplo) aparece como erro genérico e o detalhe vai para o log, não para a tela. O painel **não baixa nem abre** o conteúdo dos arquivos (têm todos os jogadores do bot).
+
+**O que o backup cobre e o que não cobre.** É uma cópia do **jogo da alcateia** (grupos, jogadores, clãs, rp e o estado por grupo, com o saldo vindo das carteiras universais no momento da cópia), gravada em `storage/alcateia/backups` com permissão restrita. **Não** é um backup do banco SQLite inteiro (ativações, auditoria, mensagens, licença, sessão do WhatsApp). O atualizador, por conta própria, copia as pastas protegidas (`data`, `storage`, `sessions`, `auth` e o `.env`) antes de cada atualização, para a sua recuperação; o painel não lista nem restaura essas cópias.
+
+**Por que não há botão "Restaurar".** O bot não tem uma rotina de restauração e eu não consegui comprovar uma segura. Com o SQLite ligado (o normal), o estado oficial do jogo fica em `universal_game_states` e `universal_wallets`; copiar o arquivo do backup por cima de `storage/alcateia/database.json` **não** troca esse estado (o bot continua usando o SQLite). Um botão que fingisse restaurar seria uma funcionalidade fictícia, então não existe. Se precisar voltar atrás, guarde os arquivos de `storage/alcateia/backups` e peça a quem mantém o bot para montar a restauração a partir deles com o jogo parado.
+
+### Testes de carga (o que foi medido e o que não foi)
+
+`test/web-load.test.js` sobe o servidor real e um SQLite real com **200 grupos, 20 000 carteiras e 600 perfis** no grupo mais cheio e verifica:
+- 120 leituras simultâneas em 5 sessões (o máximo por dono) sobre dashboard, grupos, economia e detalhes: todas 200, JSON íntegro, banco `ok` no `integrity_check`. Neste contêiner de teste o tempo total foi de cerca de 0,4 s por rodada (p95 por pedido ≈ 0,4 s, com os 120 pedidos disparados ao mesmo tempo); **são números do ambiente de teste, não da Bronxys**.
+- o limite de 120 pedidos/min por sessão: o excesso recebe 429 com `Retry-After`, outra sessão segue sendo atendida e, passada a janela, a sessão volta;
+- 60 tentativas simultâneas de login com token inválido: nenhuma aceita, 429 por IP, sem 5xx, e a sessão que já existia continua válida;
+- enxurrada de 40 revisões de emissão: no máximo 20 pendentes aceitas, o resto 429, **nenhum saldo muda** e só as aceitas enviam código;
+- 12 aplicações simultâneas do mesmo token de confirmação: **uma** emissão, saldo +1 vez (duas camadas protegem: token consumido antes de executar e impressão digital do saldo);
+- a 6ª sessão de um dono derruba a mais antiga (401, nunca 5xx).
+
+Não foi medido: desempenho com muitos usuários (o painel é para poucos donos), com um banco de produção real, com a rede da hospedagem ou com o WhatsApp conectado.
+
 ## Como o acesso funciona
 
 1. O dono envia `!painel` **no privado** do bot (em grupo o bot recusa e não mostra link).
@@ -141,14 +174,14 @@ A versão com o painel tem mais de 500 arquivos gerenciados. O atualizador atual
 
 ## O que o painel nunca faz
 
-Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. Os únicos dados que ele escreve são: (1) as ativações do grupo escolhido, pelo gerenciador oficial (`group_activations`, `activation_audit` e o espelho nas colunas legadas de `groups` que o próprio gerenciador já mantém); (2) as autorrespostas e respostas simples do grupo escolhido (`smart_responses`, `auto_replies`), pelos serviços do bot; (3) o zerar de avisos (`group_warnings` e o evento em `group_warning_events`), pelo serviço de moderação; (4) a emissão de WoK coin, **somente** por `donateWok` do jogo (nunca por SQL nos saldos), com código no WhatsApp; (5) o ban, o desban e o zerar de esperas de um jogador, **somente** por `GameService.admin` na transação do grupo; e (6) o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
+Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. Os únicos dados que ele escreve são: (1) as ativações do grupo escolhido, pelo gerenciador oficial (`group_activations`, `activation_audit` e o espelho nas colunas legadas de `groups` que o próprio gerenciador já mantém); (2) as autorrespostas e respostas simples do grupo escolhido (`smart_responses`, `auto_replies`), pelos serviços do bot; (3) o zerar de avisos (`group_warnings` e o evento em `group_warning_events`), pelo serviço de moderação; (4) a emissão de WoK coin, **somente** por `donateWok` do jogo (nunca por SQL nos saldos), com código no WhatsApp; (5) o ban, o desban e o zerar de esperas de um jogador, **somente** por `GameService.admin` na transação do grupo; (6) o cadastro e a remoção de donos, **somente** por `createSettings` (`owners`), com código no WhatsApp; (7) um arquivo de backup novo do jogo da alcateia, pelo `BackupManager` (nunca apaga nem sobrescreve backups); e (8) o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
 
 ## Limitações conhecidas
 
 - As sessões ficam na memória: reiniciar o bot (inclusive por `!atualizar`) desconecta o painel; é só pedir outro link.
 - O texto do link continua no histórico do chat privado até você apagá-lo; ele já não vale depois de usado ou de 5 minutos.
 - Só donos. Admins de grupo ainda não têm acesso (decisão padrão desta fase: reduz o risco; pode ser reavaliada).
-- A confirmação das mudanças é feita dentro do painel (duas etapas); só a **emissão de WoK** exige também o código enviado ao WhatsApp.
+- A confirmação das mudanças é feita dentro do painel (duas etapas); a **emissão de WoK** e o **cadastro/remoção de donos** exigem também o código enviado ao WhatsApp.
 - A emissão de WoK **não foi exercitada com um WhatsApp real conectado nem com o jogo real**: os testes usam a regra real `applyDonation`, o banco real e um socket simulado. Teste com uma quantia pequena num grupo seu antes de confiar.
 - Cada pedido ao painel tem no máximo 4 KB: uma resposta com textos muito longos e com muitos acentos/emojis pode ser recusada por tamanho (a tela mostra o aviso).
 - Só texto pode ser cadastrado como autoresposta pelo painel; mídia continua pelo WhatsApp. Editar uma regra existente não é possível: apague e crie outra.
@@ -158,6 +191,10 @@ Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, prof
 - Os testes automatizados usam o gerenciador, os serviços de respostas/avisos/segurança e o banco escopado (particionado por grupo) reais do bot em memória, e as telas foram conferidas em navegador real com dados fictícios. **Não foi testado com um grupo real do WhatsApp conectado**: a consulta "o bot é admin" depende da conexão ao vivo e só foi exercitada com um simulador.
 - Alcateias: a leitura com SQLite percorre o estado de todos os grupos a cada pedido (cópia em memória); é aceitável para uma pessoa usando o painel, mas cresce com o número de grupos com jogo. Ban/desban/zerar esperas foram testados com o plugin e o `GameService` reais (arquivo e SQLite com carteira universal), **não** com um grupo real do WhatsApp.
 - Alcateias: nome e número de quem aparece vêm do cadastro do jogo; um jogador que mudou de número aparece como outro perfil.
+- Administração: cadastro e remoção de donos, e a criação de backup, foram testados com o armazenamento (`createSettings`), a biblioteca de donos e o `BackupManager` reais, **não** com um WhatsApp conectado (o código é enviado por um socket simulado nos testes). O diagnóstico de atualização usa o `UpdateService` real sobre uma pasta temporária.
+- Administração: **não há restauração** de backup (nem pelo painel nem por rotina do bot) e a atualização só é aplicada pelo WhatsApp. Backups cobrem só o jogo da alcateia, não o banco inteiro.
+- Estatísticas de uso por comando não existem porque o bot não guarda essa contagem; o painel não mostra números inventados no lugar.
+- Lojas, inventários, profissões, minijogos e permissões por comando não têm módulo no painel: nenhuma dessas áreas aparece com botão que não funcione.
 - Nenhuma auditoria de segurança independente foi feita; os testes são os do projeto.
 
 ## Resolução de problemas

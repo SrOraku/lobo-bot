@@ -13,6 +13,7 @@ const { createAutomation } = require('./automation');
 const { createActions } = require('./actions');
 const { createEconomy } = require('./economy');
 const { createAlcateias } = require('./alcateias');
+const { createAdmin } = require('./admin');
 const { createManager } = require('../activations/manager');
 
 let instance = null;
@@ -82,15 +83,16 @@ function build(cfg, deps = {}) {
   const automation = createAutomation({ db, checkGroup: groups.checkGroup, featureEnabled: (jid, feature) => createManager(repository()).isEnabled(jid, feature) });
   const economy = createEconomy({ db, checkGroup: groups.checkGroup, issue: deps.issueWok || null });
   const alcateias = createAlcateias({ db, checkGroup: groups.checkGroup, source: deps.alcateiaSource || null });
+  const admin = createAdmin({ owners: deps.adminOwners || null, updater: deps.updater || null, backups: deps.adminBackups || null, logger });
   // Operações críticas (emitir WoK): o código de confirmação vai ao WhatsApp privado do dono, nunca ao navegador.
   const sendCode = deps.sendCode || (async (phone, code, summary) => {
     const sock = liveSocket;
     if (!sock) throw Object.assign(new Error('WhatsApp desconectado'), { code: 'PANEL_NO_SOCKET' });
     await withTimeout(sock.sendMessage(`${phone}@s.whatsapp.net`, { text: confirmationText(code, summary) }), 8000);
   });
-  const actions = createActions({ domains: { ...automation.domains, ...economy.domains, ...alcateias.domains }, logger, sendCode });
-  const server = createPanelServer({ auth, audit, status, groups, automation, economy, alcateias, actions, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
-  return { cfg, auth, audit, status, groups, automation, economy, alcateias, actions, server };
+  const actions = createActions({ domains: { ...automation.domains, ...economy.domains, ...alcateias.domains, ...admin.domains }, logger, sendCode });
+  const server = createPanelServer({ auth, audit, status, groups, automation, economy, alcateias, admin, actions, publicUrl: cfg.publicUrl, allowHttp: cfg.allowHttp, trustProxy: cfg.trustProxy, logger });
+  return { cfg, auth, audit, status, groups, automation, economy, alcateias, admin, actions, server };
 }
 
 // Chamado pelo runtime a cada abertura de conexão (inclusive reconexões).

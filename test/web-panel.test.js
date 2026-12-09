@@ -398,8 +398,8 @@ test('dashboard: dados reais do banco, sem segredos e com a lista honesta do que
   assert.equal(d.activity.activations.length, 1); assert.equal(d.activity.activations[0].group, 'Um'); assert.equal(d.activity.activations[0].by, maskPhone(OWNER));
   assert.ok(d.resources.rss > 0 && d.resources.limit > 0 && Array.isArray(d.resources.series));
   assert.deepEqual(d.unavailable.map(u => u.id), UNAVAILABLE.map(u => u.id));
-  assert.ok(d.unavailable.length >= 2, 'funções inexistentes aparecem como indisponíveis, nunca como prontas');
-  assert.ok(!d.unavailable.some(u => ['grupos', 'ativacoes', 'economia', 'alcateias'].includes(u.id)), 'grupos, ativações, economia e alcateias já existem (Fases 2, 4 e 5) e saem da lista de indisponíveis');
+  assert.ok(d.unavailable.length >= 1, 'funções inexistentes aparecem como indisponíveis, nunca como prontas');
+  assert.ok(!d.unavailable.some(u => ['grupos', 'ativacoes', 'economia', 'alcateias', 'administracao'].includes(u.id)), 'grupos, ativações, economia, alcateias e administração já existem (Fases 2 a 6) e saem da lista de indisponíveis');
   assert.doesNotMatch(res.text, new RegExp(`${OWNER}|CHAVE-SECRETA|x-lobo-key|LOBO_LICENSE_KEY`), 'sem número completo, chave nem cabeçalho de licença');
 });
 
