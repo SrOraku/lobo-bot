@@ -2,7 +2,7 @@
 // Painel Lobo Bot — interface. Só monta DOM com textContent: nada vindo do servidor entra como HTML.
 (() => {
   const root = document.getElementById('root');
-  const state = { csrf: '', owner: '', insecure: false, view: 'dashboard', timer: null, data: null, jid: null, detail: null, draft: null, filter: '' };
+  const state = { csrf: '', owner: '', insecure: false, view: 'dashboard', timer: null, data: null, jid: null, detail: null, draft: null, filter: '', tab: 'ativacoes' };
   const NS = 'http://www.w3.org/2000/svg';
 
   const h = (tag, props, ...kids) => {
@@ -58,7 +58,7 @@
     const el = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status', text });
     document.body.append(el); setTimeout(() => el.remove(), 4200);
   };
-  const failText = error => error.detail || ({ limite: 'Muitas tentativas. Aguarde um pouco.', csrf: 'Sessão desatualizada. Recarregue a página.', origem: 'Origem não permitida.', sessao: 'Sessão não encontrada.' }[error.message] || 'Não foi possível concluir. Tente de novo.');
+  const failText = error => error.detail || ({ limite: 'Muitas tentativas. Aguarde um pouco.', csrf: 'Sessão desatualizada. Recarregue a página.', origem: 'Origem não permitida.', sessao: 'Sessão não encontrada.', grande_demais: 'O pedido passou de 4 KB (textos longos com acentos ou emojis ocupam mais). Encurte e tente de novo.' }[error.message] || 'Não foi possível concluir. Tente de novo.');
 
   // ---------- telas de entrada ----------
   function gate(kind, extra) {
@@ -252,7 +252,7 @@
       h('div', { class: 'sub', text: 'As alterações feitas aqui usam o mesmo gerenciador do WhatsApp (!ativar / !desativar), valem na hora e ficam no histórico do grupo.' }));
   }
 
-  function openGroup(jid) { state.jid = jid; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); }
+  function openGroup(jid) { state.jid = jid; state.tab = 'ativacoes'; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); }
 
   const draftCount = () => state.draft.features.size + Object.keys(state.draft.options).length + (state.draft.bot === undefined ? 0 : 1);
   const currentOf = (d, id) => (state.draft.features.has(id) ? state.draft.features.get(id) : d.features.find(f => f.id === id).enabled);
@@ -275,6 +275,7 @@
   async function renderGroup() {
     const d = await api('/api/groups/detail?jid=' + encodeURIComponent(state.jid));
     state.detail = d;
+    if (state.tab !== 'ativacoes') return renderGroupTab(d);
     const names = Object.fromEntries(d.features.map(f => [f.id, f.name]));
     const bar = h('div', { class: 'draftbar hidden', role: 'region', 'aria-label': 'Alterações pendentes' });
     const refreshBar = () => {
@@ -313,13 +314,107 @@
           h('td', { 'data-label': 'Por', class: 'mono', text: x.by }), h('td', { 'data-label': 'Origem', text: x.via === 'painel' ? 'painel' : 'WhatsApp' })))))
         : h('div', { class: 'empty', text: 'Nenhuma alteração registrada.' }));
     content.replaceChildren(
-      h('div', { class: 'hero' }, h('button', { class: 'btn small', type: 'button', onclick: () => go('groups') }, '← Grupos'), h('h1', { class: 'brand-text', text: d.name }), h('span', { class: 'sub mono', text: d.jid })),
+      groupHead(d), groupTabs(),
       h('div', { class: 'card' }, h('h3', { text: 'Bot neste grupo' }),
         h('div', { class: 'feature' }, h('div', { class: 'info' }, h('b', { text: 'Bot ligado' }), h('div', { class: 'sub', text: 'Pausado, o bot não responde a nenhum comando neste grupo (religar pelo WhatsApp: !boton).' }),
           h('div', { class: 'sub', text: d.botAdmin === true ? 'O bot é administrador deste grupo.' : d.botAdmin === false ? '⚠️ O bot NÃO é administrador: recursos de moderação ficam pendentes.' : 'Não consegui confirmar se o bot é administrador agora.' })),
           h('div', { class: 'ctl' }, h('span', { class: 'chip ' + (d.bot ? 'on' : 'off'), text: d.bot ? 'ligado' : 'pausado' }), botSwitch))),
       ...cards, history, bar);
     refreshBar();
+  }
+
+  // ---------- abas do grupo ----------
+  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['protecoes', 'Proteções']];
+  const groupHead = d => h('div', { class: 'hero' }, h('button', { class: 'btn small', type: 'button', onclick: () => go('groups') }, '← Grupos'), h('h1', { class: 'brand-text', text: d.name }), h('span', { class: 'sub mono', text: d.jid }));
+  const groupTabs = () => h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Seções do grupo' }, TABS.map(([id, label]) =>
+    h('button', { class: 'tab' + (state.tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': state.tab === id ? 'true' : 'false', text: label, onclick: () => { if (state.tab !== id) { state.tab = id; renderGroup(); } } })));
+  async function renderGroupTab(d) {
+    const head = [groupHead(d), groupTabs()];
+    if (state.tab === 'respostas') return content.replaceChildren(...head, ...await responsesCards(d));
+    if (state.tab === 'avisos') return content.replaceChildren(...head, ...await warningsCards(d));
+    return content.replaceChildren(...head, ...await protectionCards(d));
+  }
+
+  const RULE_MODE = { contains: 'contém', starts: 'começa com', ends: 'termina com', exact: 'é exatamente', regex: 'padrão' };
+  const field = (label, control, hint) => h('label', { class: 'fld' }, h('span', { text: label }), control, hint ? h('small', { class: 'sub', text: hint }) : null);
+  const input = (props) => h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', ...props });
+
+  async function responsesCards(d) {
+    const r = await api('/api/groups/responses?jid=' + encodeURIComponent(d.jid));
+    const refresh = () => renderGroup();
+    const run = body => confirmAction({ domain: 'responses', jid: d.jid, ...body }, refresh);
+    const rowActions = (...buttons) => h('td', {}, h('div', { class: 'row-actions' }, ...buttons));
+    const smartTable = (rows, scope) => (rows.length
+      ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['#', 'Quando a mensagem', 'Resposta', 'Intervalo', 'Chance', 'Estado', ''].map(t => h('th', { text: t })))),
+        h('tbody', {}, rows.map(x => h('tr', {}, h('td', { 'data-label': '#', text: String(x.id) }),
+          h('td', { 'data-label': 'Quando a mensagem' }, h('span', { class: 'chip off', text: RULE_MODE[x.mode] || x.mode }), ' ', h('span', { class: 'mono', text: x.trigger })),
+          h('td', { 'data-label': 'Resposta', text: x.content ?? `[${x.type}]` }), h('td', { 'data-label': 'Intervalo', text: x.cooldownSec + ' s' }), h('td', { 'data-label': 'Chance', text: x.chancePercent + '%' }),
+          h('td', { 'data-label': 'Estado' }, h('span', { class: 'chip ' + (x.enabled ? 'on' : 'off'), text: x.enabled ? 'ligada' : 'desligada' })),
+          rowActions(h('button', { class: 'btn small', type: 'button', onclick: () => run({ kind: 'smart', scope, action: 'toggle', id: x.id, enabled: !x.enabled }) }, x.enabled ? 'Desligar' : 'Ligar'),
+            h('button', { class: 'btn small danger', type: 'button', onclick: () => run({ kind: 'smart', scope, action: 'delete', id: x.id }) }, 'Apagar'))))))
+      : h('div', { class: 'empty', text: 'Nenhuma regra aqui.' }));
+
+    const mode = h('select', { class: 'inp', 'aria-label': 'Como comparar' }, Object.entries(RULE_MODE).map(([v, t]) => h('option', { value: v, text: t })));
+    const trigger = input({ type: 'text', maxlength: 100, 'aria-label': 'Gatilho' });
+    const content2 = h('textarea', { class: 'inp', rows: 3, maxlength: 1500, 'aria-label': 'Resposta' });
+    const cooldown = input({ type: 'number', min: 1, max: 86400, step: 1, value: 30, 'aria-label': 'Segundos entre respostas' });
+    const chance = input({ type: 'number', min: 1, max: 100, step: 1, value: 100, 'aria-label': 'Chance em %' });
+    const scope = h('select', { class: 'inp', 'aria-label': 'Onde vale' }, h('option', { value: 'group', text: 'Só neste grupo' }), h('option', { value: 'global', text: 'Todos os grupos (global)' }));
+    const addSmart = h('form', { class: 'form', onsubmit: e => { e.preventDefault(); run({ kind: 'smart', action: 'add', scope: scope.value, mode: mode.value, trigger: trigger.value, content: content2.value, cooldownSec: Number(cooldown.value), chancePercent: Number(chance.value) }); } },
+      field('Comparar', mode), field('Gatilho', trigger, 'Até 100 caracteres. “Padrão” aceita só padrões simples, sem grupos nem repetições.'), field('Resposta (texto)', content2),
+      field('Segundos entre respostas', cooldown), field('Chance (%)', chance), field('Onde vale', scope),
+      h('div', { class: 'sub', text: 'Respostas com áudio, imagem ou figurinha se cadastram no WhatsApp, respondendo à mídia (!autoresposta).' }),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Revisar e adicionar'));
+
+    const lTrigger = input({ type: 'text', maxlength: 100, 'aria-label': 'Gatilho da resposta simples' });
+    const lResponse = h('textarea', { class: 'inp', rows: 2, maxlength: 1500, 'aria-label': 'Resposta simples' });
+    const addLegacy = h('form', { class: 'form', onsubmit: e => { e.preventDefault(); run({ kind: 'legacy', action: 'add', trigger: lTrigger.value, response: lResponse.value }); } },
+      field('Quando a mensagem contiver', lTrigger), field('Responder', lResponse), h('button', { class: 'btn primary', type: 'submit' }, 'Revisar e adicionar'));
+
+    return [
+      ...(r.featureOn === false ? [h('div', { class: 'banner', role: 'alert', text: '⚠️ A autoresposta está desligada neste grupo: as regras abaixo só respondem depois de ligá-la na aba Ativações.' })] : []),
+      h('div', { class: 'card' }, h('h3', { text: `Autorrespostas deste grupo (${r.group.length} de ${r.limit})` }), smartTable(r.group, 'group')),
+      h('div', { class: 'card' }, h('h3', { text: `Autorrespostas globais (${r.global.length}) — valem em todos os grupos` }), smartTable(r.global, 'global')),
+      h('div', { class: 'card' }, h('h3', { text: 'Nova autoresposta' }), addSmart),
+      h('div', { class: 'card' }, h('h3', { text: `Respostas simples (${r.legacy.length})` }),
+        r.legacy.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['#', 'Quando contiver', 'Resposta', 'Onde', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.legacy.map(x => h('tr', {}, h('td', { 'data-label': '#', text: String(x.id) }), h('td', { 'data-label': 'Quando contiver', class: 'mono', text: x.trigger }), h('td', { 'data-label': 'Resposta', text: x.response }),
+            h('td', { 'data-label': 'Onde', text: x.scope === 'global' ? 'global (só leitura)' : 'este grupo' }),
+            rowActions(x.scope === 'group' ? h('button', { class: 'btn small danger', type: 'button', onclick: () => run({ kind: 'legacy', action: 'delete', id: x.id }) }, 'Apagar') : null))))) : h('div', { class: 'empty', text: 'Nenhuma resposta simples.' }),
+        h('h3', { class: 'gap', text: 'Nova resposta simples' }), addLegacy),
+    ];
+  }
+
+  async function warningsCards(d) {
+    const r = await api('/api/groups/warnings?jid=' + encodeURIComponent(d.jid));
+    return [h('div', { class: 'card' }, h('h3', { text: `Membros com avisos (${r.members.length})` }),
+      r.members.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Membro', 'Avisos', ''].map(t => h('th', { text: t })))),
+        h('tbody', {}, r.members.map(m => h('tr', {}, h('td', { 'data-label': 'Membro', class: 'mono', text: m.who }), h('td', { 'data-label': 'Avisos', text: String(m.total) }),
+          h('td', {}, h('div', { class: 'row-actions' }, h('button', { class: 'btn small', type: 'button', onclick: () => confirmAction({ domain: 'warnings', jid: d.jid, action: 'reset', user: m.id }, () => renderGroup()) }, 'Zerar avisos')))))))
+        : h('div', { class: 'empty', text: 'Ninguém tem avisos neste grupo.' }),
+      h('div', { class: 'sub', text: 'Os avisos são criados pelas proteções e pelo !avisar no WhatsApp. Zerar usa o mesmo registro do bot e deixa um evento “RESET” no histórico. Os números aparecem parcialmente ocultos.' }))];
+  }
+
+  async function protectionCards(d) {
+    const r = await api('/api/groups/security?jid=' + encodeURIComponent(d.jid));
+    const win = x => `${x.max} em ${Math.round(x.windowMs / 1000)} s`;
+    const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'sub', text: label }), h('b', { text: value }));
+    return [
+      h('div', { class: 'card' }, h('h3', { text: 'LOBO SECURITY — situação (somente leitura)' }),
+        row('Nível', r.level), row('Pausa automática', r.pausedUntil > Date.now() ? 'até ' + when(r.pausedUntil) : 'não'),
+        row('Remoções em massa', win(r.limits.masskick)), row('Promoções em massa', win(r.limits.masspromote)), row('Ações de admins', win(r.limits.adminRate)),
+        h('div', { class: 'note', text: '🔒 Alterar a LOBO SECURITY só pelo WhatsApp (!seguranca e demais comandos): ela depende do contexto ao vivo do grupo.' })),
+      h('div', { class: 'card' }, h('h3', { text: `Admins de confiança (${r.trusted.length})` }),
+        r.trusted.length ? h('ul', { class: 'features' }, r.trusted.map(t => h('li', { class: 'feature' }, h('div', { class: 'info' }, h('b', { class: 'mono', text: t.who }), h('div', { class: 'sub', text: `definido por ${t.by || '—'} em ${when(t.at)}` })))))
+          : h('div', { class: 'empty', text: 'Nenhum admin de confiança definido.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Último incidente' }),
+        r.latest ? h('div', {}, h('b', { text: r.latest.action }), h('div', { class: 'sub', text: `${r.latest.reason} — ${r.latest.result} — ${when(r.latest.at)}` })) : h('div', { class: 'empty', text: 'Nenhum incidente registrado.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Auditoria recente' }),
+        r.audits.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Ação', 'Autor', 'Alvo', 'Autorizado', 'Resultado'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.audits.map(a => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(a.at) }), h('td', { 'data-label': 'Ação', text: a.action }), h('td', { 'data-label': 'Autor', class: 'mono', text: a.actor || '—' }),
+            h('td', { 'data-label': 'Alvo', class: 'mono', text: a.target || '—' }), h('td', { 'data-label': 'Autorizado', text: a.authorized ? 'sim' : 'não' }), h('td', { 'data-label': 'Resultado', text: a.result })))))
+          : h('div', { class: 'empty', text: 'Sem registros.' })),
+    ];
   }
 
   // ---------- confirmação (preview → aplicar) ----------
@@ -355,6 +450,33 @@
         try { await api('/api/groups/apply', { method: 'POST', body: { token: preview.token } }); close(); toast('Alterações aplicadas.'); state.draft = { features: new Map(), options: {}, bot: undefined }; renderGroup(); }
         catch (error) { close(); if (!error.handled) toast(failText(error), true); renderGroup(); }
       } }, 'Confirmar e aplicar'),
+    ]);
+  }
+
+  // Fluxo genérico de ação: revisão (nada é gravado) → confirmação; operações críticas pedem o código enviado ao WhatsApp.
+  async function confirmAction(body, onDone) {
+    let preview;
+    try { preview = await api('/api/actions/preview', { method: 'POST', body }); }
+    catch (error) { if (!error.handled) toast(failText(error), true); return; }
+    const sum = preview.summary;
+    const code = preview.needsCode ? h('input', { class: 'inp code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, placeholder: 'Código de 6 dígitos', 'aria-label': 'Código enviado ao seu WhatsApp' }) : null;
+    const problem = h('div', { class: 'banner bad hidden', role: 'alert' });
+    modal(sum.title, [
+      h('ul', { class: 'changes' }, sum.lines.map(line => h('li', { text: line }))),
+      ...(sum.warnings.length ? [h('div', { class: 'banner', role: 'alert' }, sum.warnings.map(w => h('div', { text: '⚠️ ' + w })))] : []),
+      ...(code ? [h('div', { class: 'sub', text: 'Operação crítica: enviei um código de 6 dígitos para o seu WhatsApp privado. Digite-o para confirmar.' }), code] : []),
+      problem,
+      h('div', { class: 'sub', text: 'Vale na hora, igual ao comando no WhatsApp, e fica registrado. Esta revisão expira em 90 segundos.' }),
+    ], close => [
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+      h('button', { class: 'btn primary', type: 'button', onclick: async e => {
+        const button = e.currentTarget; button.disabled = true; problem.classList.add('hidden');
+        try { await api('/api/actions/apply', { method: 'POST', body: { token: preview.token, ...(code ? { code: code.value.trim() } : {}) } }); close(); toast('Feito.'); onDone(); }
+        catch (error) {
+          if (error.message === 'codigo_incorreto') { problem.textContent = failText(error); problem.classList.remove('hidden'); button.disabled = false; if (code) code.focus(); return; }
+          close(); if (!error.handled) toast(failText(error), true); onDone();
+        }
+      } }, code ? 'Confirmar com o código' : 'Confirmar e aplicar'),
     ]);
   }
 

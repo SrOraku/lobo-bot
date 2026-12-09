@@ -46,7 +46,7 @@ function parseCookies(header) {
   return jar;
 }
 
-function createPanelServer({ auth, audit, status, groups = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
+function createPanelServer({ auth, audit, status, groups = null, automation = null, actions = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
   sessions = { api: 120, exchange: 10, unauthenticated: 60 } } = {}) {
   if (!auth || !audit || !status) throw new TypeError('auth, audit e status são obrigatórios');
   let ui = assets;
@@ -189,6 +189,9 @@ function createPanelServer({ auth, audit, status, groups = null, publicUrl = '',
       try {
         if (pathname === '/api/groups' && method === 'GET') return json(res, 200, { groups: groups.list() });
         if (pathname === '/api/groups/detail' && method === 'GET') return json(res, 200, await groups.detail(url.searchParams.get('jid')));
+        if (automation && method === 'GET' && pathname === '/api/groups/responses') return json(res, 200, automation.responsesOverview(url.searchParams.get('jid')));
+        if (automation && method === 'GET' && pathname === '/api/groups/warnings') return json(res, 200, automation.warningsOverview(url.searchParams.get('jid')));
+        if (automation && method === 'GET' && pathname === '/api/groups/security') return json(res, 200, automation.securityOverview(url.searchParams.get('jid')));
         if ((pathname === '/api/groups/preview' || pathname === '/api/groups/apply') && method === 'POST') {
           if (!writeLimiter.take(session.key)) return fail(res, 429, 'limite', { 'retry-after': String(writeLimiter.retryAfter(session.key)) });
           const body = await readJson(req);
@@ -201,6 +204,26 @@ function createPanelServer({ auth, audit, status, groups = null, publicUrl = '',
       } catch (error) {
         if (error instanceof PanelError) {
           if (pathname.endsWith('/apply') || error.status === 403 || error.status === 422) audit.record(session.phone, 'panel.group_change_refused', { code: error.code, ip: maskIp(ip) });
+          return fail(res, error.status, error.code, {}, error.message);
+        }
+        throw error;
+      }
+    }
+    // ---- ações com revisão e confirmação (respostas automáticas, avisos, ...) ----
+    if (pathname === '/api/actions/preview' || pathname === '/api/actions/apply') {
+      if (!actions) return fail(res, 404, 'nao_disponivel');
+      if (method !== 'POST') return fail(res, 405, 'metodo', { allow: 'POST' });
+      const actor = { phone: session.phone, sessionId: session.publicId };
+      try {
+        if (!writeLimiter.take(session.key)) return fail(res, 429, 'limite', { 'retry-after': String(writeLimiter.retryAfter(session.key)) });
+        const body = await readJson(req);
+        if (pathname === '/api/actions/preview') return json(res, 200, await actions.preview(body, actor));
+        const done = await actions.apply(body, actor);
+        audit.record(session.phone, 'panel.action', { ...done.audit, ip: maskIp(ip) });
+        return json(res, 200, { ok: true, domain: done.domain, result: done.result });
+      } catch (error) {
+        if (error instanceof PanelError) {
+          if (pathname.endsWith('/apply') || error.status === 403 || error.status === 422) audit.record(session.phone, 'panel.action_refused', { code: error.code, ip: maskIp(ip) });
           return fail(res, error.status, error.code, {}, error.message);
         }
         throw error;
