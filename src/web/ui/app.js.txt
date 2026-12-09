@@ -110,10 +110,11 @@
     groups: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2' }), s('circle', { cx: 9, cy: 7, r: 4 }), s('path', { d: 'M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' })),
     coin: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 12, cy: 12, r: 9 }), s('path', { d: 'M14.5 9a2.5 2.5 0 0 0-2.5-1.5c-1.5 0-2.5.9-2.5 2s1 1.7 2.5 2 2.5.9 2.5 2-1 2-2.5 2A2.5 2.5 0 0 1 9.5 15M12 6v1.5M12 16.5V18' })),
     menu: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M4 6h16M4 12h16M4 18h16' })),
+    paw: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 6, cy: 11, r: 1.6 }), s('circle', { cx: 10, cy: 6.5, r: 1.6 }), s('circle', { cx: 14.5, cy: 6.5, r: 1.6 }), s('circle', { cx: 18.5, cy: 11, r: 1.6 }), s('path', { d: 'M12 12.5c-3 0-5 2.6-5 4.6 0 1.5 1.2 2.4 2.6 2.4 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.4 0 2.6-.9 2.6-2.4 0-2-2-4.6-5-4.6z' })),
   };
 
   // ---------- estrutura principal ----------
-  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], economy: ['Economia', icons.coin], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
+  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], economy: ['Economia', icons.coin], alcateias: ['Alcateias', icons.paw], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
   const TITLES = { group: 'Grupo' };
   let content; let titleEl;
 
@@ -325,7 +326,7 @@
   }
 
   // ---------- abas do grupo ----------
-  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['economia', 'Economia'], ['protecoes', 'Proteções']];
+  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['economia', 'Economia'], ['alcateias', 'Alcateias'], ['protecoes', 'Proteções']];
   const groupHead = d => h('div', { class: 'hero' }, h('button', { class: 'btn small', type: 'button', onclick: () => go('groups') }, '← Grupos'), h('h1', { class: 'brand-text', text: d.name }), h('span', { class: 'sub mono', text: d.jid }));
   const groupTabs = () => h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Seções do grupo' }, TABS.map(([id, label]) =>
     h('button', { class: 'tab' + (state.tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': state.tab === id ? 'true' : 'false', text: label, onclick: () => { if (state.tab !== id) { state.tab = id; renderGroup(); } } })));
@@ -334,6 +335,7 @@
     if (state.tab === 'respostas') return content.replaceChildren(...head, ...await responsesCards(d));
     if (state.tab === 'avisos') return content.replaceChildren(...head, ...await warningsCards(d));
     if (state.tab === 'economia') return content.replaceChildren(...head, ...await economyCards(d));
+    if (state.tab === 'alcateias') return content.replaceChildren(...head, ...await alcateiaCards(d));
     return content.replaceChildren(...head, ...await protectionCards(d));
   }
 
@@ -482,6 +484,77 @@
     ];
   }
 
+  // ---------- alcateias, clãs e territórios ----------
+  const OUTCOME = { attacker: 'atacante venceu', defender: 'defensor venceu', draw: 'empate' };
+  const openGroupTab = (jid, tab) => { state.jid = jid; state.tab = tab; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); };
+
+  async function renderAlcateias() {
+    const r = await api('/api/alcateias');
+    content.replaceChildren(
+      h('div', { class: 'grid stats' },
+        h('div', { class: 'card' }, h('h3', { text: 'Grupos com jogo' }), h('div', { class: 'big', text: num(r.totals.withGame) }), h('div', { class: 'sub', text: `de ${num(r.totals.groups)} grupo(s) conhecidos` })),
+        h('div', { class: 'card' }, h('h3', { text: 'Jogadores' }), h('div', { class: 'big', text: num(r.totals.players) }), h('div', { class: 'sub', text: 'perfis da alcateia em todos os grupos' })),
+        h('div', { class: 'card' }, h('h3', { text: 'Clãs' }), h('div', { class: 'big', text: num(r.totals.clans) }), h('div', { class: 'sub', text: 'alcateias criadas pelos jogadores' }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Por grupo' }),
+        r.groups.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Grupo', 'Jogadores', 'Clãs', 'Banidos', 'Guerra', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.groups.map(g => h('tr', {}, h('td', { 'data-label': 'Grupo' }, h('b', { text: g.name })), h('td', { 'data-label': 'Jogadores', text: num(g.players) }), h('td', { 'data-label': 'Clãs', text: num(g.clans) }), h('td', { 'data-label': 'Banidos', text: num(g.banned) }),
+            h('td', { 'data-label': 'Guerra', text: g.warOpened ? 'aberta' : '—' }), h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => openGroupTab(g.jid, 'alcateias') }, 'Abrir'))))))
+          : h('div', { class: 'empty', text: 'Nenhum grupo conhecido ainda.' })),
+      h('div', { class: 'sub', text: 'Os dados vêm do próprio jogo da alcateia (o mesmo dos comandos). Clãs e territórios são só para consulta: o jogo só deixa o líder e os jogadores alterá-los, dentro do jogo.' }));
+  }
+
+  async function alcateiaCards(d) {
+    const r = await api('/api/groups/alcateia?jid=' + encodeURIComponent(d.jid));
+    if (!r.hasGame) return [h('div', { class: 'card' }, h('h3', { text: 'Alcateias' }), h('div', { class: 'empty', text: 'Ninguém jogou neste grupo ainda. O perfil é criado sozinho no primeiro comando do jogo.' }))];
+    const refresh = () => renderGroup();
+    const act = (action, p) => confirmAction({ domain: 'alcateias', jid: d.jid, action, player: p.id }, refresh);
+    const th = list => h('thead', {}, h('tr', {}, list.map(t => h('th', { text: t }))));
+    const war = r.war;
+    const warCards = [];
+    if (!war.opened) warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Guerra de alcateias' }), h('div', { class: 'empty', text: 'Ainda não aberta neste grupo (abre quando alguém usa !guerra).' })));
+    else if (war.incomplete) warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Guerra de alcateias' }), h('div', { class: 'empty', text: 'O estado da guerra está incompleto e se refaz no próximo !guerra.' })));
+    else {
+      warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Territórios' }),
+        h('div', { class: 'terr-grid' }, war.territories.map(t => h('div', { class: 'terr' }, h('b', { text: `${t.emoji} ${t.name}` }),
+          h('div', { class: 'sub', text: t.owner ? (t.owner.ai ? '🐺 ' : '🏴 ') + t.owner.name : 'Livre' }),
+          h('progress', { max: 100, value: String(t.defense), 'aria-label': `Defesa de ${t.name}` }), h('div', { class: 'sub', text: `Defesa ${t.defense}/100` })))),
+        h('div', { class: 'sub', text: `Semana ${war.weekId}: termina em ${when(war.end)}. Avisos automáticos no grupo: ${war.announce ? 'ligados' : 'desligados'} (mudam pelo WhatsApp com !guerra avisos).` })));
+      warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Placar da semana' }),
+        war.ranking.length ? h('table', { class: 'stack' }, th(['#', 'Alcateia', 'Pontos', 'Conquistas', 'Dano', 'Territórios']),
+          h('tbody', {}, war.ranking.map(e => h('tr', {}, h('td', { 'data-label': '#', text: String(e.position) }), h('td', { 'data-label': 'Alcateia' }, h('b', { text: (e.ai ? '🐺 ' : '') + e.name })), h('td', { 'data-label': 'Pontos', text: num(e.points) }), h('td', { 'data-label': 'Conquistas', text: num(e.conquests) }), h('td', { 'data-label': 'Dano', text: num(e.damage) }), h('td', { 'data-label': 'Territórios', text: num(e.territories) })))))
+          : h('div', { class: 'empty', text: 'Sem pontuação ainda.' }),
+        war.history.length ? h('div', { class: 'sub', text: 'Semanas fechadas: ' + war.history.map(x => `#${x.weekId} — ${x.podium.map(p => `${p.position}º ${p.name} (${num(p.points)} pts)`).join(', ') || 'sem pódio'}`).join(' · ') }) : null));
+    }
+    return [
+      h('div', { class: 'grid stats four' },
+        h('div', { class: 'card' }, h('h3', { text: 'Jogadores' }), h('div', { class: 'big', text: num(r.stats.players) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Clãs' }), h('div', { class: 'big', text: num(r.stats.clans) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Batalhas' }), h('div', { class: 'big', text: num(r.stats.battles) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Banidos do jogo' }), h('div', { class: 'big', text: num(r.stats.banned) }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Alcateias (clãs)' }),
+        r.clans.length ? h('table', { class: 'stack' }, th(['#', 'Alcateia', 'Líder', 'Membros', 'V / D', 'Cofre', 'Títulos de guerra']),
+          h('tbody', {}, r.clans.map(c => h('tr', {}, h('td', { 'data-label': '#', text: String(c.rank) }), h('td', { 'data-label': 'Alcateia' }, h('b', { text: c.name }), h('details', {}, h('summary', { class: 'sub', text: 'ver membros' }), h('div', { class: 'sub' }, c.roster.map(m => h('div', { text: `${m.leader ? '👑 ' : ''}${m.name || '(sem nome)'} — ${m.who}${m.banned ? ' (banido)' : ''}` }))))),
+            h('td', { 'data-label': 'Líder', text: c.leader.name ? `${c.leader.name} — ${c.leader.who}` : (c.leader.who || '—') }), h('td', { 'data-label': 'Membros', text: num(c.members) }), h('td', { 'data-label': 'V / D', text: `${num(c.wins)} / ${num(c.losses)}` }), h('td', { 'data-label': 'Cofre', text: num(c.coins) }), h('td', { 'data-label': 'Títulos de guerra', text: `${num(c.titles)} (pódios ${num(c.podiums)})` })))))
+          : h('div', { class: 'empty', text: 'Nenhuma alcateia criada neste grupo.' })),
+      ...warCards,
+      h('div', { class: 'card' }, h('h3', { text: `Ranking de jogadores (top ${r.ranking.length})` }),
+        r.ranking.length ? h('table', { class: 'stack' }, th(['#', 'Jogador', 'V / D / E', 'HP', 'Lobos', 'WoK', 'Alcateia', '']),
+          h('tbody', {}, r.ranking.map(p => h('tr', {}, h('td', { 'data-label': '#', text: String(p.position) }), h('td', { 'data-label': 'Jogador' }, h('b', { text: p.name || '(sem nome)' }), h('div', { class: 'sub mono', text: p.who })),
+            h('td', { 'data-label': 'V / D / E', text: `${num(p.wins)} / ${num(p.losses)} / ${num(p.draws)}` }), h('td', { 'data-label': 'HP', text: num(p.hp) }), h('td', { 'data-label': 'Lobos', text: num(p.wolves) }), h('td', { 'data-label': 'WoK', text: num(p.coins) }), h('td', { 'data-label': 'Alcateia', text: p.clan || '—' }),
+            h('td', {}, h('div', { class: 'row-actions' }, h('button', { class: 'btn small', type: 'button', onclick: () => act('resetcooldown', p) }, 'Zerar esperas'), h('button', { class: 'btn small danger', type: 'button', onclick: () => act('ban', p) }, 'Banir')))))))
+          : h('div', { class: 'empty', text: 'Nenhum jogador ativo.' }),
+        h('div', { class: 'sub', text: 'Banir, desbanir e zerar esperas usam o mesmo serviço do !admin. Moedas e lobos não mudam por aqui (WoK: aba Economia).' })),
+      r.banned.length ? h('div', { class: 'card' }, h('h3', { text: 'Banidos do jogo' }),
+        h('table', { class: 'stack' }, th(['Jogador', 'V / D / E', 'Alcateia', '']),
+          h('tbody', {}, r.banned.map(p => h('tr', {}, h('td', { 'data-label': 'Jogador' }, h('b', { text: p.name || '(sem nome)' }), h('div', { class: 'sub mono', text: p.who })), h('td', { 'data-label': 'V / D / E', text: `${num(p.wins)} / ${num(p.losses)} / ${num(p.draws)}` }), h('td', { 'data-label': 'Alcateia', text: p.clan || '—' }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => act('unban', p) }, 'Desbanir'))))))) : null,
+      h('div', { class: 'card' }, h('h3', { text: 'Últimas batalhas' }),
+        r.battles.length ? h('table', { class: 'stack' }, th(['Quando', 'Atacante', 'Defensor', 'Resultado']),
+          h('tbody', {}, r.battles.map(b => h('tr', {}, h('td', { 'data-label': 'Quando', text: b.at ? when(b.at) : '—' }), h('td', { 'data-label': 'Atacante', text: `${b.attacker.name || '—'} (${b.attacker.who || '—'})` }), h('td', { 'data-label': 'Defensor', text: `${b.defender.name || '—'} (${b.defender.who || '—'})` }), h('td', { 'data-label': 'Resultado', text: OUTCOME[b.outcome] || b.outcome })))))
+          : h('div', { class: 'empty', text: 'Nenhuma batalha registrada.' })),
+    ].filter(Boolean);
+  }
+
   // ---------- confirmação (preview → aplicar) ----------
   function modal(title, bodyNodes, actions) {
     const prev = document.activeElement;
@@ -552,6 +625,7 @@
       else if (state.view === 'groups') await renderGroups();
       else if (state.view === 'group') await renderGroup();
       else if (state.view === 'economy') await renderEconomy();
+      else if (state.view === 'alcateias') await renderAlcateias();
       else if (state.view === 'sessions') await renderSessions();
       else await renderAudit();
     } catch (error) { if (!error.handled) content.replaceChildren(h('div', { class: 'banner bad', role: 'alert', text: 'Não foi possível carregar os dados agora. ' + failText(error) })); }

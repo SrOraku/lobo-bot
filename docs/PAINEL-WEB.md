@@ -1,4 +1,4 @@
-# Painel web do Lobo Bot — Fases 1 a 4
+# Painel web do Lobo Bot — Fases 1 a 5
 
 Painel administrativo aberto no navegador (celular ou computador), só para donos.
 
@@ -6,13 +6,14 @@ Painel administrativo aberto no navegador (celular ou computador), só para dono
 - **Fase 2 (Grupos e Central de ativações):** além de ler, o dono pode alterar **as ativações de um grupo** — e somente isso. Economia, alcateias, permissões, donos, backups e demais dados continuam fora do alcance do painel.
 - **Fase 3 (Respostas automáticas, avisos e proteções do grupo):** dentro do mesmo grupo, o dono gerencia as autorrespostas, zera avisos de membros e **lê** a situação da LOBO SECURITY. Continua sem tocar em alcateias, permissões, donos e backups.
 - **Fase 4 (Economia):** leitura das carteiras de WoK coin (resumo geral e por grupo) e **uma** escrita: emitir WoK coin para um jogador, pelo mesmo caminho do `!doarwok`, com confirmação por **código de 6 dígitos enviado ao seu WhatsApp privado**.
+- **Fase 5 (Alcateias, clãs e territórios):** leitura do jogo da alcateia de cada grupo (clãs, jogadores, guerra e mapa de territórios, placar e batalhas) e **uma** escrita: banir, desbanir e zerar esperas de um jogador do jogo, pelo mesmo `GameService.admin` do `!admin`.
 
 ## O que existe e o que ainda não existe
 
 | Disponível agora | Ainda NÃO existe (aparece como "em breve" no painel) |
 | --- | --- |
 | Login por link temporário enviado no privado (`!painel`) | Investimentos, profissões, lojas e inventários |
-| Dashboard: conexão, versão/commit, tempo ligado, grupos registrados, usuários, ativos em 24 h, banco, memória e CPU (gráfico de 30 min), licença | Alcateias, clãs e territórios |
+| Dashboard: conexão, versão/commit, tempo ligado, grupos registrados, usuários, ativos em 24 h, banco, memória e CPU (gráfico de 30 min), licença | Alcateias: criar/dissolver clã, mover território ou líder (o jogo só permite ao próprio jogador/líder) |
 | Atividade recente de ativações, com a origem da mudança (painel ou WhatsApp) | Administração (donos, permissões, backups) |
 | Sessões abertas e encerramento individual | Estatísticas de comandos (o bot ainda não guarda essa contagem) |
 | Auditoria das ações do painel | |
@@ -21,6 +22,7 @@ Painel administrativo aberto no navegador (celular ou computador), só para dono
 | **Respostas (por grupo):** autorrespostas do grupo e globais (adicionar texto, ligar/desligar, apagar) e respostas simples antigas (adicionar/apagar) | |
 | **Avisos (por grupo):** membros com avisos (número mascarado) e "zerar avisos" | |
 | **Proteções (por grupo, só leitura):** nível da LOBO SECURITY, limites, admins de confiança, último incidente e auditoria recente | |
+| **Alcateias:** visão geral por grupo; em cada grupo a aba **Alcateias** com clãs (líder, membros, vitórias/derrotas, cofre, títulos de guerra), mapa dos 7 territórios (dono e defesa), placar e semanas fechadas da guerra, ranking de jogadores, banidos do jogo e últimas batalhas; **banir, desbanir e zerar esperas** de um jogador | |
 | **Economia:** WoK coin em circulação por grupo, ranking, jogadores (nível, vitórias/derrotas, situação), emissões recentes, movimentos de carteira e transações de ouro; **emitir WoK coin** com código no WhatsApp | |
 
 ## Central de ativações (Fase 2)
@@ -72,6 +74,16 @@ Cada grupo ganhou abas: **Ativações**, **Respostas**, **Avisos** e **Proteçõ
 **O que o painel recusa nesta tela.** Carteira que só tem o identificador interno do WhatsApp (`@lid`, sem número verificado) e jogador banido: a emissão fica pelo WhatsApp (`!doarwok`), que confirma a identidade do participante com o grupo ao vivo. O painel emite para a carteira que **já existe** naquele grupo e **não confirma se a pessoa ainda está no grupo**.
 
 **Gestão de jogadores.** O painel mostra a situação (nível, vitórias/derrotas, banido/silenciado/premium), mas **banir, silenciar e remover continuam pelo WhatsApp**: removem a pessoa do grupo ao vivo e dependem das permissões do bot, que o painel não tem.
+
+## Alcateias, clãs e territórios (Fase 5)
+
+**De onde vêm os dados.** Do próprio jogo da alcateia, pelo plugin (`plugins/alcateia-rp`): o painel recebe uma **cópia** do estado do grupo e monta a tela. Não abre o arquivo `storage/alcateia/database.json` nem a tabela do jogo no SQLite. Com o SQLite ligado (o normal em produção) o estado oficial é o de `universal_game_states`, e o saldo dos jogadores vem das carteiras universais; por isso a leitura usa o mesmo `snapshot()` do relógio da guerra, e não o arquivo em memória (que fica desatualizado).
+
+**O que se vê.** Menu **Alcateias**: quantos grupos têm jogo, jogadores e clãs, com um resumo por grupo. Em cada grupo, a aba **Alcateias**: jogadores, clãs, batalhas e banidos; as alcateias (líder, membros com número mascarado, vitórias/derrotas, cofre, títulos e pódios de guerra); o **mapa de territórios** (dono, defesa de 0 a 100) e o placar da semana (com a Alcateia Sombria), as últimas semanas fechadas e se os avisos automáticos estão ligados; o ranking dos 20 melhores jogadores; os banidos do jogo e as últimas 10 batalhas. A guerra só aparece depois que alguém usa `!guerra` no grupo. Números aparecem mascarados e cada jogador tem um identificador opaco.
+
+**O que dá para fazer (e só isso).** Em cada jogador: **Banir**, **Desbanir** e **Zerar esperas** (treino, batalha, evento, trabalho e prisão de RP). O painel chama `GameService.admin` (o mesmo código do `!admin ban`, `!admin unban` e `!admin resetcooldown`) dentro da transação do grupo, então valem as mesmas regras: só dono cadastrado e o número do desenvolvedor não pode ser banido. Passa pela revisão em duas etapas de sempre (resumo → confirmar, 90 s, uso único, preso à sessão) e é recusada se o jogador mudou depois da revisão. Banir cancela os convites de RP pendentes e não mexe em saldo, lobos nem clã. Moedas e lobos **não** são alterados aqui (a emissão de WoK fica na aba Economia).
+
+**O que não tem botão, de propósito.** Criar, dissolver, expulsar, mudar líder e tomar território: o jogo só permite essas ações ao próprio jogador/líder, dentro da partida, e não existe operação de administração para isso. O painel não inventa um caminho paralelo e não mostra botão que não teria serviço oficial por trás. Avisos automáticos da guerra continuam por `!guerra avisos on/off`.
 
 ## Como o acesso funciona
 
@@ -129,7 +141,7 @@ A versão com o painel tem mais de 500 arquivos gerenciados. O atualizador atual
 
 ## O que o painel nunca faz
 
-Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. Os únicos dados que ele escreve são: (1) as ativações do grupo escolhido, pelo gerenciador oficial (`group_activations`, `activation_audit` e o espelho nas colunas legadas de `groups` que o próprio gerenciador já mantém); (2) as autorrespostas e respostas simples do grupo escolhido (`smart_responses`, `auto_replies`), pelos serviços do bot; (3) o zerar de avisos (`group_warnings` e o evento em `group_warning_events`), pelo serviço de moderação; (4) a emissão de WoK coin, **somente** por `donateWok` do jogo (nunca por SQL nos saldos), com código no WhatsApp; e (5) o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
+Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, profissões, famílias, clãs, territórios, lobisomens, experiência, inventários, configurações, permissões, donos, histórico, backups, `.env` ou credenciais. Os únicos dados que ele escreve são: (1) as ativações do grupo escolhido, pelo gerenciador oficial (`group_activations`, `activation_audit` e o espelho nas colunas legadas de `groups` que o próprio gerenciador já mantém); (2) as autorrespostas e respostas simples do grupo escolhido (`smart_responses`, `auto_replies`), pelos serviços do bot; (3) o zerar de avisos (`group_warnings` e o evento em `group_warning_events`), pelo serviço de moderação; (4) a emissão de WoK coin, **somente** por `donateWok` do jogo (nunca por SQL nos saldos), com código no WhatsApp; (5) o ban, o desban e o zerar de esperas de um jogador, **somente** por `GameService.admin` na transação do grupo; e (6) o registro de auditoria dele mesmo (`security_audit`, ações `panel.*`). Não cria banco nem tabela nova. Não exibe senha, token, chave de licença nem número completo de ninguém.
 
 ## Limitações conhecidas
 
@@ -144,6 +156,8 @@ Não apaga nem reinicia banco, sessões do WhatsApp, saldos, investimentos, prof
 - Recursos da LOBO SECURITY só mudam pelo WhatsApp.
 - Não há "ativar tudo" em massa nem edição de vários grupos de uma vez: um grupo por vez.
 - Os testes automatizados usam o gerenciador, os serviços de respostas/avisos/segurança e o banco escopado (particionado por grupo) reais do bot em memória, e as telas foram conferidas em navegador real com dados fictícios. **Não foi testado com um grupo real do WhatsApp conectado**: a consulta "o bot é admin" depende da conexão ao vivo e só foi exercitada com um simulador.
+- Alcateias: a leitura com SQLite percorre o estado de todos os grupos a cada pedido (cópia em memória); é aceitável para uma pessoa usando o painel, mas cresce com o número de grupos com jogo. Ban/desban/zerar esperas foram testados com o plugin e o `GameService` reais (arquivo e SQLite com carteira universal), **não** com um grupo real do WhatsApp.
+- Alcateias: nome e número de quem aparece vêm do cadastro do jogo; um jogador que mudou de número aparece como outro perfil.
 - Nenhuma auditoria de segurança independente foi feita; os testes são os do projeto.
 
 ## Resolução de problemas

@@ -46,7 +46,7 @@ function parseCookies(header) {
   return jar;
 }
 
-function createPanelServer({ auth, audit, status, groups = null, automation = null, economy = null, actions = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
+function createPanelServer({ auth, audit, status, groups = null, automation = null, economy = null, alcateias = null, actions = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
   sessions = { api: 120, exchange: 10, unauthenticated: 60 } } = {}) {
   if (!auth || !audit || !status) throw new TypeError('auth, audit e status são obrigatórios');
   let ui = assets;
@@ -190,6 +190,7 @@ function createPanelServer({ auth, audit, status, groups = null, automation = nu
         if (pathname === '/api/groups' && method === 'GET') return json(res, 200, { groups: groups.list() });
         if (pathname === '/api/groups/detail' && method === 'GET') return json(res, 200, await groups.detail(url.searchParams.get('jid')));
         if (economy && method === 'GET' && pathname === '/api/groups/economy') return json(res, 200, economy.overview(url.searchParams.get('jid')));
+        if (alcateias && method === 'GET' && pathname === '/api/groups/alcateia') return json(res, 200, await alcateias.overview(url.searchParams.get('jid')));
         if (automation && method === 'GET' && pathname === '/api/groups/responses') return json(res, 200, automation.responsesOverview(url.searchParams.get('jid')));
         if (automation && method === 'GET' && pathname === '/api/groups/warnings') return json(res, 200, automation.warningsOverview(url.searchParams.get('jid')));
         if (automation && method === 'GET' && pathname === '/api/groups/security') return json(res, 200, automation.securityOverview(url.searchParams.get('jid')));
@@ -213,6 +214,10 @@ function createPanelServer({ auth, audit, status, groups = null, automation = nu
     if (pathname === '/api/economy' && method === 'GET') {
       if (!economy) return fail(res, 404, 'nao_disponivel');
       return json(res, 200, economy.summary());
+    }
+    if (pathname === '/api/alcateias' && method === 'GET') {
+      if (!alcateias) return fail(res, 404, 'nao_disponivel');
+      return json(res, 200, await alcateias.summary());
     }
     // ---- ações com revisão e confirmação (respostas automáticas, avisos, economia, ...) ----
     if (pathname === '/api/actions/preview' || pathname === '/api/actions/apply') {

@@ -210,3 +210,10 @@ h3.gap { margin-top: 18px; }
   .hero h1 { font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.terr-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.terr { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel2); }
+.terr progress { width: 100%; height: 10px; border: 0; border-radius: 99px; overflow: hidden; background: #0b140c; accent-color: var(--neon); }
+.terr progress::-webkit-progress-bar { background: #0b140c; border-radius: 99px; }
+.terr progress::-webkit-progress-value { background: var(--metal); border-radius: 99px; }
+.terr progress::-moz-progress-bar { background: var(--metal); border-radius: 99px; }
+details > summary { cursor: pointer; }
