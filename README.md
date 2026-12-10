@@ -266,7 +266,7 @@ module.exports = {
 | `!fantasma [on/off]` | Status do **Grim**, o lobo-fantasma controlado pelo bot (admins ligam/desligam as incursões) |
 | `!perfil grim` | Ficha do fantasma (`!perfil <nick>` também acha qualquer jogador) |
 
-> 👻 **Grim** ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Não rouba nem acumula moedas; o prêmio por vencê-lo é pequeno. Cada grupo tem o seu próprio Grim.
+> 👻 **Grim** ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Perder para Grim custa 5% do saldo do jogador, arredondados para cima, até 50 WoK Coins. Nos duelos entre jogadores, a derrota custa metade do prêmio da vitória, limitada ao saldo disponível. A regra vale tanto no ataque quanto na defesa. O escudo econômico protege a carteira e o empate preserva os saldos. Cada grupo tem o seu próprio Grim.
 
 ---
 

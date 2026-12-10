@@ -172,9 +172,14 @@ async function atacar(sock, ctx) {
       text: `❌ *Ação Inválida!* _Marque seu oponente, responda a uma mensagem dele ou envie o número._\n> 💡 *Use assim:* ${command('!atacar @usuário')} _ou só_ ${command('!atacar')} _para enfrentar o fantasma_ *${ghostOf().NICK}*.`
     });
   }
+  const battleChat = require('../isolation/context').current() || jid;
+  const event = raid && ctx.ghostRaidAt != null ? 'ghost-raid:' + ctx.ghostRaidAt
+    : msg?.key?.id && `battle:${sender}:${msg.key.id}`;
+  const duplicate = () => refuse({ text: '🐺 Este combate já foi contabilizado.' });
+  if (event && db.db.prepare('SELECT 1 FROM economy_operations WHERE chat_jid=? AND event_id=?').get(battleChat, event)) return duplicate();
   if (ghostOf().isGhost(defender)) require('../wolves/ghost').prepare();
 
-  if (defender === cleanJid(sender)) {
+  if (defender === cleanJid(sender) || require('../services/universal-currency').sameWallet(db, jid, sender, defender)) {
     return refuse({
       text: `❌ *Ação Inválida!* _Lobo, escolha outro oponente; você não pode atacar a si mesmo._`
     });
@@ -184,7 +189,6 @@ async function atacar(sock, ctx) {
     return refuse({text:'⏳ *Aguarde um instante!* _Este participante está protegido por um escudo ativo._'});
 
   // Anti-cooldown de batalha (30s entre batalhas)
-  const battleChat=require('../isolation/context').current() || jid;
   const persisted=db.db.prepare('SELECT expires_at FROM persistent_cooldowns WHERE chat_jid=? AND user_jid=? AND action=?').get(battleChat,sender,'battle');
   const lastBattle = persisted?.expires_at > Date.now() ? persisted.expires_at-BATTLE_TIMEOUT*1000 : null;
   if (lastBattle) {
@@ -245,9 +249,11 @@ async function atacar(sock, ctx) {
   }
 
   // Read fresh strategies after the announcement; mutate all results atomically.
-  let result, goldPrize=0, totemActivated=false, reborn=false;
+  let result, goldPrize=0, lossLine='', totemActivated=false, reborn=false;
   const ghostFight = ghostOf().isGhost(sender) || ghostOf().isGhost(defender);
-  db.db.transaction(()=>{
+  const settled = db.db.transaction(()=>{
+  if (event && !db.db.prepare('INSERT OR IGNORE INTO economy_operations(chat_jid,event_id,kind,created_at) VALUES(?,?,?,?)')
+    .run(battleChat, event, 'wolf_battle', Date.now()).changes) return false;
   db.db.prepare('INSERT INTO users(jid,name) VALUES (?,?) ON CONFLICT(jid) DO NOTHING').run(defender,defName);
   atkStrat=db.getStrategy(sender);defStrat=db.getStrategy(defender);
   const econSvc = require('../services/economy').economy();
@@ -292,27 +298,30 @@ async function atacar(sock, ctx) {
   db.updateWolvesAlive(defender, result.defWolvesAfter);
   db.incrementAttackStats(sender);
 
-  if (result.winner === 'attacker') {
-    db.incrementVictoryStats(sender);
-    db.updateBattleResult(sender, 1, 0);
-    db.updateBattleResult(defender, 0, 1);
-    goldPrize = ghostFight ? ghostPrize() : Math.floor(50 + Math.random() * 50);
-    if (!ghostOf().isGhost(sender)) db.addGold(sender, goldPrize);
-    const protectedWallet=require('../progression/service').progression().effects(jid,defender).some(effect=>effect.type==='economicShield');
-    // O fantasma não rouba moedas de ninguém.
-    const loss=(protectedWallet||ghostOf().isGhost(sender))?0:Math.min(db.getUser(defender)?.gold || 0,Math.floor(goldPrize*0.5));
-    db.addGold(defender,-loss);
-    if(loss) db.logGoldTransaction(defender,'battle',loss,'Derrota em batalha');
-  } else if (result.winner === 'defender') {
-    db.incrementVictoryStats(defender);
-    db.updateBattleResult(defender, 1, 0);
-    db.updateBattleResult(sender, 0, 1);
-    goldPrize = ghostFight ? ghostPrize() : Math.floor(30 + Math.random() * 30);
-    if (!ghostOf().isGhost(defender)) db.addGold(defender, goldPrize);
+  const winner = winnerOf(result, sender, defender);
+  if (winner) {
+    const loser = winner === sender ? defender : sender;
+    db.incrementVictoryStats(winner);
+    db.updateBattleResult(winner, 1, 0);
+    db.updateBattleResult(loser, 0, 1);
+    if (!ghostOf().isGhost(winner)) {
+      goldPrize = ghostFight ? ghostPrize() : winner === sender
+        ? Math.floor(50 + Math.random() * 50) : Math.floor(30 + Math.random() * 30);
+      db.addGold(winner, goldPrize);
+      db.logGoldTransaction('battle', winner, goldPrize, 'Prêmio de batalha');
+    }
+    if (!ghostOf().isGhost(loser)) {
+      const balance = db.getUser(loser).gold;
+      const shield = econSvc.activeEffect(loser, 'economicShield');
+      const penalty = ghostFight ? Math.min(50, Math.ceil(balance / 20)) : Math.floor(goldPrize / 2);
+      const loss = shield ? 0 : Math.min(balance, penalty);
+      if (loss > 0) {
+        db.addGold(loser, -loss);
+        db.logGoldTransaction(loser, 'battle', loss, 'Derrota em batalha');
+      }
+      lossLine = `💰 *Carteira de ${tagOf(loser)}:* ${mono(loss ? '-' + loss : '0')} WoK coin • saldo ${mono(balance - loss)}${shield ? ' 🛡️ escudo econômico' : ''}`;
+    }
   }
-  // Vitória do fantasma não paga nada: ele não tem carteira de verdade.
-  const winnerJid = result.winner === 'attacker' ? sender : result.winner === 'defender' ? defender : null;
-  if (winnerJid && ghostOf().isGhost(winnerJid)) goldPrize = 0;
 
   // Registrar batalha
   db.logBattle({
@@ -323,14 +332,15 @@ async function atacar(sock, ctx) {
   });
 
   db.db.prepare('INSERT INTO persistent_cooldowns VALUES (?,?,?,?) ON CONFLICT(chat_jid,user_jid,action) DO UPDATE SET expires_at=excluded.expires_at').run(battleChat,sender,'battle',Date.now()+BATTLE_TIMEOUT*1000);
-  if(goldPrize) db.logGoldTransaction('battle',winnerJid,goldPrize,'Prêmio de batalha');
+  return true;
   })();
+  if (!settled) return duplicate();
 
-  const prizeLine = ghostOf().isGhost(winnerOf(result, sender, defender)) ? `👻 _O fantasma não leva moedas._` : `💰 *Prêmio:* ${mono(`+${goldPrize} WoK coin`)}`;
+  const prizeLine = goldPrize ? `💰 *Prêmio:* ${mono(`+${goldPrize} WoK coin`)}` : '';
   const winnerText = result.winner === 'attacker'
-    ? `🏆 *Vitória de ${tagOf(sender)}!*\n${prizeLine}`
+    ? `🏆 *Vitória de ${tagOf(sender)}!*`
     : result.winner === 'defender'
-    ? `🛡️ *Defesa vitoriosa de ${tagOf(defender)}!*\n${prizeLine}`
+    ? `🛡️ *Defesa vitoriosa de ${tagOf(defender)}!*`
     : `⚖️ *Empate!* _As duas matilhas se igualaram._`;
 
   const moonLabel = moonEffects().battleLabel;
@@ -340,7 +350,7 @@ async function atacar(sock, ctx) {
     text: card(raid ? '👻 INCURSÃO DO FANTASMA' : '⚔️ RESULTADO DA BATALHA', [
       `🗡️ *${tagOf(sender)}*\n${wolfHud(result.atkWolvesAfter)}\n*Perdas:* ${mono(`-${result.defDamage}`)} lobos`,
       `🛡️ *${tagOf(defender)}*\n${wolfHud(result.defWolvesAfter)}\n*Perdas:* ${mono(`-${result.atkDamage}`)} lobos`,
-      block('RESULTADO', [winnerText, flavor(result.winner === 'attacker' ? 'win' : 'loss'), ...battleExtras]),
+      block('RESULTADO', [winnerText, prizeLine, lossLine, flavor(result.winner === 'attacker' ? 'win' : 'loss'), ...battleExtras]),
     ], { tip: raid ? `_${ghostOf().NICK} ataca a cada 5 minutos. Revide com_ ${command('!atacar')} 🐺` : '_Uuuuuuwooooo! 🐺🌕_' }),
     mentions: realOnly([sender, defender])
   });
