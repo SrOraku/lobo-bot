@@ -2,7 +2,7 @@
 
 const { frameMenu, frameNotice } = require('../menus/render');
 const { mono, command, progress } = require('../ui/text');
-const { createForest, DAILY_COIN_CAP } = require('../forest/service');
+const { createForest, DAILY_COIN_CAP, MATERIAL_DAILY_CAP } = require('../forest/service');
 const model = require('../forest/model');
 
 const ACTION_VIEW = Object.freeze({
@@ -38,6 +38,7 @@ function page(event, p) {
   default: return '🍃 Algo mudou na floresta.';
   }
 }
+const goods = list => list.map(({ item, qty }) => `${model.MATERIALS[item]?.emoji || '📦'} ${model.MATERIALS[item]?.name || item} ×${qty}`).join(' • ');
 const fresh = (events, p) => events.length ? ['📜 *Novas páginas da crônica:*\n' + events.slice(-3).map(event => '↳ ' + page(event, p)).join('\n')] : [];
 
 function createForestHandlers({ api, service, prefix = () => require('../config').get('PREFIX') } = {}) {
@@ -68,6 +69,8 @@ function createForestHandlers({ api, service, prefix = () => require('../config'
     try {
       const own = forest().trails(ctx.jid, ctx.sender);
       sections.push('🐾 *Suas trilhas:* ' + Object.entries(ACTION_VIEW).map(([kind, item]) => `${item.emoji} ${own.remaining[kind] ? '⏳ ' + mono(duration(own.remaining[kind])) : '✅'}`).join(' • ') + `\n🏅 *Seu karma:* ${mono(own.karma)}`);
+      const waiting = forest().stash?.(ctx.jid, ctx.sender) || [];
+      if (waiting.length) sections.push(`🧺 *No armazém:* ${goods(waiting)}\n_Chega à mochila RP na sua próxima ação da cidade._`);
     } catch { /* Painel coletivo continua visível mesmo sem identidade confirmada. */ }
     sections.push(...fresh(view.events, p));
     sections.push(`> 🌲 _Ecossistema vivo: evolui a cada hora, mesmo sem ninguém jogar._\n> ⚡ ${command(p + 'cacar')} • ${command(p + 'plantar')} • ${command(p + 'patrulhar')} • ${command(p + 'rastrear')}`);
@@ -89,6 +92,12 @@ function createForestHandlers({ api, service, prefix = () => require('../config'
     if (result.moonBonus) sections.push('🌕 _A Lua Cheia guiou seus passos — +20% na caçada._');
     if (result.companion) sections.push(`🐾 _*${result.companion.name}* (${result.companion.size}) ajudou nos ${result.companion.label}: +${Math.round(result.companion.bonus * 100)}%._`);
     if (result.capped) sections.push(`🧺 _Teto diário da floresta atingido (${DAILY_COIN_CAP} WoK coin); sua ajuda segue valendo karma._`);
+    if (result.materials?.length) {
+      sections.push(`🧺 *Coleta:* ${goods(result.materials)}\n_Guardado no armazém da floresta; vai para a sua mochila RP na próxima ação da cidade (${command(p + 'rp')}, ${command(p + 'oficina')}…)._`);
+      if (result.passive) sections.push(`✨ _*${result.passive.wolf}* usou *${result.passive.name}* (${result.passive.description})._`);
+    }
+    if (result.materialsCapped) sections.push(`🧺 _Teto diário de materiais atingido (${MATERIAL_DAILY_CAP} por dia neste chat)._`);
+    if (result.stashFull) sections.push('📦 _Armazém cheio para algum material: use ou venda antes de coletar mais._');
     sections.push(`${emoji} *${label}:* ${mono(percent(result.before[key]))} → ${mono(percent(result.after[key]))}\n${result.status.emoji} *Saúde da floresta:* ${mono(result.health + '/100')}`);
     sections.push(...fresh(result.events, p));
     sections.push(`> ⏳ ${view.next} em ${mono(duration(result.cooldown))} • ${command(p + 'floresta')}`);
@@ -113,6 +122,7 @@ function createForestHandlers({ api, service, prefix = () => require('../config'
       '👁️ _Entre a névoa, o Cervo Branco cruzou seu olhar e desapareceu._',
       `💰 +${mono(result.coins)} WoK coin • ⭐ +${mono(result.xp)} XP • 🏅 Karma ${mono('+' + result.karma)}`,
       '📜 _Seu nome foi gravado para sempre na crônica da floresta._',
+      ...(result.materials?.length ? [`🧺 *Relíquia:* ${goods(result.materials)} _— material raro da oficina da Cidade RP._`] : []),
       `> 🌲 ${command(p + 'cronica')} • ${command(p + 'guardioes')}`,
     ]));
   });

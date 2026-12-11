@@ -60,6 +60,25 @@ export function grantBoost(player, type, now = Date.now()) {
   return prepared.boosts[0];
 }
 
+// Itens fabricados na oficina (ecossistema integrado). A couraça e as garras valem o mesmo que Pele de Prata e
+// Fúria Lunar, mas não substituem nem prolongam um bônus igual ou maior que já esteja ativo: o item é recusado e
+// fica guardado. O totem segue a regra do Ritual da Matilha (preserva bônus superiores).
+export function applyCraftedBoost(player, kind, now = Date.now()) {
+  assertPlayable(player);
+  const source = kind === 'ritual' ? SHOP_ITEMS.find(entry => entry.type === 'ritual') : SHOP_ITEMS.find(entry => entry.type === kind && entry.duration);
+  if (!source || !['attack', 'defense', 'ritual'].includes(kind)) throw new GameError('Item de batalha inválido.');
+  integer(now, { min: 0, max: Number.MAX_SAFE_INTEGER - source.duration, label: 'Data' });
+  if (!Array.isArray(player.boosts)) player.boosts = [];
+  if (kind !== 'ritual' && player.boosts.some(entry => entry && entry.type === kind && entry.expiresAt > now && entry.value >= source.value)) {
+    throw new GameError('Você já tem um bônus igual ou maior ativo. O item foi guardado para depois.', 'BOOST_ACTIVE');
+  }
+  const specs = kind === 'ritual' ? [{ type: 'attack', value: 0.2 }, { type: 'defense', value: 0.2 }, { type: 'counter', value: 0.3 }] : [source];
+  const prepared = prepareBoosts(player, specs, source.duration, now, kind === 'ritual');
+  player.boosts = prepared.next;
+  player.updatedAt = now;
+  return prepared.boosts;
+}
+
 export function buyItem(player, itemId, { now = Date.now() } = {}) {
   assertPlayable(player);
   const item = SHOP_ITEMS.find(entry => entry.id === String(itemId));

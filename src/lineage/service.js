@@ -38,6 +38,15 @@ function companionPerk(database, chat, user, kind, at) {
   return { name: wolf.name, size: traits.size.name, label: traits.talent.label, bonus: traits.talent.bonus };
 }
 
+// Marca rara do lobo companheiro ativo, quando o talento dele está ativo (adulto, alimentado, com vínculo).
+function companionPassive(database, chat, user, at) {
+  const row = rawDatabase(database).prepare("SELECT * FROM lineage_wolves WHERE chat_jid=? AND owner_jid=? AND active=1 AND status='toca'").get(chat, user);
+  if (!row) return null;
+  const wolf = hydrate(row), traits = genetics.phenotype(wolf);
+  if (!traits.passive || !genetics.condition(wolf, at).talentActive) return null;
+  return { ...traits.passive, wolf: wolf.name };
+}
+
 function createLineage(api, { now = Date.now, random = () => randomInt(1_000_000) / 1_000_000, forest } = {}) {
   const db = rawDatabase(api.db);
   const timestamp = () => {
@@ -219,4 +228,4 @@ function createLineage(api, { now = Date.now, random = () => randomInt(1_000_000
   return { adopt, companion, listDen, use, rename, release, care, propose, respond, genes, predictWith, tree };
 }
 
-module.exports = { createLineage, companionPerk, DEN_LIMIT, ADOPTION_COOLDOWN, BREED_COOLDOWN, PROPOSAL_TTL };
+module.exports = { createLineage, companionPerk, companionPassive, DEN_LIMIT, ADOPTION_COOLDOWN, BREED_COOLDOWN, PROPOSAL_TTL };

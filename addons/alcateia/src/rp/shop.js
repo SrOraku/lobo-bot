@@ -1,6 +1,8 @@
 import { GameError, integer, quantity, formatRemaining } from '../game/validation.js';
 import { assertPlayable } from '../game/players.js';
 import { debit } from '../game/wallet.js';
+import { LIMITS } from '../game/constants.js';
+import { applyCraftedBoost } from '../game/shop.js';
 import { ensureRP } from './state.js';
 
 const ITEMS = [
@@ -69,12 +71,20 @@ const ITEMS = [
   { id: 'lampiao', name: 'Lampião das brumas', type: 'field', price: 38, effects: {}, description: 'Na expedição ilumina a rota de sinal e acrescenta 2 luz. Consome uma unidade.' },
   { id: 'tala', name: 'Tala de salgueiro', type: 'field', price: 40, effects: {}, description: 'Na expedição recupera 2 de vigor ao montar acampamento. Consome uma unidade.' },
   { id: 'racampo', name: 'Ração do faroleiro', type: 'field', price: 42, effects: {}, description: 'Na expedição repõe 2 provisões durante a travessia. Consome uma unidade.' },
+  // Ecossistema integrado: materiais que só a Floresta Viva produz e itens de batalha que só a oficina fabrica.
+  // "sale: false" = fora da loja; o preço é só a referência do mercado entre jogadores (!mercado).
+  { id: 'couro', name: 'Couro curtido', type: 'material', price: 14, sale: false, effects: {}, description: 'Vem das caçadas da Floresta Viva (!cacar). Base da couraça e das garras na !oficina.' },
+  { id: 'galhada', name: 'Galhada do Cervo Branco', type: 'material', price: 120, sale: false, effects: {}, description: 'Relíquia de quem avista o Cervo Branco (!avistar). Base do Totem da Galhada.' },
+  { id: 'couraca', name: 'Couraça de couro', type: 'battle', price: 100, sale: false, battle: 'defense', effects: {}, description: 'Fabricada na !oficina. Ao usar: +20% de defesa da Alcateia por 1 hora.' },
+  { id: 'garras', name: 'Garras de prisma', type: 'battle', price: 100, sale: false, battle: 'attack', effects: {}, description: 'Fabricadas na !oficina. Ao usar: +20% de ataque da Alcateia por 1 hora.' },
+  { id: 'unguento', name: 'Unguento de âmbar', type: 'battle', price: 32, sale: false, battle: 'healing', value: 20, effects: {}, description: 'Fabricado na !oficina. Ao usar: recupera até 20 HP da Alcateia.' },
+  { id: 'totem', name: 'Totem da Galhada', type: 'battle', price: 420, sale: false, battle: 'ritual', effects: {}, description: 'Fabricado na !oficina com a galhada. Ao usar: o Ritual da Matilha por 90 min (+20% ataque e defesa, +30% contra-ataque).' },
 ];
 
 export const RP_ITEMS = Object.freeze(ITEMS.map(item => Object.freeze({ ...item, effects: Object.freeze(item.effects), ...(item.categories ? { categories: Object.freeze(item.categories) } : {}) })));
 export const RP_SHOP_CATEGORIES = Object.freeze(Object.fromEntries(Object.entries({
   comidas: ['food'], bebidas: ['drink'], saude: ['medicine'], presentes: ['gift', 'ring'],
-  moradias: ['home'], veiculos: ['vehicle'], equipamentos: ['equipment'], acessorios: ['accessory'], oficina: ['material', 'field'],
+  moradias: ['home'], veiculos: ['vehicle'], equipamentos: ['equipment'], acessorios: ['accessory'], oficina: ['material', 'field', 'battle'],
 }).map(([name, types]) => [name, Object.freeze(types)])));
 export const REST_COOLDOWN_MS = 30 * 60_000;
 
@@ -124,6 +134,7 @@ function ready(player, now) {
 
 export function buyRPItem(player, id, qty = 1, { now = Date.now() } = {}) {
   const item = getRPItem(id);
+  if (item.sale === false) throw new GameError(`${item.name} não é vendido na loja: ${item.description} Também pode aparecer no !mercado.`);
   const count = quantity(qty, 100);
   const totalCost = integer(item.price * count, { label: 'Preço total' });
   const rp = ready(player, now);
@@ -157,6 +168,25 @@ export function useRPItem(player, id, { now = Date.now(), target = null } = {}) 
   if (item.type === 'material') throw new GameError('Use !oficina receitas para transformar este material.');
   if (item.type === 'field') throw new GameError('Use este suprimento na sua vez em !expedicao escolher. Consulte !expedicao status.');
   if (item.type === 'ring') throw new GameError('Use a aliança no pedido de casamento do RP.');
+  if (item.type === 'battle') {
+    if (target && target.jid !== player.jid) throw new GameError('Itens de batalha são usados na sua própria Alcateia.');
+    let effect;
+    if (item.battle === 'healing') {
+      const hp = integer(player.hp, { max: LIMITS.hp, label: 'HP' }), healed = Math.min(item.value, LIMITS.hp - hp);
+      if (healed <= 0) throw new GameError('Seu HP da Alcateia já está completo. O item foi guardado.', 'HP_FULL');
+      player.hp = hp + healed;
+      effect = `+${healed} HP da Alcateia (agora ${player.hp}/${LIMITS.hp}).`;
+    } else {
+      const boosts = applyCraftedBoost(player, item.battle, now);
+      effect = boosts.map(boost => `${{ attack: 'ataque', defense: 'defesa', counter: 'contra-ataque' }[boost.type]} +${Math.round(boost.value * 100)}%`).join(', ') + ' na Alcateia.';
+    }
+    if (count === 1) delete rp.inventory[item.id];
+    else rp.inventory[item.id] = count - 1;
+    rp.updatedAt = now;
+    player.updatedAt = now;
+    return { item, targetJid: player.jid, effects: {}, remaining: count - 1, coins: player.coins, battle: true,
+      scene: `Você prepara ${item.name} para a próxima batalha: ${effect}` };
+  }
   if (['home', 'vehicle'].includes(item.type)) throw new GameError('Essa propriedade já é usada automaticamente após a compra.');
   if (item.type === 'equipment') {
     if (target && target.jid !== player.jid) throw new GameError('Equipe a ferramenta no próprio personagem.');
