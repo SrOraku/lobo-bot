@@ -66,6 +66,7 @@ test('message pipeline applies protection before automatic downloads and keeps p
   '../activations/policy':require('../src/activations/policy'),
   '../activations/store':{getStore:()=>({isBotEnabled:()=>true})},
   '../automation/anti-pv':{createAntiPV:()=>({handle:async()=>false})},'../games/gartic':{gartic:()=>({guess:async()=>null})},'../progression/service':{progression:()=>({touch(){},refresh:()=>[]})},
+  '../economy/health':{economyHealth:()=>({snapshot(){}})},
   '../services/universal-currency':{linkMessageWallet:async()=>{}},
   dotenv:{config(){}},'../utils/helpers':{cleanJid:j=>j,getNumber:j=>j.split('@')[0],PREFIX:'!',logger:{error(){}},BOT_NAME:'Lobo'},
   '../utils/database':{upsertUser(){},getUser:()=>({}),upsertActivity(){},upsertGroup(){},getGroup:()=>({name:'Grupo de teste'})},

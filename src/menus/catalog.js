@@ -86,7 +86,7 @@ const ADDON = {
   clan: ['alcateia', 'criar Nome | entrar Nome | perfil | sair | expulsar @ | lider @', 'Clãs e liderança'],
   expedicao: ['alcateia', 'criar | entrar | status | escolher', 'Faróis da Matilha • exploração cooperativa para 2 a 5'],
   oficina: ['rp', 'receitas | fabricar ID', 'Transformar insumos da cidade e da Floresta Viva em suprimentos e itens de batalha'],
-  mercado: ['rp', '[ITEM] | vender ITEM QTD PREÇO | comprar ID | meus | cancelar ID', 'Mercado entre jogadores; itens em custódia e taxa queimada'],
+  mercado: ['rp', '[ITEM] | vender ITEM QTD PREÇO | comprar ID | pedidos | pedir ITEM QTD PREÇO | entregar ID | meus | cancelar ID', 'Mercado e encomendas entre jogadores; itens e moedas em custódia, taxa queimada'],
   guerra: ['alcateia', 'atacar N | defender N | placar | regras', 'Guerra semanal de alcateias por territórios; prêmio em WoK coin'],
   evento: ['alcateia', '', 'Evento lunar diário'],
   admin: [

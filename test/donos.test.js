@@ -438,6 +438,7 @@ function fixture(user, mapping = null) {
     '../automation/anti-pv': { createAntiPV: () => ({ handle: async () => false }) },
     '../services/universal-currency': { linkMessageWallet() {} },
     '../progression/service': { progression: () => ({ touch() {}, refresh: () => [] }) },
+    '../economy/health': { economyHealth: () => ({ snapshot() {} }) },
     '../activations/interaction': { interaction: () => ({ handle: async (_, __, text) => { interactions.push(text); return true; } }) },
   };
   loaded.filename = filename;

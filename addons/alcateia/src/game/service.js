@@ -19,7 +19,7 @@ import { expedition } from './expedition.js';
 import { warCommand } from './war.js';
 
 const RECORDED = new Set(['comprar', 'rpcomprar', 'usar', 'transferir', 'trabalhar', 'acao', 'treino', 'evento', 'ataque', 'descansar']);
-const MARKET_ACTIONS = ['vender', 'comprar', 'cancelar'];
+const MARKET_ACTIONS = ['vender', 'comprar', 'cancelar', 'pedir', 'entregar'];
 function recordsAction(command, sub) {
   return RECORDED.has(command) || (command === 'oficina' && sub === 'fabricar')
     || (command === 'expedicao' && ['criar', 'entrar', 'sair', 'iniciar', 'escolher'].includes(sub))

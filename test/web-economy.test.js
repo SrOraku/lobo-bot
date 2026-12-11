@@ -111,11 +111,15 @@ test('leitura: ranking, estatísticas e histórico do grupo vêm das carteiras r
   assert.deepEqual(view.movements.map(m => [m.action, m.amount]), [['movement', 250]], 'só os movimentos deste grupo');
   assert.deepEqual(view.issuances.map(i => [i.amount, i.after]), [[500, 1500]]);
   assert.equal(view.maxIssue, MAX_AMOUNT);
+  // Saúde da economia (Fase 2 do ecossistema): agregados do mesmo grupo, dentro da mesma resposta sem números completos.
+  assert.deepEqual([view.health.supply, view.health.wallets, view.health.median, view.health.topCount, view.health.topShare], [2700, 4, 600, 1, 56]);
+  assert.ok(Array.isArray(view.health.signals) && view.health.flows && view.health.market);
   const raw = JSON.stringify(view);
   assert.ok(!raw.includes('@s.whatsapp.net') && !raw.includes('@lid') && !raw.includes('5511900000001') && !raw.includes(OWNER), 'nenhum número completo na resposta');
   const g2 = await app.overview(G2, s);
   assert.deepEqual(g2.stats, { wallets: 1, supply: 50, richest: 50, average: 50 }); assert.deepEqual(g2.ranking.map(r => r.name), [null], 'o jogador do G2 não herda o perfil do G1');
   assert.deepEqual(g2.transactions, []); assert.deepEqual(g2.issuances, []);
+  assert.equal(g2.health.supply, 50, 'a saúde de cada grupo usa só as carteiras dele');
 });
 
 test('resumo global: por grupo conhecido, e o resto agrupado sem expor identificadores', async t => {

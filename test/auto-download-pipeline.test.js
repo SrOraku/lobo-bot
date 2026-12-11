@@ -64,6 +64,7 @@ function fixture(prefix = '$$') {
     '../services/universal-currency': { linkMessageWallet: async () => {} },
     '../games/gartic': { gartic: () => ({ guess: async () => null }) },
     '../progression/service': { progression: () => ({ touch() {}, refresh: () => [] }) },
+    '../economy/health': { economyHealth: () => ({ snapshot() {} }) },
     '../isolation/context': { run: (chat, callback) => callback() },
     // Cache de nomes vazio: o nome do grupo vem do banco ('Grupo de teste').
     '../utils/group-names': { groupNames: { nameOf: () => null, lookup() {} } },

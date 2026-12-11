@@ -11,6 +11,7 @@ const crypto = require('node:crypto');
 const context = require('../isolation/context');
 const { maskPhone } = require('./audit');
 const { PanelError } = require('./errors');
+const { createEconomyHealth } = require('../economy/health');
 
 const MAX_AMOUNT = 1_000_000;      // o mesmo limite por operação do applyDonation
 const RANK = 20;
@@ -59,6 +60,7 @@ function createEconomy({ db, checkGroup, issue = null } = {}) {
     };
   }
 
+  const healthOf = createEconomyHealth(db);
   function overview(rawJid) {
     const jid = checkGroup(rawJid);
     const stats = db.prepare('SELECT COUNT(*) AS wallets,TOTAL(balance) AS total,COALESCE(MAX(balance),0) AS richest FROM universal_wallets WHERE chat_jid=?').get(jid);
@@ -85,7 +87,10 @@ function createEconomy({ db, checkGroup, issue = null } = {}) {
       let d = {}; try { d = JSON.parse(row.details || '{}'); } catch { d = {}; }
       return { by: masked(row.actor), to: masked(d.target), amount: Number.isSafeInteger(d.amount) ? d.amount : null, after: Number.isSafeInteger(d.after) ? d.after : null, at: row.created_at };
     });
-    return { jid, stats: { wallets: stats.wallets, supply, richest: stats.richest, average: stats.wallets ? Math.round(supply / stats.wallets) : 0 }, ranking, transactions, movements, issuances, maxIssue: MAX_AMOUNT };
+    // Saúde econômica (só agregados). Se falhar, o resto da economia continua visível.
+    let health = null;
+    try { health = healthOf.report(jid, { days: 7 }); } catch { health = null; }
+    return { jid, stats: { wallets: stats.wallets, supply, richest: stats.richest, average: stats.wallets ? Math.round(supply / stats.wallets) : 0 }, ranking, transactions, movements, issuances, health, maxIssue: MAX_AMOUNT };
   }
 
   // ───────── domínio crítico "wok" ─────────
