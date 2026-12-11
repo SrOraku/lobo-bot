@@ -88,13 +88,16 @@ function createMissions(api, { now = Date.now } = {}) {
       const paid = db.prepare('SELECT COALESCE(sum(coin_reward),0) AS coins,COALESCE(sum(xp_reward),0) AS xp FROM mission_claims WHERE chat_jid=? AND user_jid=? AND period_key=? AND mission_id LIKE ?').get(chat, user, mission.periodKey, mission.period === 'daily' ? 'd-%' : 's-%');
       const coinLimit = mission.period === 'daily' ? LIMITS.dailyCoins : LIMITS.weeklyCoins;
       const xpLimit = mission.period === 'daily' ? LIMITS.dailyXP : LIMITS.weeklyXP;
-      if (paid.coins + mission.coins > coinLimit || paid.xp + mission.xp > xpLimit) throw error('MISSION_LIMIT', 'O limite de recompensas deste período já foi atingido.');
-      db.prepare('INSERT INTO mission_claims(chat_jid,user_jid,mission_id,period_key,event_id,coin_reward,xp_reward,claimed_at) VALUES(?,?,?,?,?,?,?,?)').run(chat, user, id, mission.periodKey, event, mission.coins, mission.xp, at);
-      api.addGold(user, mission.coins);
-      const xp = api.addXP(user, mission.xp);
+      // O teto do período é exato e não depende da ordem: paga o que falta até ele. Antes, com o catálogo maior que o teto,
+      // resgatar na ordem "errada" recusava a missão inteira e o jogador ficava abaixo do teto sem poder completá-lo.
+      const coins = Math.max(0, Math.min(mission.coins, coinLimit - paid.coins)), xpReward = Math.max(0, Math.min(mission.xp, xpLimit - paid.xp));
+      if (!coins && !xpReward) throw error('MISSION_LIMIT', 'O limite de recompensas deste período já foi atingido.');
+      db.prepare('INSERT INTO mission_claims(chat_jid,user_jid,mission_id,period_key,event_id,coin_reward,xp_reward,claimed_at) VALUES(?,?,?,?,?,?,?,?)').run(chat, user, id, mission.periodKey, event, coins, xpReward, at);
+      if (coins) api.addGold(user, coins);
+      const xp = api.addXP(user, xpReward);
       if (xp === null) throw error('MISSION_PROFILE', 'Não foi possível atualizar o perfil da missão.');
-      if (api.logGoldTransaction) api.logGoldTransaction('missions', user, mission.coins, `Missão ${mission.id} (${mission.periodKey})`);
-      return { duplicate: false, mission, coins: mission.coins, xp: mission.xp };
+      if (coins && api.logGoldTransaction) api.logGoldTransaction('missions', user, coins, `Missão ${mission.id} (${mission.periodKey})`);
+      return { duplicate: false, mission, coins, xp: xpReward, capped: coins < mission.coins || xpReward < mission.xp };
     })());
   }
   return { list, claim, record: input => recordGameEvent(db, input), periods };

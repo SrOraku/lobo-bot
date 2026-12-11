@@ -15,6 +15,12 @@ const MARKS = Object.freeze({
   estrela: Object.freeze({ emoji: '⭐', name: 'Estrela na testa' }),
 });
 const MUTATION_CHANCE = 0.03, WILD_MARK_CHANCE = 0.01;
+// Cada traço raro dá ao lobo uma habilidade passiva na coleta de materiais da Floresta Viva (só com o talento ativo).
+const PASSIVES = Object.freeze({
+  lunar: Object.freeze({ id: 'faro-lunar', name: 'Faro Lunar', description: 'na Lua Cheia, +1 material quando a coleta rende' }),
+  hetero: Object.freeze({ id: 'olhar-duplo', name: 'Olhar Duplo', description: 'segunda chance de achar cada material' }),
+  estrela: Object.freeze({ id: 'estrela-guia', name: 'Estrela-Guia', description: '+15 pontos de chance de achar material' }),
+});
 const STAGES = Object.freeze([
   Object.freeze({ id: 'filhote', name: 'Filhote', emoji: '🐾', from: 0 }),
   Object.freeze({ id: 'jovem', name: 'Jovem', emoji: '🐺', from: 2 * DAY }),
@@ -72,6 +78,7 @@ function phenotype({ genome, mark }) {
   return {
     coat: coatOf(genome.K, genome.A), eyes: eyesOf(genome.D, mark), size, soul,
     mark: mark ? { id: mark, ...MARKS[mark] } : null,
+    passive: mark && PASSIVES[mark] ? { mark, ...PASSIVES[mark] } : null,
     talent: { action: size.talent, label: TALENTS[size.talent], bonus: soul.id === 'selvagem' ? 0.3 : 0.2 },
     bondFactor: soul.id === 'leal' ? 1.5 : 1,
   };
@@ -125,6 +132,6 @@ function condition(wolf, at) {
 function pickName(rng) { return NAMES[Math.floor(draw(rng) * NAMES.length)]; }
 
 module.exports = {
-  HOUR, DAY, GENES, MARKS, STAGES, MUTATION_CHANCE,
+  HOUR, DAY, GENES, MARKS, PASSIVES, STAGES, MUTATION_CHANCE,
   wild, inherit, validGenome, phenotype, predict, stage, hunger, joy, bond, condition, pickName, ordered,
 };

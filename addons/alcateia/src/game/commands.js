@@ -9,7 +9,7 @@ import { warText } from './war-messages.js';
 
 const COMMANDS = new Set([
   'start', 'perfil', 'treino', 'formacao', 'ataque', 'rank', 'loja', 'comprar',
-  'clan', 'evento', 'admin', 'guerra', 'expedicao', 'oficina',
+  'clan', 'evento', 'admin', 'guerra', 'expedicao', 'oficina', 'mercado',
 ]);
 const BOOST_NAMES = { attack: 'Ataque', defense: 'Defesa', counter: 'Contra-ataque' };
 const ADMIN_ACTIONS = {
@@ -72,7 +72,8 @@ export function gameMenu(config) {
     ] },
     { title: '💰 TESOURO WOK COIN', lines: [
       `🛍️ ${p}loja [página] — curas, itens e boosts`, `💳 ${p}comprar ID — adquirir item`, `🌕 ${p}evento — recompensa lunar`,
-      `🏕️ ${p}expedicao — faróis cooperativos`, `🧰 ${p}oficina — fabricar suprimentos`,
+      `🏕️ ${p}expedicao — faróis cooperativos`, `🧰 ${p}oficina — suprimentos e itens de batalha`,
+      `🏪 ${p}mercado — comércio entre jogadores`,
       '💎 Uma carteira para lobisomens e RP.',
     ] },
     { title: '🏰 CLÃS E LIDERANÇA', lines: [
@@ -187,6 +188,13 @@ export function createGameCommandHandler({ service, backupManager, logger = cons
         chatId: ctx.chatId, isGroup: ctx.isGroup, isAdmin: ctx.isAdmin === true || ctx.isOwner === true, eventId: ctx.msg?.key?.id, now: started });
       const at = now();
       const prefix = ctx.config.prefix;
+      // Materiais da Floresta Viva que entraram na mochila RP nesta ação: uma linha ao fim da primeira resposta.
+      if (Array.isArray(result.arrived) && result.arrived.length) {
+        const note = '🌲 _Chegaram da Floresta Viva para a sua mochila RP:_ ' + result.arrived.map(item => `${item.name} ×${item.qty}`).join(' • ');
+        const reply = ctx.reply.bind(ctx);
+        let pending = true;
+        ctx = { ...ctx, reply: (text, ...rest) => { const out = pending && typeof text === 'string' ? text + '\n\n' + note : text; pending = false; return reply(out, ...rest); } };
+      }
 
       switch (result.type) {
         case 'field-report':

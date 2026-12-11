@@ -4,12 +4,15 @@ const { randomInt } = require('node:crypto');
 const context = require('../isolation/context');
 const model = require('./model');
 const { moonPhase } = require('../wolves/moon-phase');
-const { periods } = require('../missions/service');
+const { periods, recordGameEvent } = require('../missions/service');
 const { canonicalPlayer } = require('../services/player-identity');
-const { companionPerk } = require('../lineage/service');
+const { companionPerk, companionPassive } = require('../lineage/service');
 
 const DAILY_COIN_CAP = 150;
 const CHRONICLE_LIMIT = 40;
+// Materiais por jogador, por dia e por chat (a galhada do Cervo Branco não conta: ela é única por aparição).
+const MATERIAL_DAILY_CAP = 10;
+const STASH_LIMIT = 999;
 
 function error(code, message, extra = {}) { return Object.assign(new Error(message), { code, ...extra }); }
 function rawDatabase(db) { return db?.[Symbol.for('lobo.rawDatabase')] || db; }
@@ -64,6 +67,33 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
     return { state: result.state, at, rain: result.steps ? 0 : row.rain, events: result.events, created: false };
   }
   const save = (chat, state) => db.prepare('UPDATE forest_state SET state=? WHERE chat_jid=?').run(JSON.stringify(state), chat);
+  const materialsReady = (() => { let ready; return () => (ready ??= Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='material_stash'").get())); })();
+  // Guarda o que a ação rendeu no armazém do jogador (dentro da transação da ação). Respeita o teto diário e o limite do armazém.
+  function gather(chat, user, event, found, day, at, { daily = true } = {}) {
+    if (!materialsReady() || !found.length) return { kept: [], capped: false, full: false };
+    let room = daily ? Math.max(0, MATERIAL_DAILY_CAP - db.prepare("SELECT COALESCE(sum(qty),0) AS qty FROM forest_harvest WHERE chat_jid=? AND user_jid=? AND day_key=? AND item<>'galhada'").get(chat, user, day).qty) : Infinity;
+    const kept = [];
+    let capped = false, full = false;
+    for (const { item, qty } of found) {
+      if (!model.MATERIALS[item]) continue;
+      const stored = db.prepare('SELECT qty FROM material_stash WHERE chat_jid=? AND wallet_jid=? AND item=?').get(chat, user, item)?.qty || 0;
+      const take = Math.min(qty, room, STASH_LIMIT - stored);
+      if (take < qty) { if (room < qty) capped = true; else full = true; }
+      if (take <= 0) continue;
+      room -= take;
+      db.prepare('INSERT INTO forest_harvest(chat_jid,event_id,user_jid,item,qty,day_key,at) VALUES(?,?,?,?,?,?,?)').run(chat, event, user, item, take, day, at);
+      db.prepare('INSERT INTO material_stash(chat_jid,wallet_jid,item,qty,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(chat_jid,wallet_jid,item) DO UPDATE SET qty=qty+excluded.qty,updated_at=excluded.updated_at')
+        .run(chat, user, item, take, at);
+      kept.push({ item, qty: take });
+    }
+    return { kept, capped, full };
+  }
+  // O que ainda está no armazém, esperando a próxima ação do jogador na Cidade RP.
+  function stash(chat, original) {
+    const id = context.chatId(chat), user = identity(id, original);
+    if (!materialsReady()) return [];
+    return db.prepare('SELECT item,qty FROM material_stash WHERE chat_jid=? AND wallet_jid=? ORDER BY item').all(id, user);
+  }
   const legendActive = (state, at) => Boolean(state.legend && !state.legend.by && state.legend.until > at);
 
   function snapshot(chat) {
@@ -121,17 +151,22 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
       const offered = helper ? Math.round(prize.coins * (1 + helper.bonus)) : prize.coins;
       const applied = model.applyAction(before, kind, at);
       const day = periods(at).day;
+      // Coleta: sorteada depois da recompensa (a ordem dos sorteios da recompensa não muda) e com o estado de ANTES da ação.
+      const passive = companionPassive(db, id, user, at);
+      const harvest = gather(id, user, event, model.harvest(kind, before, at, random, passive?.mark || null), day, at);
       const earned = db.prepare("SELECT COALESCE(sum(coins),0) AS coins FROM forest_actions WHERE chat_jid=? AND user_jid=? AND day_key=? AND kind<>'avistar'").get(id, user, day).coins;
       const coins = Math.max(0, Math.min(offered, DAILY_COIN_CAP - earned));
       const label = cleanName(name);
       db.prepare('INSERT INTO forest_actions(chat_jid,event_id,user_jid,name,kind,coins,xp,karma,day_key,at) VALUES(?,?,?,?,?,?,?,?,?,?)')
         .run(id, event, user, label, kind, coins, prize.xp, prize.karma, day, at);
       pay(user, profile, coins, prize.xp, 'Floresta Viva: ' + kind);
+      recordGameEvent(db, { chat: id, user, event, kind: 'forest_action', at });
       save(id, applied.state);
       const events = applied.events.map(item => ({ ...item, actor: label }));
       write(id, events);
       const score = model.health(applied.state);
       return { kind, coins, xp: prize.xp, karma: prize.karma, capped: coins < offered, scarcity: Boolean(prize.scarcity), moonBonus: Boolean(prize.moonBonus), companion: helper,
+        materials: harvest.kept, materialsCapped: harvest.capped, stashFull: harvest.full, passive: harvest.kept.length ? passive : null,
         before, after: applied.state, health: score, status: model.status(score), events: [...loaded.events, ...events],
         dailyLeft: DAILY_COIN_CAP - earned - coins, cooldown: model.ACTIONS[kind].cooldown };
     })());
@@ -150,10 +185,11 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
       db.prepare('INSERT INTO forest_actions(chat_jid,event_id,user_jid,name,kind,coins,xp,karma,day_key,at) VALUES(?,?,?,?,?,?,?,?,?,?)')
         .run(id, event, user, label, 'avistar', prize.coins, prize.xp, prize.karma, periods(loaded.at).day, loaded.at);
       pay(user, profile, prize.coins, prize.xp, 'Floresta Viva: Cervo Branco');
+      const relic = gather(id, user, event, [{ item: 'galhada', qty: 1 }], periods(loaded.at).day, loaded.at, { daily: false });
       save(id, { ...loaded.state, legend: { ...legend, by: label } });
       const events = [{ kind: 'avistamento', at: loaded.at, actor: label }];
       write(id, events);
-      return { ...prize, legend, events: [...loaded.events, ...events] };
+      return { ...prize, legend, materials: relic.kept, events: [...loaded.events, ...events] };
     })());
   }
 
@@ -184,7 +220,7 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
       FROM forest_actions a WHERE chat_jid=? GROUP BY user_jid ORDER BY karma DESC, actions DESC LIMIT ?`).all(id, limit);
   }
 
-  return { snapshot, forecast, trails, act, sight, welcome, chronicle, guardians };
+  return { snapshot, forecast, trails, act, sight, welcome, chronicle, guardians, stash };
 }
 
-module.exports = { createForest, rain, DAILY_COIN_CAP, CHRONICLE_LIMIT };
+module.exports = { createForest, rain, DAILY_COIN_CAP, CHRONICLE_LIMIT, MATERIAL_DAILY_CAP, STASH_LIMIT };

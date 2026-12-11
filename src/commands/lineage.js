@@ -21,7 +21,7 @@ function profile(wolf) {
     `${badge(wolf)} • 🧬 Geração ${mono(wolf.generation)}`,
     `${life.emoji} *${life.name}* • 🕰️ ${mono(age(life.age))}${life.next ? ` — _${life.next.name.toLowerCase()} em_ ${mono(age(life.nextIn))}` : ''}`,
     `${traits.coat.emoji} *Pelagem:* ${traits.coat.name} • ${traits.eyes.emoji} *Olhos:* ${traits.eyes.name}\n📏 *Porte:* ${traits.size.name} • 💫 *Alma:* ${traits.soul.name}`,
-    ...(traits.mark ? [`✨ *Traço raro:* ${traits.mark.emoji} ${traits.mark.name}`] : []),
+    ...(traits.mark ? [`✨ *Traço raro:* ${traits.mark.emoji} ${traits.mark.name}${traits.passive ? `\n🔮 *Habilidade:* ${traits.passive.name} — _${traits.passive.description} (coleta da Floresta Viva, com o talento ativo)_` : ''}`] : []),
     `🍖 *Fome* ${progress(state.hunger, 100, 8)} ${mono(state.hunger + '%')}\n🎾 *Alegria* ${progress(state.joy, 100, 8)} ${mono(state.joy + '%')}\n💞 *Vínculo* ${progress(state.bond, 100, 8)} ${mono(state.bond + '/100')} — ${state.mood}`,
     `🎯 *Talento:* ${traits.talent.label} +${Math.round(traits.talent.bonus * 100)}% na Floresta Viva — ${state.talentActive ? '✅ ativo' : '⏸️ ' + state.talentBlocked}`,
   ];

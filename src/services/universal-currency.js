@@ -10,6 +10,33 @@ function valid(value) {
 function account(db,chat,jid) {
   return db.prepare('SELECT wallet_jid FROM universal_wallet_aliases WHERE chat_jid=? AND user_jid=?').get(chat,jid)?.wallet_jid || jid;
 }
+// Armazém de materiais da Floresta Viva (migração 031). Indexado por todos os identificadores do jogador (telefone,
+// LID e a própria carteira), porque o jogo identifica pelo telefone e a floresta pela carteira.
+const stashReady=new WeakMap();
+function hasStash(db) {
+  if(!stashReady.has(db))stashReady.set(db,Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='material_stash'").get()));
+  return stashReady.get(db);
+}
+function loadStash(db,chat) {
+  if(!hasStash(db))return undefined;
+  const rows=db.prepare(`SELECT a.user_jid AS jid,s.item,s.qty FROM material_stash s JOIN universal_wallet_aliases a ON a.chat_jid=s.chat_jid AND a.wallet_jid=s.wallet_jid WHERE s.chat_jid=?
+    UNION SELECT s.wallet_jid AS jid,s.item,s.qty FROM material_stash s WHERE s.chat_jid=?`).all(chat,chat);
+  if(!rows.length)return undefined;
+  const stash={};
+  for(const row of rows)(stash[row.jid]??={})[row.item]=row.qty;
+  return stash;
+}
+function settleStash(db,chat,delivered) {
+  if(!delivered)return;
+  if(!hasStash(db)||typeof delivered.jid!=='string'||!delivered.items||typeof delivered.items!=='object')throw Error('Entrega de materiais inválida.');
+  const wallet=account(db,chat,delivered.jid);
+  for(const [item,qty] of Object.entries(delivered.items)) {
+    const stored=db.prepare('SELECT qty FROM material_stash WHERE chat_jid=? AND wallet_jid=? AND item=?').get(chat,wallet,item)?.qty||0;
+    if(!Number.isSafeInteger(qty)||qty<1||qty>stored)throw Error('Entrega de materiais maior que o armazém.');
+    if(qty===stored)db.prepare('DELETE FROM material_stash WHERE chat_jid=? AND wallet_jid=? AND item=?').run(chat,wallet,item);
+    else db.prepare('UPDATE material_stash SET qty=qty-?,updated_at=? WHERE chat_jid=? AND wallet_jid=? AND item=?').run(qty,Date.now(),chat,wallet,item);
+  }
+}
 function balance(db,chat,jid) {
   return db.prepare('SELECT balance FROM universal_wallets WHERE chat_jid=? AND wallet_jid=?').get(chat,account(db,chat,jid))?.balance;
 }
@@ -89,6 +116,8 @@ function attachUniversalStore(store,api) {
           game.universalModifiers[player.jid]={day:require('../config/expansion').dateParts(Date.now()).day,...Object.fromEntries(effects.map(e=>[e.type,e.multiplier]))};
           player.economicShieldUntil=effects.find(e=>e.type==='economicShield')?.expires_at || 0;
         }
+        const stash=loadStash(db,chat);
+        if(stash)game.universalStash=stash;
         const receipts = {
           seen: (actor, event) => Boolean(db.prepare('SELECT 1 FROM alcateia_action_receipts WHERE chat_jid=? AND actor_jid=? AND event_id=?').get(chat, actor, event)),
           save: (actor, event, command, at) => db.prepare('INSERT INTO alcateia_action_receipts VALUES(?,?,?,?,?)').run(chat, actor, event, command, at),
@@ -99,6 +128,9 @@ function attachUniversalStore(store,api) {
           for(const event of result.missionEvents)require('../missions/service').recordGameEvent(db,{...event,chat});
           delete result.missionEvents;
         }
+        settleStash(db,chat,game.universalDelivered);
+        delete game.universalStash;
+        delete game.universalDelivered;
         delete game.universalBalances;
         delete game.universalModifiers;
         const table=prefixFor(chat)+'users';
