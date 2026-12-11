@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { privatePaths } = require('../src/utils/safe-os');
 
 const MB = 1024 * 1024;
 const ROOT = path.resolve(__dirname, '..');
@@ -27,7 +28,7 @@ const short = sha => (typeof sha === 'string' && /^[0-9a-f]{7,40}$/.test(sha) ? 
 // Texto de erro vindo de arquivos do servidor: sem caminhos da máquina, sem controle, curto.
 function clean(text, root, max = 200) {
   let value = String(text ?? '');
-  for (const [from, to] of [[root, '<raiz>'], [os.homedir(), '~'], [os.tmpdir(), '<tmp>']]) if (from && from.length > 1) value = value.split(from).join(to);
+  for (const [from, to] of privatePaths(root)) value = value.split(from).join(to);
   value = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
@@ -169,6 +170,11 @@ function diagnose({ root = ROOT, env = process.env, node = process.versions.node
   }
   const db = stat(path.join(root, 'data/lobo.db'));
   if (db) line(`  ✅ data/lobo.db • ${(db.size / MB).toFixed(1)} MB`);
+  // Chave da API Bronxys: só se existe e de onde vem; o conteúdo nunca é lido.
+  const keyFile = stat(path.join(root, 'data/bronxys-api-key'));
+  line(String(env.BRONXYS_API_KEY || '').trim() ? '  ✅ chave da API Bronxys • variável BRONXYS_API_KEY (sobrevive a reinstalar a pasta)'
+    : keyFile?.isFile() ? '  ✅ chave da API Bronxys • arquivo privado data/bronxys-api-key (some se a pasta do bot for recriada)'
+      : '  — chave da API Bronxys • não configurada (use !apibronxys chave SUA_CHAVE ou BRONXYS_API_KEY)');
 
   line();
   line(problems.length ? `⚠️  ${problems.length} ponto(s) de atenção encontrado(s) acima.` : '✅ Nenhum problema encontrado.');
