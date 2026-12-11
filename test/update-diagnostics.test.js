@@ -58,15 +58,15 @@ test('nos testes críticos a falha diz quais testes reprovaram, sem vazar o text
 });
 
 test('erro sem código conhecido mostra o motivo real (primeira linha, filtrada) em vez de só "não consegui concluir"', () => {
-  const os = require('node:os');
+  const os = require('node:os'), home = require('../src/utils/safe-os').homeDir(); // os.homedir() lança erro em contêiner sem HOME nem passwd
   const d = describeFailure(new Error('Manifesto de atualização inválido.'), 'consulta ao GitHub');
   assert.equal(d.code, 'UPDATE_FAILED'); assert.equal(d.reason, 'Não consegui concluir esta etapa.');
   assert.equal(d.detail, 'Manifesto de atualização inválido.');
   // Só a primeira linha, sem caminhos da máquina, sem segredos, sem controle e no máximo 200 caracteres.
-  const dirty = new Error(`falhou em ${os.homedir()}/lobo e ${os.tmpdir()}/stage token=abc123 senha: hunter2\nsegunda linha com segredo-privado\u0007${'x'.repeat(400)}`);
+  const dirty = new Error(`falhou em ${home}/lobo e ${os.tmpdir()}/stage token=abc123 senha: hunter2\nsegunda linha com segredo-privado\u0007${'x'.repeat(400)}`);
   const clean = describeFailure(dirty, 'consulta ao GitHub').detail;
   assert.ok(clean.length <= 200 && !clean.includes('\n'), 'uma linha, até 200 caracteres');
-  assert.ok(!clean.includes(os.homedir() + '/') && !clean.includes('abc123') && !clean.includes('hunter2') && !clean.includes('segredo-privado'), clean);
+  assert.ok((home.length < 2 || !clean.includes(home + '/')) && !clean.includes('abc123') && !clean.includes('hunter2') && !clean.includes('segredo-privado'), clean);
   assert.match(clean, /token=\*\*\*/);
 });
 
@@ -119,6 +119,7 @@ test('diagnóstico da instalação: mostra versão, causa da última falha e res
     put('.env', 'BOT_OWNER=5543999999999\nSEGREDO_DA_LICENCA=nao-pode-aparecer\n');
     put('sessions/creds.json', '{"noiseKey":"SEGREDO_DA_SESSAO"}');
     put('data/lobo.db', 'banco de teste');
+    put('data/bronxys-api-key', 'SEGREDO_DA_BRONXYS');
     put('updates/state.json', JSON.stringify({ at: '2026-12-08T21:16:36.798Z', sha: 'a'.repeat(40), integrity: 'UNSIGNED_DEVELOPMENT_MODE', files: ['src/index.js'] }));
     put('updates/apply-journal.json', '{}');
     put('updates/last-error.json', JSON.stringify({ at: '2026-12-09T02:26:00Z', stage: 'testes críticos', code: 'UPDATE_FAILED', reason: `falhou em ${root}/updates/stage-1` }));
@@ -132,14 +133,33 @@ test('diagnóstico da instalação: mostra versão, causa da última falha e res
     assert.match(text, /commit aaaaaaa/); assert.match(text, /integridade UNSIGNED_DEVELOPMENT_MODE/);
     assert.match(text, /atualização interrompida/);
     assert.match(text, /etapa "testes críticos", código UPDATE_FAILED/); assert.match(text, /<raiz>\/updates\/stage-1/); assert.doesNotMatch(text, new RegExp(root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.match(text, /chave da API Bronxys • arquivo privado data\/bronxys-api-key/);
     assert.match(text, /Teste reprovado: test\/exemplo\.test\.js:12 › teste que reprovou — a lista tem de existir \(0\)/);
     assert.match(text, /Suspeita de falta de memória/); assert.match(text, /LOBO_TEST_CONCURRENCY/);
     assert.match(text, /3 arquivos no manifesto: 1 conferem • 1 diferentes • 1 ausentes • 2 fora do manifesto/); assert.match(text, /\+ src\/residuo-antigo\.js/);
     assert.ok(problems.length >= 5, `pontos de atenção: ${problems.length}`);
     // segredos: só a existência; nada do conteúdo
     assert.doesNotMatch(text, /SEGREDO|5543999999999|nao-pode-aparecer|noiseKey/); assert.match(text, /✅ configuração \(\.env\)/);
+    assert.match(diagnose({ root, env: { BRONXYS_API_KEY: 'SEGREDO_DO_AMBIENTE' }, node: '24.18.0' }).text, /variável BRONXYS_API_KEY/);
+    assert.doesNotMatch(diagnose({ root, env: { BRONXYS_API_KEY: 'SEGREDO_DO_AMBIENTE' }, node: '24.18.0' }).text, /SEGREDO/);
     // somente leitura
     const after = fs.readdirSync(root, { recursive: true }).sort().map(name => { const file = path.join(root, name); return fs.statSync(file).isFile() ? `${name}:${hash(fs.readFileSync(file))}` : name; });
     assert.deepEqual(after, before, 'o diagnóstico não pode alterar a instalação');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('diagnóstico e mensagem de falha não quebram quando o sistema não informa o diretório do usuário (contêiner com uid numérico)', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), original = os.homedir;
+  const { diagnose } = require('../scripts/diagnostico-instalacao');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-diag-nohome-'));
+  try {
+    fs.mkdirSync(path.join(root, 'updates'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'lobo-bot', version: '1.0.0' }));
+    fs.writeFileSync(path.join(root, 'updates', 'last-error.json'), JSON.stringify({ at: '2026-12-11T08:07:00Z', stage: 'testes críticos', code: 'TESTS_FAILED', reason: `falhou em ${root}/updates/stage-1` }));
+    os.homedir = () => { throw Object.assign(new Error('A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)'), { code: 'ERR_SYSTEM_ERROR' }); };
+    const detail = describeFailure(new Error(`Manifesto inválido em ${root}/x token=abc123`), 'consulta ao GitHub').detail;
+    assert.match(detail, /Manifesto inválido/); assert.doesNotMatch(detail, /abc123/);
+    const { text } = diagnose({ root, env: {}, node: '24.18.0' });
+    assert.match(text, /etapa "testes críticos", código TESTS_FAILED/); assert.match(text, /<raiz>\/updates\/stage-1/);
+  } finally { os.homedir = original; fs.rmSync(root, { recursive: true, force: true }); }
 });

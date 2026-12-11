@@ -21,6 +21,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { privatePaths } = require('../src/utils/safe-os');
 
 const ROOT = path.resolve(__dirname, '..');
 const GUARD = './test/support/stdout-guard.js';
@@ -62,9 +63,12 @@ function readCgroup() {
 }
 
 // ── mensagens seguras (sem caminhos da máquina, sem segredos) ──
+// os.homedir() lança erro sem HOME e sem entrada no /etc/passwd (contêiner com uid numérico): por isso o helper seguro. Antes, isso
+// derrubava o reporter antes de registrar a falha e o relatório saía sem o teste que reprovou.
 function clean(text, root = process.cwd()) {
-  return String(text ?? '').split('\n').map(line => line.trim()).filter(Boolean).slice(0, 3).join(' ⏎ ')
-    .split(root).join('<raiz>').split(os.homedir()).join('~').split(os.tmpdir()).join('<tmp>')
+  let line = String(text ?? '').split('\n').map(item => item.trim()).filter(Boolean).slice(0, 3).join(' ⏎ ');
+  for (const [from, to] of privatePaths(root)) line = line.split(from).join(to);
+  return line
     .replace(/((?:key|token|secret|senha|password|authorization)\s*[=:]\s*)\S+/gi, '$1***')
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 300);
 }

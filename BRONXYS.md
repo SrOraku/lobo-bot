@@ -40,6 +40,17 @@ O código público não inclui chave de API. O bot lê `BRONXYS_API_KEY` do ambi
 
 O arquivo privado é lido automaticamente em cada início, inclusive após reconectar ou trocar a conta do WhatsApp. Configure uma vez e preserve `data/` ao atualizar por Git. Se recebeu um pacote privado de configuração, extraia-o na raiz do bot (junto de `package.json`); ele coloca a chave em `data/bronxys-api-key`. Esse pacote não deve ser publicado. Uma `BRONXYS_API_KEY` preenchida no painel ou `.env` tem prioridade sobre o arquivo; um valor composto somente de espaços é tratado como vazio.
 
+### A chave sumiu depois de atualizar, reinstalar ou reconectar?
+
+O bot não apaga o arquivo da chave: nem a atualização pelo WhatsApp (que protege `data/`), nem a reconexão do WhatsApp mexem em `data/bronxys-api-key`. Se ela some, é porque a **pasta do bot foi recriada** (por exemplo, reinstalar o servidor ou apagar tudo e clonar de novo pelo Git Clone da hospedagem): tudo que fica fora do Git (`data/`, `.env`, `sessions/`) vai junto. Para a chave não depender da pasta, guarde-a **no painel da hospedagem**, que sobrevive a reinstalar:
+
+1. No painel, abra a configuração de inicialização e coloque no campo **EXTRA** exatamente `export BRONXYS_API_KEY=SUA_CHAVE` (um único comando, sem aspas e sem `;`).
+2. Reinicie o servidor. O bot lê `BRONXYS_API_KEY` do ambiente antes de olhar o arquivo, então `!apibronxys chave` deixa de ser necessário.
+
+**A chave nunca deve ir para o GitHub:** o repositório é público e qualquer pessoa poderia gastar a sua cota. Por isso ela não vem no código.
+
+Como conferir sem ver a chave: o cabeçalho do console quando o bot fica no ar mostra `🔑 Bronxys ✔ variável de ambiente` (ou `✔ arquivo privado`, ou `✖ não configurada`); `!apibronxys status` informa a origem e, no arquivo privado, quando foi salva; `node scripts/diagnostico-instalacao.js` (campo EXTRA) lista a mesma informação. A forma `export … ` no EXTRA foi simulada numa linha de inicialização igual à da Bronxys (`if [[ ${MODULES} == 1 ]]; then npm i; fi; ${EXTRA}; ${START}`); não foi testada no servidor real.
+
 No privado do bot, um dono cadastrado pode usar:
 
 - `!apibronxys status` — informa se há configuração, sem mostrar a chave nem consumir a API.

@@ -8,6 +8,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const semver = require('semver');
 const { githubSnapshot, remoteHead, managedPath, ROOT_FILES, ROOT_DIRS } = require('./source');
+const { privatePaths } = require('../utils/safe-os');
 const execute = promisify(execFile);
 const MiB = 1024 * 1024;
 const MAX_UPDATE_BYTES = 96 * MiB;      // soma dos arquivos baixados (o limite antigo, 15 MiB, travava o crescimento do projeto)
@@ -26,7 +27,7 @@ const shortSha = sha => /^[a-f0-9]{40}$/.test(sha || '') ? sha.slice(0, 7) : nul
 // Texto de diagnóstico seguro: uma linha, sem caminhos da máquina, sem segredos, sem controle.
 function safeText(value, root = DEFAULT_ROOT) {
   let text = String(value ?? '').split('\n')[0];
-  for (const [from, to] of [[root, '<raiz>'], [os.homedir(), '~'], [os.tmpdir(), '<tmp>']]) if (from && from.length > 1) text = text.split(from).join(to);
+  for (const [from, to] of privatePaths(root)) text = text.split(from).join(to);
   return text.replace(/((?:key|token|secret|senha|password|authorization)\s*[=:]\s*)\S+/gi, '$1***').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 200);
 }
 

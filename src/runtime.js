@@ -65,6 +65,7 @@ let commonReady = null, pairingNumberPromise = null, shuttingDown = false;
 const announceOnline = require('./connection/online-notice').createOnlineNotice({
   print: text => terminal.interactive(text), logConnection, groupNames, config,
   commandsCount: () => require('./commands/menu').getCatalog().length,
+  bronxysKey: () => require('./integrations/bronxys/key').describe(),
 });
 const configuredReconnect = config.getNumber('MAX_RECONNECT');
 const MAX_RECONNECT = Number.isInteger(configuredReconnect) ? Math.max(0, Math.min(100, configuredReconnect)) : 10;

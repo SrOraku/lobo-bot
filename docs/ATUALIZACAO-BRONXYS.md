@@ -58,6 +58,16 @@ Se aparecer erro, envie `!atualizar diagnostico` e me mande o resultado.
 
 **O que foi e o que não foi testado:** reproduzi a falha e a correção com o código real do atualizador antigo (`194a126`), numa instalação git com o limite 500→2000 editado à mão, banco SQLite com saldo, sessão e `.env`: com a main anterior dá exatamente a sua mensagem; com a correção, 485 de 485 arquivos idênticos, dados intactos, atualizador novo instalado. Também rodei a suíte inteira no Node 24.18.0 com `npm ci --omit=dev` e `.git` acima da pasta de preparo (1574 ok, 0 falhas). **Nada disso foi executado na Bronxys real.**
 
+## Falhou em "testes críticos" com `TESTS_FAILED` só em `test-runner-stdout.test.js` (11/12/2026)
+
+**Sintoma:** `!atualizar diagnostico` mostra `TESTS_FAILED` com 1576 testes ok e 1 falha: `test/test-runner-stdout.test.js › executor: aponta o teste que falhou, o motivo e o arquivo que nem carregou — Cannot read properties of undefined (reading 'name')`. Nada foi aplicado.
+
+**Causa raiz (reproduzida):** o executor de testes (`scripts/run-tests.js`) esconde caminhos da máquina nas mensagens chamando `os.homedir()`. Quando o servidor não tem `HOME` e o usuário do processo não tem entrada no `/etc/passwd` (contêiner iniciado com um uid numérico), `os.homedir()` **lança** `ERR_SYSTEM_ERROR (uv_os_homedir ENOENT)`. O teste em questão roda o executor num ambiente reduzido (só `PATH`, de propósito, para provar que segredos não chegam aos testes), então lá `os.homedir()` lançava; o relatório saía sem o teste que reprovou e a verificação acusava o erro acima. O mesmo `os.homedir()` sem proteção existia em `safeText()` (a mensagem de falha do próprio atualizador) e no diagnóstico da instalação: numa hospedagem assim, a explicação de uma falha viraria outra falha.
+
+**Correção:** um único ajudante (`src/utils/safe-os.js`) lê o diretório do usuário e o temporário sem nunca lançar erro, ignora vazio e `/` (trocar `/` estragaria o texto inteiro) e é usado nos três lugares. Há testes de regressão que reproduzem o erro em qualquer máquina, inclusive uma execução aninhada do executor com `os.homedir()` quebrado.
+
+**O que foi e o que não foi testado:** reproduzi a falha com o Node 24.18.0 exato do seu relatório, rodando como um usuário sem entrada no passwd e sem `HOME`: antes da correção o teste reprovava com a mesma mensagem; depois, os 14 testes do arquivo passam. Desfazendo só a correção, os 3 testes novos reprovam. **Não** rodei na Bronxys: a causa na sua hospedagem é a explicação que melhor combina com o sintoma (reproduzi o efeito, não vi o `/etc/passwd` do seu servidor).
+
 ## Falhou na "consulta ao GitHub" com `UPDATE_FAILED` (limite de 500 arquivos do atualizador antigo)
 (limite de 500 arquivos do atualizador antigo)
 

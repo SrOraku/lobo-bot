@@ -192,3 +192,25 @@ test('primeira conexão mostra o cabeçalho; reconexões mostram só uma linha',
     assert.match(out[0], /Matilha Bot {2}• {2}ONLINE/); assert.match(out[0], /Conta {5}—/); assert.match(out[0], /Grupos {4}—/); assert.match(out[0], /Comandos {2}— {2}• {2}prefixo #/);
   }
 });
+
+test('cabeçalho mostra o estado da chave da API Bronxys (nunca o valor) e a linha some quando o estado não é informado', async () => {
+  const sem = plainStyle.banner({ account: '5543999990769@s.whatsapp.net', groups: 1, commands: 2, prefix: '!', startedAt: T });
+  assert.doesNotMatch(sem, /Bronxys/, 'sem estado informado, o cabeçalho continua igual ao de antes');
+  const row = state => plainStyle.banner({ account: '5543999990769@s.whatsapp.net', groups: 1, commands: 2, prefix: '!', startedAt: T, bronxys: state }).split('\n').find(line => line.includes('Bronxys'));
+  assert.equal(row({ configured: true, origin: 'arquivo' }), '  🔑 Bronxys   ✔ arquivo privado');
+  assert.equal(row({ configured: true, origin: 'ambiente' }), '  🔑 Bronxys   ✔ variável de ambiente');
+  assert.equal(row({ configured: false, origin: 'ausente' }), '  🔑 Bronxys   ✖ não configurada');
+  assert.match(row({ configured: false, origin: 'ilegivel' }), /ilegível/);
+  assert.ok(widest([plainStyle.banner({ bronxys: { configured: false, origin: 'ausente' }, startedAt: T })]) <= ui.WIDTH);
+
+  const { createOnlineNotice } = require('../src/connection/online-notice');
+  const config = { get: key => ({ BOT_NAME: 'padrão', PREFIX: '!' }[key]), DEFAULTS: { BOT_NAME: 'padrão' } };
+  for (const [bronxysKey, expected] of [[() => ({ configured: true, origin: 'arquivo', savedAt: '2026-12-08T21:16:00.000Z' }), /Bronxys {3}✔ arquivo privado/], [() => { throw Error('leitura falhou'); }, /^(?![\s\S]*Bronxys)/], [undefined, /^(?![\s\S]*Bronxys)/]]) {
+    const out = [];
+    await createOnlineNotice({ print: text => out.push(text), logConnection: () => {}, config, wait: 20, now: () => T, color: () => false, groupNames: { prime: () => Promise.resolve(1) }, commandsCount: () => 3, ...(bronxysKey ? { bronxysKey } : {}) })({}, { id: '5543999990769@s.whatsapp.net' });
+    assert.match(out[0], expected);
+    assert.doesNotMatch(out[0], /2026-12-08|savedAt/, 'só o estado, sem dados internos');
+  }
+  const runtime = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/runtime.js'), 'utf8');
+  assert.match(runtime, /bronxysKey: \(\) => require\('\.\/integrations\/bronxys\/key'\)\.describe\(\)/, 'o runtime liga o cabeçalho ao estado real da chave');
+});
