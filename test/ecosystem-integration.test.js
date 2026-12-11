@@ -219,3 +219,158 @@ test('telas da floresta mostram coleta, armazém e habilidade sem expor dados de
   await handlers.panel(sock, { ...ctx, sender: FRIEND });
   assert.doesNotMatch(sent.at(-1), /No armazém/, 'cada um vê só o próprio armazém');
 });
+
+// ── Fase 2: conquistas com dados reais, saúde econômica, !jornada e !saudewok ──
+const { createProgression } = require('../src/progression/service');
+const { SHOP_ITEMS } = require('../src/economy/shop-catalog');
+const { createEconomyHealth, gini, dayOf } = require('../src/economy/health');
+const ecosystemCommands = require('../src/commands/ecosystem');
+
+test('conquistas: as quatro que nunca destravavam e as do ecossistema usam dados reais, uma única vez', async t => {
+  const f = await fixture(t);
+  const progress = createProgression(f.api, { now: f.now });
+  const WATCHED = ['sobrevivente', 'negociante', 'explorador', 'intocavel', 'guardiao_floresta', 'testemunha', 'artesao', 'faroleiro'];
+  const unlocked = (chat = CHAT, jid = USER) => context.run(chat, () => progress.refresh(chat, jid).map(item => item.id).filter(id => WATCHED.includes(id)));
+  const inChat = (chat, fn) => context.run(chat, () => fn(f.api.db));
+  assert.deepEqual(unlocked(), []);
+  // Sobrevivente: vencer com 1 a 10 lobos vivos. Vitória folgada ou derrota não contam.
+  inChat(CHAT, db => {
+    const battle = db.prepare('INSERT INTO battle_log(attacker,defender,attacker_wolves_after,defender_wolves_after,result) VALUES(?,?,?,?,?)');
+    battle.run(USER, FRIEND, 25, 0, 'attacker');
+    battle.run(FRIEND, USER, 3, 6, 'attacker');
+  });
+  assert.deepEqual(unlocked(), []);
+  inChat(CHAT, db => db.prepare('INSERT INTO battle_log(attacker,defender,attacker_wolves_after,defender_wolves_after,result) VALUES(?,?,?,?,?)').run(FRIEND, USER, 0, 7, 'defender'));
+  assert.deepEqual(unlocked(), ['sobrevivente']);
+  // Compras e escudos vêm do registro da loja WoK, só deste chat.
+  const shield = SHOP_ITEMS.find(item => item.effect === 'shield'), plain = SHOP_ITEMS.find(item => item.effect !== 'shield');
+  const buy = (chat, item, times) => inChat(chat, db => { for (let i = 0; i < times; i++) db.prepare('INSERT INTO gold_transactions(from_jid,to_jid,amount,reason) VALUES(?,?,?,?)').run(USER, 'shop', 10, 'Compra: ' + item.id); });
+  buy(OTHER_CHAT, shield, 12);
+  assert.deepEqual(unlocked(), [], 'compras de outro grupo não contam aqui');
+  buy(CHAT, shield, 5); buy(CHAT, plain, 4);
+  assert.deepEqual(unlocked(), ['intocavel']);
+  buy(CHAT, plain, 1);
+  assert.deepEqual(unlocked(), ['negociante']);
+  // Missões resgatadas, karma, avistamento, fabricações e expedições.
+  const claim = f.raw.prepare('INSERT INTO mission_claims VALUES(?,?,?,?,?,?,?,?)');
+  for (let i = 0; i < 49; i++) claim.run(CHAT, USER, 'm' + i, 'p', 'claim-' + i, 0, 0, START);
+  const forestRow = f.raw.prepare('INSERT INTO forest_actions(chat_jid,event_id,user_jid,name,kind,coins,xp,karma,day_key,at) VALUES(?,?,?,?,?,?,?,?,?,?)');
+  forestRow.run(CHAT, 'f1', USER, 'Lobo', 'plantar', 0, 0, 20, '2026-11-23', START);
+  forestRow.run(CHAT, 'f2', USER, 'Lobo', 'cacar', 0, 0, -5, '2026-11-23', START);
+  const craft = f.raw.prepare('INSERT INTO mission_events VALUES(?,?,?,?,?,?,?,?)');
+  for (let i = 0; i < 9; i++) craft.run(CHAT, USER, 'craft-' + i, 'craft', START, 'd', 'w', '{}');
+  f.raw.prepare('INSERT INTO universal_game_states VALUES(?,?)').run(CHAT, JSON.stringify({ players: { [USER]: { fieldJournal: { completed: 2 } } } }));
+  assert.deepEqual(unlocked(), [], 'perto não é o bastante');
+  claim.run(CHAT, USER, 'm49', 'p', 'claim-49', 0, 0, START);
+  forestRow.run(CHAT, 'f3', USER, 'Lobo', 'avistar', 0, 0, 15, '2026-11-23', START);
+  craft.run(CHAT, USER, 'craft-9', 'craft', START, 'd', 'w', '{}');
+  f.raw.prepare('UPDATE universal_game_states SET state=? WHERE chat_jid=?').run(JSON.stringify({ players: { [USER]: { fieldJournal: { completed: 3 } } } }), CHAT);
+  assert.deepEqual(unlocked().sort(), ['artesao', 'explorador', 'faroleiro', 'guardiao_floresta', 'testemunha']);
+  // Cada recompensa é paga uma única vez, no chat certo.
+  assert.deepEqual(unlocked(), []);
+  const paid = context.run(CHAT, () => f.api.db.prepare("SELECT reason,count(*) n FROM gold_transactions WHERE reason LIKE 'Conquista:%' GROUP BY reason").all());
+  for (const id of WATCHED) assert.equal(paid.find(row => row.reason === 'Conquista: ' + id)?.n, 1, id);
+  assert.deepEqual(unlocked(OTHER_CHAT).sort(), ['intocavel', 'negociante'], 'no outro grupo vale só o que aconteceu lá');
+});
+
+test('saúde econômica: retrato diário, concentração, fluxos registrados e mercado, sem identificar ninguém', async t => {
+  const f = await fixture(t);
+  assert.equal(gini([10, 10, 10, 10]), 0);
+  assert.equal(gini([0, 0, 0, 100]), 0.75, 'carteiras zeradas contam na desigualdade');
+  assert.equal(dayOf(Date.parse('2026-11-24T02:00:00Z')), '2026-11-23', 'o dia segue o horário de Brasília');
+  const wallet = f.raw.prepare('INSERT INTO universal_wallets VALUES(?,?,?) ON CONFLICT(chat_jid,wallet_jid) DO UPDATE SET balance=excluded.balance');
+  const people = Array.from({ length: 10 }, (_, i) => `55119000000${String(i).padStart(2, '0')}@s.whatsapp.net`);
+  people.forEach(jid => wallet.run(CHAT, jid, 500));
+  wallet.run(OTHER_CHAT, USER, 999_999);
+  const health = createEconomyHealth(f.api.db, { now: f.now });
+  assert.equal(health.snapshot(OTHER_CHAT), true);
+  assert.equal(health.snapshot(CHAT), true);
+  assert.equal(health.snapshot(CHAT), false, 'um retrato por dia');
+  f.advance(8 * DAY);
+  people.forEach((jid, i) => wallet.run(CHAT, jid, i === 9 ? 9_100 : 100));
+  const at = sql => new Date(f.now() - sql).toISOString().slice(0, 19).replace('T', ' ');
+  const log = (chat, from, to, amount, ago) => context.run(chat, () => f.api.db.prepare('INSERT INTO gold_transactions(from_jid,to_jid,amount,reason,created_at) VALUES(?,?,?,?,?)').run(from, to, amount, 'teste', at(ago)));
+  log(CHAT, 'progression', people[0], 300, HOUR);
+  log(CHAT, 'floresta', people[1], 300, DAY);
+  log(CHAT, people[2], 'shop', 50, DAY);
+  log(CHAT, people[3], people[4], 70, DAY);
+  log(CHAT, 'progression', people[0], 5_000, 20 * DAY);
+  log(OTHER_CHAT, 'progression', USER, 9_000, HOUR);
+  f.raw.prepare('INSERT INTO security_audit(chat_jid,actor,action,details) VALUES(?,?,?,?)').run(CHAT, people[9], 'wok.issue', JSON.stringify({ amount: 200, target: people[9] }));
+  f.raw.prepare('INSERT INTO universal_game_states VALUES(?,?)').run(CHAT, JSON.stringify({ players: {}, rp: { market: {
+    seq: 3, burned: 7, listings: { 1: { id: '1', seller: people[1], item: 'couro', qty: 2, unit: 20 } },
+    orders: { 2: { id: '2', buyer: people[2], item: 'tala', qty: 2, unit: 45 }, 3: { id: '3', buyer: people[3], item: 'fibra', qty: 1, unit: 9 } },
+    log: [{ item: 'couro', qty: 2, unit: 20, fee: 2, at: f.now() - HOUR, kind: 'venda' }, { item: 'fibra', qty: 1, unit: 8, fee: 1, at: f.now() - 30 * DAY, kind: 'venda' }],
+  } } }));
+  const report = health.report(CHAT, { days: 7 });
+  assert.equal(report.supply, 10_000);
+  assert.equal(report.wallets, 10);
+  assert.equal(report.average, 1_000);
+  assert.equal(report.median, 100);
+  assert.equal(report.topCount, 1);
+  assert.equal(report.topShare, 91);
+  assert.ok(report.gini > 0.7 && report.gini < 0.9, String(report.gini));
+  assert.deepEqual(report.change, { since: dayOf(START), amount: 5_000, percent: 100 });
+  assert.deepEqual(report.series.map(point => point.supply), [5_000, 10_000]);
+  assert.deepEqual({ created: report.flows.created, destroyed: report.flows.destroyed, moved: report.flows.moved }, { created: 600, destroyed: 50, moved: 70 });
+  assert.deepEqual(report.flows.sources.map(item => item.name).sort(), ['conquistas', 'floresta'], 'contas internas com nome legível');
+  assert.deepEqual(report.flows.sinks, [{ name: 'loja', amount: 50 }]);
+  assert.ok(report.signals.some(text => text.includes('circulação subiu 100% desde ' + dayOf(START).slice(8, 10) + '/' + dayOf(START).slice(5, 7))));
+  assert.deepEqual(report.market, { listings: 1, orders: 2, escrow: 99, burned: 7, trades: 1, volume: 40 });
+  assert.equal(report.issued, 200);
+  assert.equal(report.signals.length, 4, report.signals.join(' | '));
+  const text = JSON.stringify(report) + ecosystemCommands.renderHealth(report, '#');
+  for (const jid of [...people, USER]) assert.ok(!text.includes(jid.split('@')[0]), 'nenhuma carteira identificada');
+  assert.match(ecosystemCommands.renderHealth(report, '#'), /SAÚDE DA ECONOMIA[\s\S]*Concentração[\s\S]*Pontos de atenção/);
+  // Outro grupo vê só os próprios números.
+  const other = health.report(OTHER_CHAT);
+  assert.equal(other.supply, 999_999);
+  assert.equal(other.flows.created, 9_000);
+  assert.equal(other.market.orders, 0);
+});
+
+test('!saudewok só para o dono e !jornada mostra o caminho de cada jogador entre floresta, cidade e mercado', async t => {
+  const defs = [];
+  ecosystemCommands.register(def => defs.push(def));
+  const owner = defs.find(def => def.name === 'saudewok'), journey = defs.find(def => def.name === 'jornada');
+  assert.equal(owner.minLevel, require('../src/middlewares/permissions').LEVELS.OWNER);
+  assert.equal(owner.groupOnly, true);
+  assert.ok(!journey.minLevel, 'qualquer jogador abre a própria jornada');
+  const f = await fixture(t, { game: true });
+  const sent = [];
+  const sock = { sendMessage: async (jid, payload) => { sent.push(payload.text); } };
+  const ctx = (sender, args = []) => ({ jid: CHAT, sender, pushName: 'Lobo', args, msg: { key: { id: 'cmd' } } });
+  const health = createEconomyHealth(f.api.db, { now: f.now });
+  await ecosystemCommands.createHealthHandler({ service: health, prefix: () => '#' })(sock, ctx(USER, ['abc']));
+  assert.match(sent.at(-1), /Use #saudewok \[dias\]/);
+  const jornada = ecosystemCommands.createJourneyHandler({ api: f.api, prefix: () => '#', now: f.now });
+  f.forest.snapshot(CHAT);
+  f.act('cacar');
+  await jornada(sock, ctx(USER));
+  assert.match(sent.at(-1), /JORNADA DE LOBO/);
+  assert.match(sent.at(-1), /No armazém: 🟫 Couro curtido ×`?1`?/);
+  assert.match(sent.at(-1), /Cidade RP:\* ainda não começou/);
+  assert.match(sent.at(-1), /Próximo passo:\* Seus materiais estão no armazém/);
+  assert.match(sent.at(-1), /Patas na floresta `1\/2`/);
+  assert.match(sent.at(-1), /🔒 🌲 Guardião da Floresta/);
+  assert.equal((await f.run('rp perfil')).arrived.length, 1);
+  assert.notEqual((await f.run('rp perfil', FRIEND)).type, 'error');
+  assert.equal((await f.run('mercado pedir couro 1 14', FRIEND)).type, 'field-report');
+  await jornada(sock, ctx(USER));
+  const mine = sent.at(-1);
+  assert.match(mine, /🎒 Mochila: `1` item\(ns\) • 🟫 Couro curtido ×`?1`?/);
+  assert.match(mine, /abertas no chat `1`/);
+  assert.match(mine, /Próximo passo:\* Há `1` encomenda\(s\) que você já pode atender/);
+  assert.doesNotMatch(mine, new RegExp(FRIEND.split('@')[0]));
+  // Missão pronta para resgate vem antes das encomendas; sem nada pendente, a dica aponta a próxima parte do ecossistema.
+  const step = view => ecosystemCommands.nextStep({ forest: null, missions: [], market: null, rp: null, ...view }, '#');
+  assert.match(step({ missions: [{ id: 'd-floresta', name: 'Patas na floresta', complete: true, claimed: false }], market: { deliverable: 1 } }), /Patas na floresta[\s\S]*#missoes/);
+  assert.match(step({ rp: { craftable: [], job: null } }), /profiss/);
+  assert.match(step({ rp: { craftable: [], job: { name: 'Programador' } } }), /expedicao/);
+  await jornada(sock, ctx(FRIEND));
+  assert.match(sent.at(-1), /suas encomendas `1`/);
+  assert.doesNotMatch(sent.at(-1), /Mochila: `1`|Couro curtido ×/, 'cada um vê só a própria mochila');
+  const wallets = f.raw.prepare('SELECT wallet_jid,balance FROM universal_wallets WHERE chat_jid=? ORDER BY wallet_jid').all(CHAT);
+  await jornada(sock, ctx(USER));
+  assert.deepEqual(f.raw.prepare('SELECT wallet_jid,balance FROM universal_wallets WHERE chat_jid=? ORDER BY wallet_jid').all(CHAT), wallets, 'consultar não muda saldo');
+});

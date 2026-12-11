@@ -168,6 +168,87 @@ test('mercado: limite por jogador, vencimento devolve à mochila e apenas o dono
   assert.match(w.trade(w.seller, ['meus'], later + MARKET.ttl + 2).lines[0], /vencido/);
 });
 
+test('encomendas: moedas em custódia, entrega paga menos a taxa, reputação de especialista com intervalo', () => {
+  const w = world();
+  const escrow = () => Object.values(w.game.rp.market.orders).reduce((sum, order) => sum + order.unit * order.qty, 0);
+  const before = total(w.game);
+  assert.deepEqual(priceBounds(getRPItem('lampiao')), { min: 19, max: 114 });
+  assert.throws(() => w.trade(w.buyer, ['pedir', 'lampiao', '2', '18']), /Preço por unidade/);
+  assert.throws(() => w.trade(w.buyer, ['pedir', 'mansao', '1', '10000']), /não é negociado/);
+  assert.match(w.trade(w.buyer, ['pedir', 'lampiao', '2', '40']).lines.join('\n'), /80 WoK coin ficam guardados[\s\S]*Especialistas desta receita: Tecnologia, Construção/);
+  assert.equal(w.buyer.coins, 920, 'o valor sai da carteira e fica guardado na encomenda');
+  assert.equal(total(w.game) + escrow(), before, 'custódia não cria nem some com moedas');
+  assert.throws(() => w.trade(w.seller, ['entregar', '1']), /não tem essa quantidade/);
+  assert.throws(() => w.trade(w.buyer, ['entregar', '1']), /própria encomenda/);
+  w.seller.rp.inventory.lampiao = 3;
+  w.seller.rp.jobId = 'programador'; // Tecnologia: profissão afim ao lampião
+  const first = w.trade(w.seller, ['entregar', '#1', '1']);
+  const fee = marketFee(40);
+  assert.equal(w.seller.coins, 1_000 + 40 - fee);
+  assert.equal(w.seller.rp.reputation, 1);
+  assert.match(first.lines.join('\n'), /entregou Lampião das brumas ×1 para Comprador[\s\S]*\+1 de reputação/);
+  assert.equal(w.buyer.rp.inventory.lampiao, 1);
+  assert.equal(w.game.rp.market.orders['1'].qty, 1, 'entrega parcial mantém o restante da encomenda');
+  const second = w.trade(w.seller, ['entregar', '1'], NOW + HOUR);
+  assert.equal(w.seller.rp.reputation, 1, 'dentro de 12h a entrega paga, mas não repete a reputação');
+  assert.match(second.lines.join('\n'), /próxima reputação por encomenda libera em 11h/);
+  assert.equal(Object.keys(w.game.rp.market.orders).length, 0);
+  assert.equal(w.game.rp.market.burned, 2 * fee);
+  assert.equal(total(w.game), before - 2 * fee, 'só a taxa queimada sai de circulação');
+  assert.deepEqual(w.game.rp.market.log.map(entry => entry.kind), ['encomenda', 'encomenda']);
+  assert.ok(w.game.rp.market.log.every(entry => !Object.values(entry).some(value => String(value).includes('@'))), 'o histórico do mercado não guarda identidades');
+  // Passadas 12h, a próxima entrega de especialista volta a render reputação; quem não é especialista nunca ganha.
+  const later = NOW + 13 * HOUR;
+  w.trade(w.buyer, ['pedir', 'lampiao', '1', '40'], later);
+  w.trade(w.seller, ['entregar', '2'], later);
+  assert.equal(w.seller.rp.reputation, 2);
+  w.third.rp.inventory.lampiao = 1;
+  w.trade(w.buyer, ['pedir', 'lampiao', '1', '40'], later);
+  assert.doesNotMatch(w.trade(w.third, ['entregar', '3'], later).lines.join('\n'), /reputação/);
+  assert.equal(w.third.rp.reputation, 0);
+});
+
+test('encomendas: limites, cancelamento e vencimento devolvem as moedas; quem está banido não negocia', () => {
+  const w = world();
+  for (let i = 0; i < MARKET.perBuyer; i++) w.trade(w.buyer, ['pedir', 'fibra', '1', String(8 + i)]);
+  assert.throws(() => w.trade(w.buyer, ['pedir', 'fibra', '1', '8']), /Limite de 3 encomendas/);
+  assert.equal(w.buyer.coins, 1_000 - (8 + 9 + 10));
+  const board = w.trade(w.third, ['pedidos']).lines;
+  assert.match(board[0], /^#3 • pede Fibra de salgueiro ×1 • paga 10 WoK\/un/, 'quem paga mais aparece primeiro');
+  assert.equal(w.trade(w.third, ['pedidos', 'lampiao']).lines[0], 'Nenhuma encomenda aberta agora.');
+  assert.equal(w.trade(w.buyer, ['meus']).lines.length, 3);
+  assert.throws(() => w.trade(w.third, ['cancelar', '1']), /Só quem encomendou/);
+  assert.match(w.trade(w.buyer, ['cancelar', '1']).lines[0], /8 WoK coin voltaram/);
+  assert.equal(w.buyer.coins, 1_000 - 19);
+  w.third.rp.inventory.fibra = 5;
+  w.buyer.banned = true;
+  assert.throws(() => w.trade(w.third, ['entregar', '2']), /impedido de negociar/);
+  assert.throws(() => w.trade(w.buyer, ['cancelar', '2']), /banido/);
+  w.buyer.banned = false;
+  w.buyer.rp.inventory.fibra = 999;
+  assert.throws(() => w.trade(w.third, ['entregar', '2']), /mochila de quem encomendou está cheia/);
+  assert.throws(() => w.trade(w.buyer, ['pedir', 'fibra', '1', '8']), /Limite|espaço/);
+  delete w.buyer.rp.inventory.fibra;
+  // Vencidas, as encomendas devolvem tudo no próximo uso do mercado, por qualquer pessoa.
+  w.trade(w.third, [], NOW + MARKET.ttl + 1);
+  assert.equal(w.buyer.coins, 1_000);
+  assert.equal(Object.keys(w.game.rp.market.orders).length, 0);
+  assert.equal(w.third.rp.inventory.fibra, 5);
+});
+
+test('mercado da Fase 1 ganha encomendas sem perder anúncios nem histórico', () => {
+  const w = world();
+  w.game.rp = { families: {}, invites: {}, history: [], market: { seq: 4, listings: {}, log: [{ item: 'fibra', qty: 1, unit: 8, fee: 1, at: NOW }] } };
+  w.trade(w.buyer, ['pedir', 'tala', '1', '40']);
+  const book = w.game.rp.market;
+  assert.equal(book.seq, 5);
+  assert.deepEqual(Object.keys(book.orders), ['5']);
+  assert.equal(book.log.length, 1);
+  assert.equal(book.burned, 0, 'a taxa queimada antes da Fase 2 não é inventada');
+  w.game.rp.market.orders = [];
+  assert.throws(() => w.trade(w.buyer, ['pedidos']), /Dados do mercado inválidos/);
+});
+
 test('expedição concluída informa quem jogou pelo menos um turno', () => {
   const game = defaultGame();
   const players = [0, 1, 2].map(i => { const p = createPlayer({ jid: (5511999970000 + i) + '@s.whatsapp.net', name: 'Lobo ' + i }, 0); game.players[p.jid] = p; return p; });
@@ -220,4 +301,31 @@ test('serviço do jogo: fabricação gera evento de missão e o mercado não rep
   assert.equal(store.data.games[CHAT].players[BUYER].rp.inventory.couro, 6);
   // Sem o adaptador SQLite não há armazém da floresta: nada chega nem é anunciado.
   assert.equal(bought.arrived, undefined);
+});
+
+test('serviço do jogo: encomenda repetida pela mesma mensagem não cobra duas vezes e consultar o quadro não inscreve', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-eco-orders-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const store = new Store(path.join(directory, 'db.json'));
+  const service = new GameService({ store: store.scoped(CHAT), now: () => NOW, rng: () => 0 });
+  const seed = (jid, inventory) => { const p = createPlayer({ jid, name: 'Lobo' }, NOW - 1_000); p.coins = 500; ensureRP(p, NOW - 1_000).inventory = inventory; return p; };
+  store.data.games[CHAT] = { ...defaultGame(), players: { [SELLER]: seed(SELLER, { tala: 2 }), [BUYER]: seed(BUYER, {}) } };
+  let n = 0;
+  const run = (jid, text, eventId = 'msg-' + (n + 1)) => {
+    const [command, ...args] = text.split(' ');
+    return service.execute({ command, args, argText: args.join(' '), actor: { jid, name: 'Lobo' }, chatId: CHAT, eventId, now: NOW + ++n * 60_000 });
+  };
+  const game = () => store.data.games[CHAT];
+  assert.equal((await run(BUYER, 'mercado pedir tala 2 45', 'order-1')).type, 'field-report');
+  assert.equal((await run(BUYER, 'mercado pedir tala 2 45', 'order-1')).code, 'DUPLICATE_ACTION');
+  assert.equal(game().players[BUYER].coins, 410);
+  assert.equal(Object.keys(game().rp.market.orders).length, 1);
+  const visitor = '5511666660031@s.whatsapp.net';
+  assert.match((await run(visitor, 'mercado pedidos')).lines[0], /pede Tala de salgueiro ×2/);
+  assert.equal(Object.hasOwn(game().players, visitor), false);
+  assert.equal((await run(SELLER, 'mercado entregar 1', 'deliver-1')).type, 'field-report');
+  assert.equal((await run(SELLER, 'mercado entregar 1', 'deliver-1')).code, 'DUPLICATE_ACTION');
+  assert.equal(game().players[SELLER].coins, 500 + 90 - marketFee(90));
+  assert.equal(game().players[BUYER].rp.inventory.tala, 2);
+  assert.equal(game().rp.market.burned, marketFee(90));
 });

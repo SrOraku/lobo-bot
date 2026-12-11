@@ -1,6 +1,8 @@
-# Ecossistema integrado — Fase 1 🌲⚒️🐺
+# Ecossistema integrado — Fases 1 e 2 🌲⚒️🐺
 
-Esta fase liga sistemas que já existiam e funcionavam isolados: **Floresta Viva**, **genética dos lobos**, **Cidade RP (oficina e profissões)**, **Alcateia Estratégica (batalhas)**, **expedições**, **missões** e **economia WoK coin**. Nada foi recriado: os comandos, itens, ids, saldos, inventários e regras antigas continuam iguais. O que mudou foi o caminho entre eles.
+A Fase 2 (encomendas, conquistas, saúde da economia e `!jornada`) está na [seção 10](#10-fase-2--o-que-foi-feito).
+
+A Fase 1 liga sistemas que já existiam e funcionavam isolados: **Floresta Viva**, **genética dos lobos**, **Cidade RP (oficina e profissões)**, **Alcateia Estratégica (batalhas)**, **expedições**, **missões** e **economia WoK coin**. Nada foi recriado: os comandos, itens, ids, saldos, inventários e regras antigas continuam iguais. O que mudou foi o caminho entre eles.
 
 ```
 Floresta Viva (!cacar !plantar !patrulhar !avistar)
@@ -17,7 +19,7 @@ Mochila RP ──► Oficina (!oficina) ──► itens de batalha (couraça, ga
    │        suprimentos de expedição (lampião, tala, ração) → Faróis da Matilha
    ▼
 Mercado da Matilha (!mercado) ⇄ outros jogadores, em WoK coin, com taxa queimada
-   │
+   │  encomendas (Fase 2): quem precisa pede, quem fabrica entrega; profissão afim ganha reputação
    ▼
 Missões: floresta (diária), oficina (semanal) e expedição (semanal), dentro dos mesmos tetos de sempre
 ```
@@ -137,22 +139,98 @@ Esses números são de projeto e foram verificados por testes automatizados. Ain
 * O armazém de cada jogador aparece só para ele. Tudo é isolado por chat.
 * SQL sempre parametrizado; a baixa do armazém confere as quantidades e desfaz a ação inteira se algo não bater.
 
-## 10. Roteiro — planejado, **ainda não implementado**
+## 10. Fase 2 — o que foi feito
 
-Itens analisados nesta fase, mas não feitos. Cada um precisa de uma rodada própria com testes:
+### 10.1 Quatro conquistas que nunca destravavam (correção)
 
-1. **Alcateias:** alianças e diplomacia entre clãs; territórios ligados à saúde da floresta do chat.
-2. **Grim (fantasma):** usar os itens de batalha no confronto com o fantasma, sem vantagem abusiva e preservando os controles administrativos.
-3. **Profissões:** encomendas entre profissões (por exemplo, Saúde encomenda unguento a quem é Rural).
-4. **Floresta:** eventos sazonais com materiais raros temporários.
-5. **Economia:** painel de saúde econômica para o dono (moeda criada × destruída por dia).
-6. **Minijogos e conquistas:** conquistas para marcos do ecossistema (primeira galhada, primeiro totem).
-7. **Menus:** uma tela "Ecossistema" ligando floresta, oficina, mercado e missões.
+A auditoria da Fase 2 achou quatro conquistas que dependiam de contadores que o bot **nunca calculava**. Ninguém conseguia destravá-las. Agora elas leem registros que o bot já guardava:
 
-## 11. Testes
+| Conquista | Condição | De onde vem o dado |
+|---|---|---|
+| 🩸 Sobrevivente | vencer uma batalha com 1 a 10 lobos vivos | histórico de batalhas do grupo |
+| 🛒 Negociante | 10 compras na loja WoK | registro de moedas do grupo (`Compra: …` para a loja) |
+| 🗺️ Explorador | 50 missões resgatadas | resgates de missão do grupo |
+| 🛡️ Intocável | ativar 5 escudos de batalha | compras de escudo na loja WoK (a compra já ativa o escudo) |
+
+Quem já cumpria a condição antes desta versão destrava na próxima vez que usar um comando no grupo, e recebe a recompensa **uma única vez** (no máximo 570 WoK coin somando as quatro). Cada grupo conta só o que aconteceu nele.
+
+### 10.2 Conquistas do ecossistema
+
+| Conquista | Condição | Recompensa |
+|---|---|---|
+| 🌲 Guardião da Floresta | somar 30 de karma na Floresta Viva | 100 WoK coin |
+| 🦌 Testemunha da Lenda | avistar o Cervo Branco | 100 WoK coin |
+| ⚒️ Mestre Artesão | fabricar 10 itens na oficina | 120 WoK coin |
+| 🏮 Guardião do Farol | concluir 3 expedições da matilha | 120 WoK coin |
+
+* Os dados de cada conquista só são lidos enquanto ela ainda está bloqueada; conquistas já obtidas não pesam no comando.
+* Não há conquista de mercado, de propósito: ela premiaria vendas falsas entre amigos.
+
+### 10.3 Encomendas entre profissões (`!mercado`)
+
+| Comando | O que faz |
+|---|---|
+| `!mercado pedidos [ITEM]` | quadro de encomendas abertas (quem paga mais aparece primeiro) e as profissões especialistas de cada receita |
+| `!mercado pedir ITEM QTD PREÇO` | encomenda; o valor total sai da sua carteira e fica **guardado** até a entrega |
+| `!mercado entregar ID [QTD]` | entrega tudo ou parte; você recebe o valor menos a taxa |
+| `!mercado cancelar ID` | cancela a sua encomenda e devolve as moedas guardadas |
+| `!mercado meus` | seus anúncios e suas encomendas |
+
+* Mesmas regras do mercado: WoK coin, faixa de 50% a 300% do valor de referência e taxa de 5% (mínimo 1) **queimada** na entrega.
+* Até 3 encomendas por jogador e 40 por chat. Duram 72h; vencidas, as moedas voltam no próximo uso do mercado.
+* Quem entrega um item de receita da oficina sendo de uma profissão afim (por exemplo, Tecnologia ou Construção para o lampião) ganha **+1 de reputação RP**, no máximo **uma vez a cada 12h**. O intervalo impede que pedir e entregar com outro número vire uma fábrica de reputação barata.
+* Não é possível atender a própria encomenda. Jogador banido não pede, não entrega e não cancela; entregar para quem está banido é recusado (as moedas voltam quando vencer).
+* A mochila de quem pede precisa ter espaço; se lotar depois, a entrega é recusada sem perder nada.
+* Mensagens repetidas não repetem encomenda nem entrega. Consultar o quadro não inscreve ninguém no jogo.
+* As moedas guardadas não somem nem são criadas: testes conferem que carteiras + custódia = total anterior − taxa queimada.
+
+### 10.4 Saúde da economia (dono)
+
+* **WhatsApp:** `!saudewok [dias]` (de 1 a 30; padrão 7). Só o dono, só em grupo, só números do grupo.
+* **Painel web:** aba **Economia** de cada grupo, com os mesmos números.
+* Mostra: moedas em circulação, carteiras, média e **mediana**, **concentração** (quanto os 10% maiores saldos têm), **índice de Gini** (carteiras zeradas contam), variação no período, circulação por dia, **fluxos registrados** (criado pelo sistema, retirado pelo sistema, movido entre jogadores, com as principais origens e destinos), mercado (anúncios, encomendas, custódia, negócios recentes e taxa queimada) e emissões do dono.
+* **Pontos de atenção** (sinais, não ações automáticas): concentração ≥ 60% com 5 ou mais carteiras; circulação subindo 25% ou mais no período; criação de 500+ moedas com retirada abaixo de 20% disso; emissões do dono no período.
+* **Limites honestos:**
+  * A série diária começa no primeiro dia em que o bot roda esta versão (um retrato por grupo por dia, tirado na primeira atividade do dia). Antes disso, não há comparação.
+  * Os fluxos cobrem só o que o bot registra no histórico de moedas (diária, loja, missões, conquistas, floresta, batalhas clássicas, transferências…). Ganhos e gastos internos da Alcateia e da Cidade RP mudam o saldo sem passar por esse registro; o painel avisa isso.
+  * A taxa queimada do mercado é contada a partir desta versão (a da Fase 1 não é reconstruída).
+* **Privacidade:** nenhuma carteira é identificada no painel de saúde; só totais e proporções.
+
+### 10.5 Tela `!jornada` (alias `!trilha`)
+
+Uma tela por jogador que junta o ecossistema: karma e trilhas da floresta, materiais no armazém, habilidade do lobo companheiro, profissão e reputação, mochila RP (com os materiais da floresta), receitas que já dá para fabricar, receitas afins à profissão, expedições concluídas, alcateia, anúncios e encomendas, missões do ecossistema e conquistas do ecossistema. No fim, **um próximo passo** (armazém → missão pronta → encomenda que você já pode atender → fabricar → trilhas livres → cidade → profissão → expedição).
+
+* Só lê: abrir a tela não muda saldo, item nem progresso.
+* Cada pessoa vê só os próprios dados.
+* `!ecossistema` já era um alias de `!floresta`; por isso o "hub" ganhou o nome `!jornada`.
+
+### 10.6 Preservação e migração (Fase 2)
+
+* Migração `032-economy-daily` cria apenas a tabela `economy_daily`. Nenhuma tabela existente é alterada.
+* O mercado de cada chat ganha `orders`, `burned` e `experts` no primeiro uso depois da atualização; anúncios, sequência e histórico da Fase 1 continuam iguais.
+* Conquistas não mudaram de id, nome nem recompensa; as quatro corrigidas apenas passaram a funcionar.
+
+### 10.7 Segurança e privacidade (Fase 2)
+
+* Um único comando administrativo novo: `!saudewok`, só para o dono, só leitura e só com números agregados.
+* `!jornada` e as encomendas não dão permissão nenhuma sobre outras pessoas.
+* SQL sempre parametrizado; o histórico do mercado não guarda quem comprou ou vendeu.
+
+## 11. Roteiro — o que ficou para depois, e por quê
+
+Feitos nesta fase: encomendas entre profissões, painel de saúde econômica, conquistas do ecossistema e a tela do ecossistema (`!jornada`).
+
+1. **Alcateias — alianças e territórios ligados à floresta:** não feito. Mexe na guerra semanal de territórios e precisa de regra própria contra alianças de fachada (proteger territórios combinando com outro clã). Fica para a próxima fase, com testes de guerra.
+2. **Grim (fantasma) com itens de batalha:** não feito, de propósito. O Grim vive no combate clássico (`!atacar`), separado da Alcateia, onde os itens de batalha valem. Ligar os dois seria uma conexão artificial. Os itens já contam na guerra de territórios da Alcateia.
+3. **Floresta — eventos sazonais:** não feito. As estações já mudam a coleta. Eventos com materiais raros temporários mexem na economia; com o painel de saúde, dá para medir o efeito antes de lançar.
+
+## 12. Testes
 
 * `test/ecosystem-integration.test.js`: coleta pura (ecologia, estações, teto de chance), habilidades passivas, armazém com teto diário e isolamento, missão da floresta, ponte até a mochila em uma transação (sem repetição e sem entrega em ação recusada), mochila cheia, oficina com missão, item de batalha na Alcateia, telas da floresta.
 * `addons/alcateia/test/ecosystem.test.js`: catálogo e vitrine, receitas, itens de batalha, mercado (custódia, faixa de preço, taxa queimada, cancelamento, vencimento, limites, banidos), expedição concluída, fabricação com missão, mercado sem repetir mensagens.
 * `test/phase1-missions.test.js`: teto exato em qualquer ordem de resgate.
+* Fase 2, em `test/ecosystem-integration.test.js`: as quatro conquistas corrigidas e as do ecossistema com dados reais, isolamento por grupo e pagamento único; saúde da economia (retrato diário, mediana, concentração, Gini, variação, fluxos por tipo, mercado, emissões, sinais, nenhuma identidade, isolamento por grupo); `!saudewok` só para o dono; `!jornada` com dados reais do jogo, próximo passo, privacidade e sem mudar saldos.
+* Fase 2, em `addons/alcateia/test/ecosystem.test.js`: encomendas (custódia, faixa de preço, entrega parcial, taxa queimada, conservação das moedas, reputação de especialista com intervalo de 12h, limites, cancelamento, vencimento, banidos, mochila cheia, mercado da Fase 1 migrado) e encomenda/entrega repetidas pela mesma mensagem.
+* Fase 2, em `test/web-economy.test.js`: o painel web traz a saúde de cada grupo sem números completos.
 
 Os testes simulam o banco e o jogo localmente; **não** foram feitos no WhatsApp real nem na hospedagem Bronxys.

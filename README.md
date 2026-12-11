@@ -53,6 +53,7 @@ A Floresta Viva, a genética dos lobos, a oficina da Cidade RP, as batalhas da A
 * Os materiais chegam sozinhos à mochila RP na próxima ação da cidade. Na `!oficina`, viram **couraça, garras, unguento e totem**, usados com `!usar` na Alcateia.
 * `!mercado` permite **comprar e vender itens entre jogadores** em WoK coin, com custódia dos itens, faixa de preço e taxa de 5% queimada (contra a inflação).
 * Novas missões de floresta, oficina e expedição, dentro dos mesmos tetos diários e semanais. O resgate agora paga até o teto em qualquer ordem.
+* **Fase 2:** encomendas no `!mercado` (`pedir`, `pedidos`, `entregar`), com as moedas guardadas até a entrega e reputação para a profissão afim; `!jornada` mostra o caminho de cada jogador e o próximo passo; quatro conquistas que nunca destravavam agora funcionam, e há quatro conquistas do ecossistema; o dono acompanha a saúde da economia com `!saudewok` e na aba Economia do painel web.
 
 Nada foi apagado ou reiniciado: saldos, itens, inventários e lobos continuam iguais. Regras, números, equilíbrio econômico, testes e o roteiro das próximas fases: [docs/ECOSSISTEMA.md](docs/ECOSSISTEMA.md).
 

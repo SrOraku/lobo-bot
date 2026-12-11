@@ -3,7 +3,7 @@ import { ensureRP } from './state.js';
 import { getRPItem } from './shop.js';
 import { getJob } from './jobs.js';
 
-const RECIPES = [
+export const RECIPES = [
   { id: 'lampiao', materials: { prisma: 1, resina: 1 }, energy: 5, careers: ['Tecnologia', 'Construção'] },
   { id: 'tala', materials: { fibra: 1, curativo: 1 }, energy: 4, careers: ['Saúde', 'Rural'] },
   { id: 'racampo', materials: { fruta: 2, fibra: 1 }, energy: 4, careers: ['Serviços', 'Rural'] },

@@ -451,6 +451,32 @@
     ]);
   }
 
+  // Saúde da economia: só números do grupo (nenhuma carteira identificada). Sinais pedem atenção, não ação automática.
+  function healthCards(x) {
+    if (!x) return [];
+    const day = v => String(v).slice(5).split('-').reverse().join('/');
+    const top = list => list.length ? list.map(i => `${i.name} ${coin(i.amount)}`).join(' • ') : '—';
+    const f = x.flows, m = x.market;
+    return [
+      h('div', { class: 'grid stats four' },
+        h('div', { class: 'card' }, h('h3', { text: 'Saldo mediano' }), h('div', { class: 'big', text: coin(x.median) }), h('div', { class: 'sub', text: 'metade das carteiras tem até isso' })),
+        h('div', { class: 'card' }, h('h3', { text: 'Concentração' }), h('div', { class: 'big', text: x.topShare + '%' }), h('div', { class: 'sub', text: x.topCount === 1 ? 'com o maior saldo' : `com os ${num(x.topCount)} maiores saldos` })),
+        h('div', { class: 'card' }, h('h3', { text: 'Índice de Gini' }), h('div', { class: 'big', text: x.gini.toFixed(2).replace('.', ',') }), h('div', { class: 'sub', text: '0 = bem distribuído • 1 = concentrado' })),
+        h('div', { class: 'card' }, h('h3', { text: `Variação (${x.days} dias)` }), h('div', { class: 'big', text: x.change ? (x.change.amount >= 0 ? '+' : '') + coin(x.change.amount) : '—' }),
+          h('div', { class: 'sub', text: x.change ? `desde ${day(x.change.since)}${x.change.percent === null ? '' : ` (${x.change.percent >= 0 ? '+' : ''}${x.change.percent}%)`}` : 'a série diária começa quando esta versão roda' }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Saúde da economia' }),
+        x.signals.length ? h('ul', {}, x.signals.map(t => h('li', { text: t }))) : h('div', { class: 'sub', text: 'Nenhum ponto de atenção pelos critérios atuais.' }),
+        h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Fluxo registrado (' + x.days + ' dias)', 'WoK coin', 'Principais'].map(t => h('th', { text: t })))),
+          h('tbody', {},
+            h('tr', {}, h('td', { 'data-label': 'Fluxo', text: 'Criado (sistema → jogadores)' }), h('td', { 'data-label': 'WoK coin', text: coin(f.created) }), h('td', { 'data-label': 'Principais', text: top(f.sources) })),
+            h('tr', {}, h('td', { 'data-label': 'Fluxo', text: 'Retirado (jogadores → sistema)' }), h('td', { 'data-label': 'WoK coin', text: coin(f.destroyed) }), h('td', { 'data-label': 'Principais', text: top(f.sinks) })),
+            h('tr', {}, h('td', { 'data-label': 'Fluxo', text: 'Entre jogadores' }), h('td', { 'data-label': 'WoK coin', text: coin(f.moved) }), h('td', { 'data-label': 'Principais', text: '—' })))),
+        h('div', { class: 'sub', text: `Mercado: ${num(m.listings)} anúncio(s), ${num(m.orders)} encomenda(s) com ${coin(m.escrow)} em custódia, ${num(m.trades)} negócio(s) recentes (${coin(m.volume)}), taxa queimada no total ${coin(m.burned)}.` }),
+        x.series.length > 1 ? h('div', { class: 'sub', text: 'Circulação por dia: ' + x.series.map(p => `${day(p.day)} ${coin(p.supply)}`).join(' • ') }) : null,
+        h('div', { class: 'sub', text: 'Ganhos e gastos internos da Alcateia e da Cidade RP mudam o saldo sem entrar no registro de fluxos.' })),
+    ];
+  }
+
   async function economyCards(d) {
     const r = await api('/api/groups/economy?jid=' + encodeURIComponent(d.jid));
     const refresh = () => renderGroup();
@@ -461,6 +487,7 @@
         h('div', { class: 'card' }, h('h3', { text: 'Carteiras' }), h('div', { class: 'big', text: num(r.stats.wallets) })),
         h('div', { class: 'card' }, h('h3', { text: 'Saldo médio' }), h('div', { class: 'big', text: coin(r.stats.average) })),
         h('div', { class: 'card' }, h('h3', { text: 'Maior saldo' }), h('div', { class: 'big', text: coin(r.stats.richest) }))),
+      ...healthCards(r.health),
       h('div', { class: 'card' }, h('h3', { text: `Ranking de WoK coin (top ${r.ranking.length})` }),
         r.ranking.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['#', 'Jogador', 'Saldo', '% do total', 'Nível', 'V / D', 'Situação', ''].map(t => h('th', { text: t })))),
           h('tbody', {}, r.ranking.map(p => h('tr', {}, h('td', { 'data-label': '#', text: String(p.position) }),
