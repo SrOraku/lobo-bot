@@ -187,22 +187,29 @@ for (const entry of ['index.js', 'runtime.js']) {
 
 // Executa o ponto de entrada real em uma instalação limpa. O npm local simulado
 // evita rede, e os módulos de licença/supervisor não iniciam serviços externos.
+// O npm simulado é um arquivo executável. Em hospedagens Pterodactyl (Bronxys) o /tmp pode ser montado com
+// noexec, e aí o sistema recusa executá-lo. Por isso só o npm simulado fica dentro da pasta do próprio bot (tmp/,
+// ignorada pelo Git e pelo atualizador), que sempre permite execução. A instalação continua fora do projeto para
+// que o Node não encontre os módulos reais do bot ao subir as pastas.
+const EXEC_TEMP = path.join(__dirname, '..', 'tmp');
 function entryFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-entry-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const dir of ['src/licensing', 'src/updater', 'src/config', 'src/utils', 'bin']) fs.mkdirSync(path.join(root, dir), { recursive: true });
+  fs.mkdirSync(EXEC_TEMP, { recursive: true });
+  const bin = fs.mkdtempSync(path.join(EXEC_TEMP, 'lobo-npm-'));
+  t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(bin, { recursive: true, force: true }); });
+  for (const dir of ['src/licensing', 'src/updater', 'src/config', 'src/utils']) fs.mkdirSync(path.join(root, dir), { recursive: true });
   for (const file of ['index.js', 'bootstrap.js', 'config/owner-setup.js', 'utils/terminal-input.js']) fs.copyFileSync(path.join(__dirname, '../src', file), path.join(root, 'src', file));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'lobo-entry-test', version: '1.0.0', dependencies: { dotenv: '^16.4.5' } }));
   fs.writeFileSync(path.join(root, 'src/licensing/licenseGuard.js'), "exports.authorizeStartup = async () => { console.log('licença verificada'); if (process.env.FAKE_LICENSE_DENIED === '1') throw Object.assign(new Error('negada'), { code: 'LOBO_LICENSE_DENIED' }); return { enabled: false }; };");
   fs.writeFileSync(path.join(root, 'src/updater/supervisor.js'), "exports.start = () => { require('node:assert/strict').equal(process.env.DOTENV_LOADED, '1'); console.log('supervisor iniciado: ' + process.env.BOT_OWNER); };");
-  fs.writeFileSync(path.join(root, 'bin/npm'), `#!${process.execPath}
+  fs.writeFileSync(path.join(bin, 'npm'), `#!${process.execPath}
 const fs = require('node:fs');
 fs.appendFileSync('npm-calls.log', JSON.stringify(process.argv.slice(2)) + '\\n');
 if (process.env.FAIL_NPM === '1') process.exit(1);
 fs.mkdirSync('node_modules/dotenv', { recursive: true });
 fs.writeFileSync('node_modules/dotenv/index.js', "exports.config = () => { process.env.DOTENV_LOADED = '1'; };");
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: path.join(root, 'bin') + path.delimiter + process.env.PATH, PORT: '', RENDER: '', NODE_PATH: '', DOTENV_LOADED: '', BOT_OWNER: '5511987654321' };
+  const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, PORT: '', RENDER: '', NODE_PATH: '', DOTENV_LOADED: '', BOT_OWNER: '5511987654321' };
   const run = (extra, input = '') => spawnSync(process.execPath, ['src/index.js'], { cwd: root, env: { ...env, ...extra }, input, encoding: 'utf8', timeout: 10000 });
   return { root, run, ownerFile: path.join(root, 'data/bot-owner.json') };
 }

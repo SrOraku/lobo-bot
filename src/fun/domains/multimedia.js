@@ -39,19 +39,21 @@ function kindFromUrl(url) {
   const ext = (/\.([a-z0-9]{2,5})(?:$|\?)/i.exec(new URL(url).pathname + new URL(url).search) || [])[1]?.toLowerCase();
   return { mp4: 'video', webm: 'video', gif: 'video', ogv: 'video', jpg: 'image', jpeg: 'image', png: 'image', webp: 'sticker' }[ext] || null;
 }
+// Themed pools plus one pool per social interaction (ex.: "chute"): media made for that very command.
+const knownPool = name => POOL_NAMES.includes(name) || Object.hasOwn(require('../texts/interactions').INTERACTIONS, name);
 async function manageLinks(fun, sock, ctx, me) {
   if ((ctx.senderLevel ?? 0) < LEVELS.OWNER) fail('FUN_OWNER', 'Só o dono do bot gerencia os links de mídia.');
   const p = fun.prefix(), args = ctx.args || [], action = fold(args[0]) || 'lista';
   if (action === 'lista') {
     const pool = args[1] ? fold(args[1]) : null;
-    if (pool && !POOL_NAMES.includes(pool)) fail('FUN_USAGE', `Grupos de mídia: ${POOL_NAMES.join(', ')}.`);
+    if (pool && !knownPool(pool)) fail('FUN_USAGE', `Grupos de mídia: ${POOL_NAMES.join(', ')} ou o nome de uma interação (ex.: chute).`);
     const links = fun.store.links(pool);
-    const counts = POOL_NAMES.filter(name => !pool || name === pool).map(name => `▫️ *${name}*: ${fun.media ? fun.media.available([name]) : 0} mídias`);
+    const counts = (pool ? [pool] : POOL_NAMES).map(name => `▫️ *${name}*: ${fun.media ? fun.media.available([name]) : 0} mídias`);
     return fun.say(sock, ctx, { title: '🎞️ MÍDIAS DO LOBO', sections: [counts.join('\n'), links.length ? `🔗 *Links do dono:*\n${links.slice(0, 15).map(link => `#${link.id} • ${link.pool} • ${link.kind}`).join('\n')}` : '_Nenhum link do dono cadastrado._', `> ➕ *${p}midiasocial adicionar GRUPO URL [crédito]* • ➖ *${p}midiasocial remover ID*`] });
   }
   if (action === 'adicionar') {
     const pool = fold(args[1]), link = args[2];
-    if (!POOL_NAMES.includes(pool) || !link) fail('FUN_USAGE', `Use ${p}midiasocial adicionar GRUPO URL [crédito]. Grupos: ${POOL_NAMES.join(', ')}.`);
+    if (!knownPool(pool) || !link) fail('FUN_USAGE', `Use ${p}midiasocial adicionar GRUPO URL [crédito]. Grupos: ${POOL_NAMES.join(', ')} ou o nome de uma interação (ex.: chute).`);
     let url;
     try { url = assertPublicUrl(link).href; } catch (error) { fail('FUN_USAGE', error.message); }
     const kind = kindFromUrl(url);

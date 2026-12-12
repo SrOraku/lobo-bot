@@ -1,6 +1,6 @@
 'use strict';
 
-const { INTERACTIONS } = require('../texts/interactions');
+const { INTERACTIONS, SECTIONS } = require('../texts/interactions');
 const { fail } = require('../core/errors');
 const { handle } = require('../core/identity');
 const { choose, fill, bar, tierOf, dayOf, fold, formatDay } = require('../core/text');
@@ -12,6 +12,10 @@ const PROPOSAL_TTL = 5 * 60_000;
 const DECLINE_PAUSE = 30 * 60_000;
 const HOURLY_PROPOSALS = 6;
 const MAX_PENDING_PER_TARGET = 3;
+// Cartoon "physical" fun between the same two people: at most PAIR_LIMIT per PAIR_WINDOW (anti-harassment).
+const PAIR_LIMIT = 3, PAIR_WINDOW = 10 * 60_000, TABLE_LIMIT = 5000;
+// Random fragments a text can use: {gift}, {item}, {place}...
+const FIELDS = Object.freeze({ gift: 'gifts', title: 'titles', item: 'items', place: 'places', flavor: 'flavors', drink: 'drinks', surprise: 'surprises', toast: 'toasts', song: 'songs', task: 'tasks' });
 
 const ABOUT = Object.freeze({
   beijo: 'Enviar um beijo virtual (a pessoa precisa aceitar)', abraco: 'Enviar um abraço virtual', casal: 'Compatibilidade fictícia entre vocês',
@@ -23,7 +27,56 @@ const ABOUT = Object.freeze({
   perdoar: 'Perdoar um participante', desculpas: 'Pedir desculpas', saudade: 'Demonstrar saudade', parabenizar: 'Parabenizar um participante',
   coroar: 'Coroar um participante', reverencia: 'Fazer uma reverência', duelo: 'Duelo fictício de lobos (a pessoa aceita)',
   abracocoletivo: 'Enviar um abraço virtual ao grupo todo', amizadeeterna: 'Certificado fictício de amizade eterna (a pessoa aceita)',
+  chute: 'Chute de desenho animado, de pantufa (zoeira consensual)', bater: 'Bonk de espuma caricato (zoeira consensual)', tapinha: 'Tapinha de pelúcia (zoeira consensual)',
+  empurrar: 'Empurrãozinho num monte de folhas (zoeira consensual)', travesseirada: 'Travesseirada relâmpago (zoeira consensual)', jogartorta: 'Jogar uma torta de palhaço (zoeira consensual)',
+  jogaragua: 'Molhar com pistolinha ou balão de água (zoeira consensual)', bolaneve: 'Bola de neve fofinha (zoeira consensual)', abracoforte: 'Abraço de urso bem apertado (zoeira consensual)',
+  guerradetravesseiros: 'Batalha de travesseiros em rodadas (a pessoa aceita)', guerradeneve: 'Guerra de bolas de neve em rodadas (a pessoa aceita)',
+  oferecerrosa: 'Oferecer uma rosa vermelha', consolar: 'Consolar alguém com palavras de matilha', apertarmao: 'Aperto de mão (ou de pata)',
+  segurarmao: 'Passear de mãos dadas (a pessoa aceita)', focinhada: 'Boop no focinho, saudação de lobo', mandarbeijo: 'Mandar um beijo no ar, sem contato',
+  highfive: 'Toca aqui! High five', oferecercha: 'Oferecer chá ou chocolate quente', cobertor: 'Cobrir alguém com um cobertor quentinho',
+  ninar: 'Cantar uma canção de ninar', animar: 'Dar ânimo e incentivo', surpreender: 'Preparar uma surpresa', brindar: 'Fazer um brinde',
+  serenata: 'Fazer uma serenata', uivarjunto: 'Uivar em dueto para a lua', dedicarlua: 'Dedicar a lua cheia a alguém', confete: 'Jogar confete em alguém',
+  piscar: 'Dar uma piscadinha', encarar: 'Duelo de olhares cômico', pegapega: 'Brincar de pega-pega: tá com você!', cartinha: 'Deixar uma cartinha carinhosa',
 });
+
+// Avoids the same sentence twice in a row for the same command in the same group.
+// In-memory tables live with each fun instance (never shared between bots or tests) and are bounded.
+const memory = new WeakMap();
+const tables = fun => { if (!memory.has(fun)) memory.set(fun, { lastPick: new Map(), pairs: new Map() }); return memory.get(fun); };
+function chooseFresh(fun, list, key, values) {
+  const { lastPick } = tables(fun), random = fun.random;
+  if (!list?.length) return '';
+  let index = Math.min(list.length - 1, Math.floor(random() * list.length));
+  if (list.length > 1 && lastPick.get(key) === index) index = (index + 1 + Math.min(list.length - 2, Math.floor(random() * (list.length - 1)))) % list.length;
+  if (lastPick.size >= TABLE_LIMIT) lastPick.clear();
+  lastPick.set(key, index);
+  return fill(list[index], values);
+}
+function valuesFor(fun, spec, a, b) {
+  const values = { a: handle(a.jid), b: handle(b.jid) };
+  for (const [field, list] of Object.entries(FIELDS)) values[field] = spec[list]?.length ? pick(spec[list], fun.random) : '';
+  values.line = spec.lines ? fill(pick(spec.lines, fun.random), values) : '';
+  return values;
+}
+const sfxOf = (fun, spec) => (spec.sfx?.length ? pick(spec.sfx, fun.random) : null);
+
+// Same actor → same target, cartoon physical fun: a few per 10 minutes, then a friendly stop.
+function pairGuard(fun, chat, a, b) {
+  const { pairs } = tables(fun), at = fun.now(), key = `${chat}|${a.key}|${b.key}`, recent = (pairs.get(key) || []).filter(time => at - time < PAIR_WINDOW);
+  if (recent.length >= PAIR_LIMIT) fail('FUN_PAIR_LIMIT', `Calma, lobo(a)! ${handle(b.jid)} já recebeu zoeira demais de você. Dê um tempo de uns minutos.`);
+  if (pairs.size >= TABLE_LIMIT) pairs.clear();
+  pairs.set(key, [...recent, at]);
+}
+
+// Hook for the administrative panel: fun.services.interactionPolicy(chat, kind, spec) → false turns a command off in that group.
+function policyAllows(fun, chat, kind, spec) {
+  const policy = fun.services?.interactionPolicy;
+  if (typeof policy !== 'function') return true;
+  try { return policy(chat, kind, spec) !== false; } catch { return true; }
+}
+// Who joined the games (!permitirinteracoes) accepted the cartoon fun in advance.
+const optedIn = (fun, chat, key) => { const row = fun.store.member(chat, key); return Boolean(row && row.status === 'participa' && !row.adminBlocked); };
+const media = (spec, kind) => ({ pool: spec.pools, animeKind: spec.anime, prefer: [kind] });
 
 const isAdmin = ctx => (ctx.senderLevel ?? 0) >= LEVELS.GROUP_ADMIN;
 const names = (...people) => people.map(person => handle(person.jid ?? person));
@@ -46,8 +99,8 @@ function relationRules(store, chat, kind, a, b) {
   if (kind === 'amizade_eterna' && store.relationsOf(chat, a.key, 'amizade_eterna').some(item => item.key === b.key)) fail('FUN_RELATION_BUSY', 'Vocês já têm uma amizade eterna! 📜');
 }
 
-function narrate(fun, a, b) {
-  const attacks = ['uma mordida de luar', 'um uivo ensurdecedor', 'uma investida de neblina', 'um golpe de cauda', 'um salto sobre a trilha', 'uma garra de cristal'];
+function narrate(fun, a, b, moves) {
+  const attacks = moves || ['uma mordida de luar', 'um uivo ensurdecedor', 'uma investida de neblina', 'um golpe de cauda', 'um salto sobre a trilha', 'uma garra de cristal'];
   const hp = { a: 100, b: 100 }, lines = [];
   for (let round = 1; round <= 3; round++) {
     const hitA = between(8, 30, fun.random), hitB = between(8, 30, fun.random);
@@ -64,19 +117,32 @@ function proposalSections(fun, spec, kind, me, target, prefix) {
   return [text, `> 💌 ${handle(target.jid)}, responda com *${prefix}aceitar* ou *${prefix}recusar* — o pedido vale 5 minutos.`];
 }
 
+// The action itself: counters, the text (never the same twice in a row), a cartoon sound effect and the media.
+function deliver(fun, sock, ctx, kind, spec, from, to, extraSections = []) {
+  const chat = ctx.jid, values = valuesFor(fun, spec, from, to);
+  fun.store.bump(chat, from.key, 'interacoes_enviadas');
+  fun.store.bump(chat, to.key, 'interacoes_recebidas');
+  fun.store.bump(chat, from.key, 'acao_' + kind);
+  const count = fun.store.stat(chat, from.key, 'acao_' + kind), sfx = sfxOf(fun, spec);
+  const sections = [...(sfx ? [sfx] : []), chooseFresh(fun, spec.done, `${chat}|${kind}`, values), ...extraSections];
+  if (count > 1) sections.push(`> ${spec.emoji} _${count}ª vez de ${values.a} com ${fun.prefix()}${kind} neste grupo._`);
+  return fun.say(sock, ctx, { title: `${spec.emoji} ${spec.title}`, sections, mentions: [from.jid, to.jid], ...media(spec, kind) });
+}
+
 function interactionDefinition(kind, spec) {
   return {
-    name: kind, aliases: spec.aliases || [], group: 'interacoes', feature: 'interacoes', description: ABOUT[kind], pools: spec.pools,
+    name: kind, aliases: spec.aliases || [], group: 'interacoes', feature: 'interacoes', description: ABOUT[kind], pools: spec.pools, emoji: spec.emoji, section: spec.section,
     usage: spec.mode === 'group' ? `!${kind}` : `!${kind} @usuário`, groupOnly: true,
     async run(fun, sock, ctx, me) {
       const title = `${spec.emoji} ${spec.title}`, prefix = fun.prefix(), chat = ctx.jid;
+      if (!policyAllows(fun, chat, kind, spec)) fail('FUN_INTERACTION_OFF', 'Esta interação foi desligada pelos administradores deste grupo.');
       if (spec.mode === 'group') {
         fun.store.bump(chat, me.key, 'interacoes_enviadas');
-        return fun.say(sock, ctx, { title, sections: [choose(spec.done, { a: handle(me.jid) }, fun.random)], mentions: [me.jid], pool: spec.pools });
+        return fun.say(sock, ctx, { title, sections: [chooseFresh(fun, spec.done, `${chat}|${kind}`, { a: handle(me.jid) })], mentions: [me.jid], ...media(spec, kind) });
       }
       const target = fun.identity.target(sock, ctx, { selfDefault: false });
-      const values = { a: handle(me.jid), b: handle(target.jid) };
-      if (target.self) return fun.say(sock, ctx, { title, sections: [choose(spec.self || ['{a} fez isso consigo mesmo. 😄'], { ...values, gift: pick(spec.gifts || ['um uivo'], fun.random) }, fun.random)], mentions: [me.jid], pool: spec.pools });
+      const values = valuesFor(fun, spec, me, target);
+      if (target.self) return fun.say(sock, ctx, { title, sections: [choose(spec.self || ['{a} fez isso consigo mesmo. 😄'], { ...values, gift: values.gift || 'um uivo' }, fun.random)], mentions: [me.jid], ...media(spec, kind) });
       fun.guard.aim(chat, target.key);
 
       if (spec.mode === 'compat') {
@@ -85,7 +151,8 @@ function interactionDefinition(kind, spec) {
         return fun.say(sock, ctx, { title, sections: [`💑 ${values.a} + ${values.b}`, `📊 *Compatibilidade:* ${percent}%\n${bar(percent)}`, spec.tiers[tierOf(percent)], '_Resultado fictício — apenas diversão._'], mentions: [me.jid, target.jid], pool: spec.pools });
       }
 
-      if (spec.mode === 'consent') {
+      if (spec.mode === 'playful') pairGuard(fun, chat, me, target);
+      if (spec.mode === 'consent' || (spec.mode === 'playful' && !optedIn(fun, chat, target.key))) {
         const now = fun.now();
         if (fun.store.recentDeclines(chat, me.key, target.key, kind, now - DECLINE_PAUSE)) fail('FUN_PROPOSAL_PAUSE', `${handle(target.jid)} recusou há pouco. Espere uns 30 minutos antes de tentar de novo.`);
         if (fun.store.proposalsSince(chat, me.key, now - 3_600_000) >= HOURLY_PROPOSALS) fail('FUN_PROPOSAL_LIMIT', 'Você já fez muitos pedidos nesta hora. Dê um tempo para a matilha respirar!');
@@ -93,15 +160,12 @@ function interactionDefinition(kind, spec) {
         if (spec.relation) relationRules(fun.store, chat, spec.relation, me, target);
         fun.store.propose(chat, { kind, from: me, to: target, ttl: PROPOSAL_TTL });
         const [ask, note] = proposalSections(fun, spec, kind, me, target, prefix);
-        return fun.say(sock, ctx, { title, sections: [ask, note], mentions: [me.jid, target.jid], pool: spec.pools });
+        const why = spec.mode === 'playful' ? [`> 🤝 _Zoeira só com consentimento: quem usa ${prefix}permitirinteracoes já topa as brincadeiras de desenho._`] : [];
+        return fun.say(sock, ctx, { title, sections: [ask, note, ...why], mentions: [me.jid, target.jid], pool: spec.pools });
       }
 
-      // instant
-      fun.store.bump(chat, me.key, 'interacoes_enviadas');
-      fun.store.bump(chat, target.key, 'interacoes_recebidas');
-      const line = spec.lines ? pick(spec.lines, fun.random) : '';
-      const text = choose(spec.done, { ...values, gift: pick(spec.gifts || [''], fun.random), title: pick(spec.titles || [''], fun.random), line: fill(line, values) }, fun.random);
-      return fun.say(sock, ctx, { title, sections: [text], mentions: [me.jid, target.jid], pool: spec.pools });
+      // instant (and playful with someone who joined the games)
+      return deliver(fun, sock, ctx, kind, spec, me, target);
     },
   };
 }
@@ -120,9 +184,11 @@ async function accept(fun, sock, ctx, me) {
   const custom = proposals.find(proposal.kind);
   if (custom) return custom.accept(fun, sock, ctx, me, proposal);
   const spec = INTERACTIONS[proposal.kind];
+  if (!spec) { fun.store.answer(chat, proposal.id, 'expirado'); fail('FUN_NO_PROPOSAL', 'Este pedido não existe mais. Peça para enviarem de novo.'); }
   const from = { key: proposal.fromKey, jid: proposal.fromJid };
   if (spec.relation) relationRules(fun.store, chat, spec.relation, from, me);
   fun.store.answer(chat, proposal.id, 'aceito');
+  if (spec.mode === 'playful') return deliver(fun, sock, ctx, proposal.kind, spec, from, me, ['> ✅ _Zoeira aceita — tudo de mentirinha!_']);
   const values = { a: handle(from.jid), b: handle(me.jid) };
   const sections = [];
   fun.store.bump(chat, from.key, 'interacoes_enviadas');
@@ -138,20 +204,26 @@ async function accept(fun, sock, ctx, me) {
     sections.push(fight.winner ? `🏆 *Vencedor:* ${handle(fight.winner.jid)}! A matilha aplaude!` : '🤝 *Empate honroso!* Ninguém cede.');
     if (fight.winner) fun.store.bump(chat, fight.winner.key, 'duelos_vitorias');
     fun.store.bump(chat, from.key, 'duelos'); fun.store.bump(chat, me.key, 'duelos');
+  } else if (spec.battle) {
+    const fight = narrate(fun, from, me, spec.battle.moves), unit = spec.battle.unit;
+    sections.push(`${spec.emoji} *A batalha começou!* _(tudo de mentirinha)_`, ...fight.lines, `${unit} ${values.a} ${bar(fight.hp.a)} ${fight.hp.a}\n${unit} ${values.b} ${bar(fight.hp.b)} ${fight.hp.b}`);
+    sections.push(fight.winner ? `🏆 *Vencedor:* ${handle(fight.winner.jid)}! Revanche liberada na próxima lua. 🌙` : '🤝 *Empate!* Os dois caíram rindo no chão.');
+    if (fight.winner) fun.store.bump(chat, fight.winner.key, spec.battle.stat + '_vitorias');
+    fun.store.bump(chat, from.key, spec.battle.stat); fun.store.bump(chat, me.key, spec.battle.stat);
   } else if (proposal.kind === 'amizadeeterna') {
     const number = String(fun.store.relationsOf(chat, from.key, 'amizade_eterna').length + fun.store.relationsOf(chat, me.key, 'amizade_eterna').length).padStart(3, '0');
     sections.push(choose(spec.done, values, fun.random), `📜 *CERTIFICADO Nº ${number}*\nEmitido em ${formatDay(dayOf(fun.now()))} para ${values.a} e ${values.b}.\n_Válido na floresta, na lua e em toda a matilha (fictício)._`);
   } else {
-    sections.push(choose(spec.done, { ...values, task: pick(spec.tasks || [''], fun.random) }, fun.random));
+    sections.push(chooseFresh(fun, spec.done, `${chat}|${proposal.kind}`, valuesFor(fun, spec, from, me)));
   }
-  return fun.say(sock, ctx, { title: `${spec.emoji} ${spec.title}`, sections, mentions: [from.jid, me.jid], pool: spec.pools });
+  return fun.say(sock, ctx, { title: `${spec.emoji} ${spec.title}`, sections, mentions: [from.jid, me.jid], ...media(spec, proposal.kind) });
 }
 
 async function decline(fun, sock, ctx, me) {
   const proposal = pickProposal(fun, ctx, me, sock);
   const custom = proposals.find(proposal.kind);
   if (custom) return custom.decline(fun, sock, ctx, me, proposal);
-  const spec = INTERACTIONS[proposal.kind];
+  const spec = INTERACTIONS[proposal.kind] || { emoji: '🐺', title: 'PEDIDO', declined: ['{b} recusou o pedido de {a}.'] };
   fun.store.answer(ctx.jid, proposal.id, 'recusado');
   return fun.say(sock, ctx, { title: `${spec.emoji} ${spec.title}`, sections: [choose(spec.declined, { a: handle(proposal.fromJid), b: handle(me.jid) }, fun.random)], mentions: [proposal.fromJid, me.jid] });
 }
@@ -222,4 +294,17 @@ function definitions() {
   return defs;
 }
 
-module.exports = { definitions, PROPOSAL_TTL, DECLINE_PAUSE, HOURLY_PROPOSALS, MAX_PENDING_PER_TARGET, names };
+// Read-only description for the administrative panel (future per-group settings): nothing here changes state.
+function panelSchema() {
+  return Object.freeze({
+    feature: 'interacoes', sections: SECTIONS, hook: 'fun.services.interactionPolicy(chat, kind, spec) → false desliga o comando no grupo',
+    limits: { proposalTtlMs: PROPOSAL_TTL, declinePauseMs: DECLINE_PAUSE, hourlyProposals: HOURLY_PROPOSALS, pendingPerTarget: MAX_PENDING_PER_TARGET, pairLimit: PAIR_LIMIT, pairWindowMs: PAIR_WINDOW },
+    commands: Object.entries(INTERACTIONS).map(([kind, spec]) => Object.freeze({
+      kind, aliases: [...(spec.aliases || [])], emoji: spec.emoji, title: spec.title, description: ABOUT[kind], section: spec.section || 'vinculos',
+      mode: spec.mode, consent: spec.mode === 'consent' ? 'sempre' : spec.mode === 'playful' ? 'participantes ou aceite' : 'não', media: { pools: [...spec.pools], gif: spec.anime || null, own: kind },
+      enabledByDefault: true, cost: 0,
+    })),
+  });
+}
+
+module.exports = { definitions, panelSchema, PROPOSAL_TTL, DECLINE_PAUSE, HOURLY_PROPOSALS, MAX_PENDING_PER_TARGET, PAIR_LIMIT, PAIR_WINDOW, names };

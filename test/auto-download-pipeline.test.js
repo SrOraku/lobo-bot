@@ -68,6 +68,8 @@ function fixture(prefix = '$$') {
     '../isolation/context': { run: (chat, callback) => callback() },
     // Cache de nomes vazio: o nome do grupo vem do banco ('Grupo de teste').
     '../utils/group-names': { groupNames: { nameOf: () => null, lookup() {} } },
+    // Lobo Vivo desligado: não responde e não muda a ordem dos passos acima.
+    '../persona/lobo-vivo': { loboVivo: () => ({ handle: async () => false, celebration: () => null }) },
   };
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/handlers/message.js'), 'utf8'), {

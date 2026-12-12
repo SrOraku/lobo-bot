@@ -22,6 +22,7 @@ const GROUPS = Object.freeze({
   eventos: { category: 'liga', feature: 'eventosalcateia', emoji: '🏆', title: 'EVENTOS DA ALCATEIA', menu: 'menueventos', about: 'Desafios, temporada, hall da fama e calendário' },
 });
 const HUB = Object.freeze({ name: 'menusocial', category: 'lazer' });
+const SECTION_TITLES = () => require('./texts/interactions').SECTIONS;
 const EXISTING = 'existing';
 
 // Domains are listed here as they are implemented.
@@ -64,15 +65,19 @@ function renderMenu(fun, group) {
   const info = GROUPS[group], prefix = fun.prefix();
   const list = definitions().filter(def => def.group === group && !def.hidden);
   const compact = list.length > 24;
-  const lines = compact
-    ? list.reduce((rows, def, index) => { if (index % 3 === 0) rows.push([]); rows.at(-1).push(`${def.emoji || '▫️'} ${command(prefix + def.name)}`); return rows; }, []).map(row => row.join(' • '))
-    : list.map(def => lineOf(def, prefix));
+  const rowsOf = defs => defs.reduce((rows, def, index) => { if (index % 3 === 0) rows.push([]); rows.at(-1).push(`${def.emoji || '▫️'} ${command(prefix + def.name)}`); return rows; }, []).map(row => row.join(' • '));
+  // Groups whose commands carry a `section` (the interactions) are shown in themed blocks.
+  const sectioned = compact && list.some(def => def.section);
+  const blocks = sectioned ? [...list.reduce((map, def) => map.set(def.section || '', [...(map.get(def.section || '') || []), def]), new Map())]
+    .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : 0))
+    .map(([section, defs]) => `*${(SECTION_TITLES()[section] || '⚙️ PEDIDOS & AJUSTES')}*\n${rowsOf(defs).join('\n')}`) : null;
+  const lines = compact ? rowsOf(list) : list.map(def => lineOf(def, prefix));
   const extra = (info.existing || []).filter(name => require('../core/commandRegistry').registry.has(name)).map(name => `✅ ${command(prefix + name)} _(já existente)_`);
   return {
     title: `${info.emoji} ${info.title}`,
     sections: [
       `_${info.about}._\n${list.length ? `📦 *${list.length} comandos*` : ''}${compact ? ' — use ' + command(prefix + '<nome> @usuário') : ''}`,
-      lines.join('\n'),
+      ...(blocks || [lines.join('\n')]),
       ...(extra.length ? [extra.join('\n')] : []),
       `> 🔧 _Admins ligam ou desligam esta categoria com_ ${command(prefix + info.feature + ' on/off')}.\n> 🐺 ${command(prefix + HUB.name)} _mostra todos os menus._`,
     ],

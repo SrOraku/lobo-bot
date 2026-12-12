@@ -135,6 +135,10 @@ for (const [id, name, description] of [
   ['colecoes', 'Coleções de cartas', 'Cartas de 10 raridades, álbuns, trocas e medalhas conquistadas jogando.'],
   ['eventosalcateia', 'Eventos da alcateia', 'Desafios do dia, temporadas, hall da fama e calendário de eventos.'],
 ]) add(id, name, 'sistemas', async () => false, { default: true, bulkSafe: true, description });
+add('lobovivo', 'Lobo Vivo (personalidade)', 'sistemas', async () => false, {
+  default: false, bulkSafe: false, aliases: ['personalidadelobo', 'lobo-vivo'],
+  description: 'O bot conversa quando chamado, dá bom dia, comemora e fala sozinho com frequência limitada (!lobovivo).',
+});
 add('figurinhasom', 'Figurinhas de som', 'sistemas',
   (...args) => require('../handlers/sticker-automation').handleStickerAutomation(...args), {
     default: true, bulkSafe: true,

@@ -89,6 +89,12 @@ async function processMessage(sock, msg) {
       const result=await require('../games/gartic').gartic().guess(sock,{jid,sender,pushName,msg},body);
       if(result){await sock.sendMessage(jid,{text:result},{quoted:msg});return;}
     }
+    // Lobo Vivo (desligado por padrão): responde quando chamado, cumprimenta e fala sozinho com frequência limitada.
+    if (isGroup && !body.startsWith(PREFIX)) {
+      try { await require('../persona/lobo-vivo').loboVivo().handle(sock, msg, { jid, sender, pushName, body, msgType, groupName: require('../utils/group-names').groupNames.nameOf(jid) }); }
+      catch (error) { logger.error({ component: 'lobo-vivo', code: error.code || error.name }, 'Lobo Vivo indisponível.'); }
+      return;
+    }
     if (!body.startsWith(PREFIX)) return;
 
     await dispatch(user);
@@ -96,7 +102,7 @@ async function processMessage(sock, msg) {
       const progress=require('../progression/service').progression();
       progress.touch(jid,sender);
       const unlocked=progress.refresh(jid,sender);
-      if(unlocked.length)await sock.sendMessage(jid,{text:require('../menus/render').frameNotice('🏆 CONQUISTA DESBLOQUEADA',unlocked.map(a=>`${a.emoji} ${a.name} • +${a.reward} WoK coin`))},{quoted:msg});
+      if(unlocked.length){const cheer=isGroup?require('../persona/lobo-vivo').loboVivo().celebration(jid,pushName):null;await sock.sendMessage(jid,{text:require('../menus/render').frameNotice('🏆 CONQUISTA DESBLOQUEADA',[...unlocked.map(a=>`${a.emoji} ${a.name} • +${a.reward} WoK coin`),...(cheer?[cheer]:[])])},{quoted:msg});}
     } catch(error){logger.error({component:'progression',code:error.code||'PROGRESSION_FAILED'},'Falha na progressão.');}
     // Retrato diário da economia do chat (um por dia; os seguintes são ignorados). Falhar aqui nunca afeta o comando.
     try { if(isGroup)require('../economy/health').economyHealth().snapshot(jid); }
