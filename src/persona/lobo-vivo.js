@@ -74,7 +74,7 @@ function createStore(db, { now = Date.now } = {}) {
 }
 
 // ── motor ──
-function createLoboVivo({ store, enabled, commandExists = () => true, commands = () => [], now = Date.now, random = Math.random,
+function createLoboVivo({ store, enabled, nickname = () => null, commandExists = () => true, commands = () => [], now = Date.now, random = Math.random,
   prefix = () => '!', timeZone = 'America/Sao_Paulo' } = {}) {
   const chats = new Map();      // estado em RAM por grupo: janelas de frequência e memória de conversa
   const pick = list => list[Math.floor(random() * list.length) % list.length];
@@ -89,6 +89,7 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
   const hour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now()));
   const day = () => new Intl.DateTimeFormat('en-CA', { timeZone }).format(now());
   const period = () => { const h = hour(); return h >= 5 && h < 12 ? 'morning' : h >= 12 && h < 18 ? 'afternoon' : 'night'; };
+  const displayName = (chat, key, pushName) => { try { return nickname(chat, key) || nameOf(pushName); } catch { return nameOf(pushName); } };
   const nameOf = pushName => String(pushName || '').replace(/[@\n\r*_~`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'lobo(a)';
 
   function line(settings, category, vars = {}) {
@@ -109,6 +110,8 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
   const SYNONYMS = { figurinha: ['figurinha', 'figurinhas', 'sticker'], figurinhas: ['figurinha', 'sticker'], sticker: ['figurinha'], jogos: ['jogo', 'jogos', 'minijogo', 'jogar'],
     jogo: ['jogo', 'jogos', 'jogar', 'minijogo'], jogar: ['jogo', 'jogar', 'minijogo'], dinheiro: ['wok', 'coin', 'economia', 'banco'], moedas: ['wok', 'coin'], musica: ['musica', 'audio', 'youtube', 'play'],
     baixar: ['baixar', 'download', 'downloads'], video: ['video', 'youtube', 'baixar'], recuperar: ['recuperar', 'reviver', 'curar', 'regenerar'], lobos: ['lobos', 'matilha', 'lobo'],
+    aniversario: ['aniversario', 'aniversariantes', 'cartaoaniversario'], niver: ['aniversario', 'aniversariantes'], parabens: ['aniversario', 'parabenizar'],
+    zoeira: ['zoar', 'zoeira'], zoar: ['zoar'], apelido: ['apelido', 'apelidofun'], meme: ['meme', 'memecontexto'], datas: ['datas', 'comemorativas'],
     brincadeira: ['brincadeira', 'brincadeiras', 'jogo', 'coletiva'], admin: ['administrador', 'admin', 'moderacao'], regras: ['regras', 'regra'], fundo: ['fundo', 'recorte'] };
   function concierge(text) {
     const tokens = [...new Set(fold(text).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(word => word.length >= 3 && !STOP.has(word)))];
@@ -160,7 +163,7 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
 
   // Resposta de conversa (quando chamam o lobo ou usam !conversar).
   function converse({ chat, key, pushName, text, settings, groupName, canTease }) {
-    const vars = { nome: nameOf(pushName), grupo: groupName || 'alcateia', menu: '*' + prefix() + 'menu*' };
+    const vars = { nome: displayName(chat, key, pushName), grupo: groupName || 'alcateia', menu: '*' + prefix() + 'menu*' };
     const mem = memory(chat, key), returning = mem.count >= 2 && now() - mem.lastAt < 10 * MINUTE;
     const intent = intentOf(text) || 'chat';
     mem.count++; mem.lastAt = now(); mem.topics = [...mem.topics.slice(-4), intent];
@@ -175,7 +178,7 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
         break;
       }
       case 'greet': reply = line(settings, period(), vars); break;
-      case 'birthday': reply = line(settings, 'birthday', vars); break;
+      case 'birthday': reply = line(settings, 'birthday', vars) + (commandExists('aniversario') ? `\n_Quer que a alcateia lembre todo ano? *${prefix()}aniversario dd/mm* (só dia e mês)._` : ''); break;
       case 'question': reply = line(settings, pick(['yes', 'no', 'maybe']), vars); break;
       case 'bored': reply = line(settings, 'suggestion', { ...vars, cmd: suggestion() }); break;
       case 'tease': reply = canTease ? line(settings, 'tease', vars) : '🐾 Zoeira desligada pra você (ou no grupo). Use *' + prefix() + 'zoeira on* se quiser liberar.'; break;
@@ -242,7 +245,7 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
         if (chat.greeted.size >= 2000) chat.greeted.clear();
         chat.greeted.add(slot); chat.greetings.push(now()); store.count(jid, 'greetings');
         const which = /bom dia|bdia|bomdia/.test(greeting[1]) ? 'morning' : greeting[1].startsWith('boa tarde') ? 'afternoon' : 'night';
-        await send(line(settings, which, { nome: nameOf(pushName) }));
+        await send(line(settings, which, { nome: displayName(jid, key, pushName) }));
         return true;
       }
       // Aniversário dito no grupo: parabéns uma vez por pessoa por dia.
@@ -250,7 +253,7 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
         const slot = `${key}|${day()}`;
         if (chat.birthdays.has(slot)) return false;
         chat.birthdays.add(slot);
-        await send(line(settings, 'birthday', { nome: nameOf(pushName) }));
+        await send(line(settings, 'birthday', { nome: displayName(jid, key, pushName) }));
         return true;
       }
 
@@ -269,7 +272,7 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
         const canTease = settings.zoeira && mode.tease && store.playing(jid, key) && !store.optedOut(jid, key);
         const kinds = ['curiosity', 'collective', 'suggestion', 'story', 'joke', ...(canTease ? ['tease'] : [])];
         const kind = pick(kinds);
-        await send(line(settings, kind, { nome: nameOf(pushName), cmd: suggestion() }), kind === 'tease');
+        await send(line(settings, kind, { nome: displayName(jid, key, pushName), cmd: suggestion() }), kind === 'tease');
         return true;
       }
       return false;
@@ -316,6 +319,7 @@ function loboVivo() {
     enabled: jid => { try { return require('../activations/manager').manager.isEnabled(jid, FEATURE); } catch { return false; } },
     commandExists: name => registry().has(name),
     commands: () => [...new Set(registry().values())],
+    nickname: (chat, key) => require('./comunidade').celebrationStore().nickname(chat, key),
     prefix: () => require('../config').get('PREFIX') || '!',
   });
   shared.store = store;

@@ -15,8 +15,8 @@ Este documento segue o pedido "LOBO-BOT EVOLUTION" (17 seções).
 | 03 | Moderação contextual | antispam, antiflood, antilink (3 tipos), antimarcação, LOBO SECURITY | Camada de sinais: conflito, golpe, assédio. Alertas só para admins, explicação do motivo e revisão humana antes de punição grave. Modos 1 a 4 | C |
 | 04 | Estúdio de figurinhas | `!s`/`!sticker`, `!sanim`, `!sfundo` (recorte, contorno), `!attp`/`!ttp`, `!qc`, `!roubar`, `!toimg`, `!figsom`, autofigurinha | Efeitos locais (FFmpeg/sharp, sem API): neon, contorno, pixel, blur, espelho, reverso, velocidade, zoom, colorir, qualidade, pacote, lote | G |
 | 05 | Biblioteca de figurinhas | `!figaleatoria`, `!legendafig` | Coleções pessoais e do grupo, favoritos, busca, etiquetas, ranking, duplicatas por hash. Só guarda com pedido explícito, com limite de espaço | G |
-| 06 | Zoeira inteligente | `!elogiar`, `!comemorar`, interações com consentimento (`!permitirinteracoes`), medidores. **Lobo Vivo**: tiradas por assunto, `!zoeira on/off` por pessoa | `!zoar`/`!trollagem` (com consentimento), `!piada`, `!narrar`, `!apelidofun` (voluntário), `!parabenizar`, `!memecontexto` | B |
-| 07 | Aniversários | **Lobo Vivo**: parabéns quando alguém diz "hoje é meu aniversário" | Cadastro voluntário de dia e mês (sem ano), `!aniversariantes`, parabéns automático no dia via agendador central, `!cartaoaniversario` (imagem local), `!aniversariogrupo` | B |
+| 06 | Zoeira inteligente ✅ B | `!elogiar`, `!comemorar`, interações com consentimento (`!permitirinteracoes`), medidores. **Lobo Vivo**: tiradas por assunto, `!zoeira on/off` por pessoa | `!zoar`/`!trollagem` (com consentimento), `!piada`, `!narrar`, `!apelidofun` (voluntário), `!parabenizar`, `!memecontexto` | B |
+| 07 | Aniversários ✅ B | **Lobo Vivo**: parabéns quando alguém diz "hoje é meu aniversário" | Cadastro voluntário de dia e mês (sem ano), `!aniversariantes`, parabéns automático no dia via agendador central, `!cartaoaniversario` (imagem local), `!aniversariogrupo` | B |
 | 08 | Inteligência do grupo | `!atividadegrupo`, `!topgp`, `!estatisticasjogos`, retrato diário da economia | Contadores agregados por hora e por comando (sem conteúdo): `!statsgrupo`, `!horariosgrupo`, `!topcomandos`, `!resumodia`, `!resumosemana`, `!crescimento`, `!metasgrupo` | D |
 | 09 | Voz e áudio | `!efeito` (voz local), `!tomp3`, `!transcrever` (API Bronxys) | TTS (`!falar`, `!voz`, `!setvoz`), que depende de motor licenciado (local ou API com custo controlado). Também velocidade, limpeza de ruído (FFmpeg) e resumo/tradução de transcrição | H |
 | 10 | Ferramentas | `!lembrete`, `!agendamentos`/`!desagendar`, `!moedas` (cotação), `!sorteio`, `!sortearmembro`, `!cep`, `!signo` | Locais e grátis: `!calcular`, `!converter`, `!qrcode`/`!lerqr`, `!equipes`, `!cronometro`/`!timer`, `!checklist`, `!lista`, `!calendario`. Com API gratuita: `!clima` (Open-Meteo, sem chave). Com custo: `!traduzir`, `!corrigir`, `!resumir`, `!ocr`, `!pdf` (avaliar caso a caso) | E |
@@ -45,9 +45,20 @@ Guia completo em [LOBO-VIVO.md](LOBO-VIVO.md).
 
 **Comandos com nome trocado:** o `!humor` já era o humorômetro, então o humor do Lobo ficou em `!humordolobo`. Os comandos antigos não mudaram.
 
+## Fase B: entregue
+
+Guia completo em [COMEMORACOES-E-ZOEIRA.md](COMEMORACOES-E-ZOEIRA.md).
+
+- **Aniversários:** cadastro voluntário (só dia e mês), lista do mês e cartão em imagem gerado no servidor.
+- **Parabéns automático:** uma vez por ano, no horário do grupo; liga e desliga pela ativação `aniversarioauto`.
+- **Grupo e calendário:** aniversário do grupo (opcional) e datas comemorativas com as datas móveis calculadas.
+- **Zoeira:** `!zoar` só com consentimento, `!sarcasmo`, `!narrar`, `!memecontexto`, `!comemoracao` e `!apelidofun`.
+- **Lobo Vivo:** usa o apelido escolhido pela pessoa e o guia de comandos encontra tudo isso.
+- **Banco:** migração 35, só aditiva.
+
 ## Regras para as próximas fases
 
-- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Hoje são **498**.
+- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase B são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
   - Cada fase precisa agrupar código em menos arquivos, ou o limite do atualizador precisa estar instalado em todos os servidores antes de passar disso.
   - A pasta `docs/` não conta.
 - **Custo de API**: tudo que for possível roda localmente (FFmpeg, sharp e falas próprias).
