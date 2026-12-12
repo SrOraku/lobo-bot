@@ -546,3 +546,227 @@ test('registro real: comandos sem colisão, sugestões existem e a ativação na
   assert.equal(feature.bulkSafe, false);
 });
 }
+
+// ══ Fase B: aniversários, datas comemorativas e zoeira inteligente (mesmo arquivo: limite de 500 arquivos do atualizador antigo) ══
+{
+  const Database = require('better-sqlite3');
+  const loboMigration = require('../src/config/migrations/034-lobo-vivo');
+  const partyMigration = require('../src/config/migrations/035-comemoracoes');
+  const { createStore } = require('../src/persona/lobo-vivo');
+  const party = require('../src/persona/comunidade');
+  const CHAT = '120363000000000911@g.us', OTHER = '120363000000000912@g.us';
+  const ANA = '5511900000011@s.whatsapp.net', BETO = '5511900000012@s.whatsapp.net', BOT = '5543000000000:9@s.whatsapp.net';
+  const MIN = 60_000;
+
+  function partyFixture({ at = '2026-12-25T15:00:00Z' } = {}) { // 12h em Brasília
+    const db = new Database(':memory:');
+    db.exec(loboMigration.up); db.exec(partyMigration.up);
+    db.exec("CREATE TABLE fun_members(chat_jid TEXT, member_key TEXT, status TEXT, admin_blocked INTEGER DEFAULT 0)");
+    db.exec('CREATE TABLE universal_wallet_aliases(chat_jid TEXT, user_jid TEXT, wallet_jid TEXT)');
+    const clock = { at: Date.parse(at) }, now = () => clock.at;
+    const lobo = { store: createStore(db, { now }) };
+    const store = party.createCelebrationStore(db, { now });
+    const enabled = new Set([CHAT, OTHER]), toggled = [];
+    const manager = () => ({ isEnabled: (jid, id) => id !== 'aniversarioauto' || enabled.has(jid), set: async (jid, names, value) => toggled.push([jid, names[0], value]) });
+    const sent = [];
+    const sock = { user: { id: BOT }, sendMessage: async (jid, content, options) => { sent.push({ jid, content, options }); return {}; }, groupMetadata: async () => ({ creation: Math.floor(Date.parse('2023-12-25T12:00:00Z') / 1000) }) };
+    const c = party.createCommunityCommands({ store: () => store, lobo: () => lobo, manager, resolveActor: async () => ({ admin: true }), now, random: () => 0, card: async ({ name }) => Buffer.from('PNG:' + name) });
+    const celebrations = party.createCelebrations({ store, allowed: jid => enabled.has(jid), now, random: () => 0 });
+    celebrations.attach(sock);
+    const msg = (extra = {}) => ({ key: { id: 'P' + sent.length }, message: { extendedTextMessage: { text: 'x', contextInfo: extra } } });
+    const ctx = (args, { sender = ANA, level = 0, extra = {}, chat = CHAT } = {}) => ({ jid: chat, sender, pushName: sender === ANA ? 'Ana' : 'Beto', args, senderLevel: level, PREFIX: '!', groupName: 'Alcateia', msg: msg(extra) });
+    return { db, store, lobo, c, celebrations, sock, sent, ctx, clock, enabled, toggled, last: () => sent.at(-1)?.content.text || sent.at(-1)?.content.caption || '' };
+  }
+
+  test('datas: aceita dia/mês e "25 de dezembro", ignora o ano e recusa datas impossíveis', () => {
+    assert.deepEqual(party.parseBirthday('25/12'), { day: 25, month: 12, ignoredYear: false });
+    assert.deepEqual(party.parseBirthday('7-9'), { day: 7, month: 9, ignoredYear: false });
+    assert.deepEqual(party.parseBirthday('25 de dezembro'), { day: 25, month: 12, ignoredYear: false });
+    assert.deepEqual(party.parseBirthday('03 de março'), { day: 3, month: 3, ignoredYear: false });
+    assert.deepEqual(party.parseBirthday('10/05/1999'), { day: 10, month: 5, ignoredYear: true });
+    assert.deepEqual(party.parseBirthday('29/02'), { day: 29, month: 2, ignoredYear: false });
+    for (const bad of ['31/02', '00/10', '12/13', 'amanhã', '', '32/01']) assert.equal(party.parseBirthday(bad), null, bad);
+  });
+
+  test('datas comemorativas: Páscoa, Carnaval, Mães e Pais calculados corretamente', () => {
+    assert.equal(party.easter(2026).toISOString().slice(0, 10), '2026-04-05');
+    assert.equal(party.easter(2027).toISOString().slice(0, 10), '2027-03-28');
+    const d2026 = party.commemorativeDates(2026);
+    const find = name => d2026.find(([, , n]) => n.includes(name));
+    assert.deepEqual(find('Carnaval').slice(0, 2), [17, 2]);
+    assert.deepEqual(find('Mães').slice(0, 2), [10, 5]);
+    assert.deepEqual(find('Pais').slice(0, 2), [9, 8]);
+    assert.deepEqual(find('Natal').slice(0, 2), [25, 12]);
+  });
+
+  test('!aniversario: cadastro voluntário só de dia e mês, por grupo, com remoção', async () => {
+    const f = partyFixture();
+    await f.c.aniversario(f.sock, f.ctx([]));
+    assert.match(f.last(), /só se quiser/);
+    await f.c.aniversario(f.sock, f.ctx(['10/05/1999']));
+    assert.match(f.last(), /dia 10 de maio/);
+    assert.match(f.last(), /ano foi ignorado/);
+    assert.deepEqual(f.store.birthday(CHAT, ANA), { day: 10, month: 5, jid: ANA });
+    assert.equal(f.store.birthday(OTHER, ANA), null, 'vale só no grupo onde cadastrou');
+    assert.equal(f.db.prepare("SELECT count(*) n FROM pragma_table_info('lobo_birthdays') WHERE name LIKE '%year%'").get().n, 0, 'nenhuma coluna de ano');
+    await f.c.aniversario(f.sock, f.ctx(['31/02']));
+    assert.match(f.last(), /Data inválida/);
+    await f.c.aniversario(f.sock, f.ctx(['remover']));
+    assert.equal(f.store.birthday(CHAT, ANA), null);
+  });
+
+  test('!aniversariantes lista o mês com menções e marca quem faz aniversário hoje', async () => {
+    const f = partyFixture();
+    f.store.setBirthday(CHAT, ANA, ANA, 25, 12);
+    f.store.setBirthday(CHAT, BETO, BETO, 3, 12);
+    f.store.setBirthday(OTHER, BETO, BETO, 4, 12);
+    await f.c.aniversariantes(f.sock, f.ctx([]));
+    assert.match(f.last(), /DEZEMBRO/);
+    assert.ok(f.last().indexOf('03/12') < f.last().indexOf('25/12'), 'em ordem de dia');
+    assert.match(f.last(), /🎉 \*25\/12\*/);
+    assert.deepEqual(f.sent.at(-1).content.mentions, [BETO, ANA]);
+    assert.doesNotMatch(f.last(), /04\/12/, 'outro grupo não aparece');
+    await f.c.aniversariantes(f.sock, f.ctx(['janeiro']));
+    assert.match(f.last(), /ninguém cadastrado/);
+  });
+
+  test('parabéns automático: no horário do grupo, uma vez por ano, juntando todos do dia e respeitando a ativação', async () => {
+    const f = partyFixture({ at: '2026-12-25T11:00:00Z' }); // 8h em Brasília
+    f.store.setBirthday(CHAT, ANA, ANA, 25, 12);
+    f.store.setBirthday(CHAT, BETO, BETO, 25, 12);
+    f.store.setBirthday(OTHER, ANA, ANA, 25, 12);
+    assert.equal((await f.celebrations.tick()).sent, 0, 'antes das 9h não envia');
+    f.clock.at += 2 * 60 * MIN;
+    f.enabled.delete(OTHER);
+    assert.equal((await f.celebrations.tick()).sent, 1);
+    assert.equal(f.sent.length, 1);
+    assert.equal(f.sent[0].jid, CHAT);
+    assert.deepEqual(f.sent[0].content.mentions.sort(), [ANA, BETO].sort());
+    assert.match(f.sent[0].content.text, /@5511900000011.*@5511900000012|@5511900000012.*@5511900000011/);
+    assert.equal((await f.celebrations.tick()).sent, 0, 'não repete no mesmo ano');
+    f.enabled.add(OTHER);
+    assert.equal((await f.celebrations.tick()).sent, 1, 'quando o grupo religa, o atrasado do dia sai');
+    f.clock.at = Date.parse('2027-12-25T13:00:00Z');
+    assert.equal((await f.celebrations.tick()).sent, 2, 'no ano seguinte, de novo');
+  });
+
+  test('29/02 é comemorado em 28/02 nos anos não bissextos; aniversário do grupo é opcional e anual', async () => {
+    const f = partyFixture({ at: '2027-02-28T15:00:00Z' });
+    f.store.setBirthday(CHAT, ANA, ANA, 29, 2);
+    assert.equal((await f.celebrations.tick()).sent, 1);
+    const g = partyFixture({ at: '2026-12-25T15:00:00Z' });
+    await g.c.aniversariogrupo(g.sock, g.ctx([]));
+    assert.match(g.last(), /nasceu em 25 de dezembro de 2023/);
+    assert.match(g.last(), /3 anos/);
+    assert.equal((await g.celebrations.tick()).sent, 0, 'desligado por padrão');
+    await g.c.aniversariogrupo(g.sock, g.ctx(['on']));
+    assert.match(g.last(), /Só administradores/);
+    await g.c.aniversariogrupo(g.sock, g.ctx(['on'], { level: 1 }));
+    assert.equal((await g.celebrations.tick()).sent, 1);
+    assert.match(g.last(), /3 anos/);
+    assert.equal((await g.celebrations.tick()).sent, 0);
+  });
+
+  test('!aniversarioauto usa a central de ativações e o horário do grupo; !cartaoaniversario gera imagem', async () => {
+    const f = partyFixture();
+    await f.c.aniversarioauto(f.sock, f.ctx(['off']));
+    assert.match(f.last(), /Só administradores/);
+    await f.c.aniversarioauto(f.sock, f.ctx(['off'], { level: 1 }));
+    assert.deepEqual(f.toggled, [[CHAT, 'aniversarioauto', false]]);
+    await f.c.aniversarioauto(f.sock, f.ctx(['hora', '25'], { level: 1 }));
+    assert.match(f.last(), /0 a 23/);
+    await f.c.aniversarioauto(f.sock, f.ctx(['hora', '7'], { level: 1 }));
+    assert.equal(f.store.settings(CHAT).hour, 7);
+    await f.c.cartaoaniversario(f.sock, f.ctx([], { extra: { mentionedJid: [BETO] } }));
+    assert.equal(String(f.sent.at(-1).content.image), 'PNG:5511900000012');
+    assert.deepEqual(f.sent.at(-1).content.mentions, [BETO]);
+  });
+
+  test('cartão real: PNG 800×500 gerado localmente, com o nome escapado', async () => {
+    const image = await party.birthdayCard({ name: 'Ana <script>&', group: 'Alcateia' });
+    const meta = await require('sharp')(image).metadata();
+    assert.equal(meta.format, 'png');
+    assert.deepEqual([meta.width, meta.height], [800, 500]);
+  });
+
+  test('!zoar: só com quem participa e não usou !zoeira off; limite de 3 a cada 10 minutos', async () => {
+    const f = partyFixture();
+    const mention = { extra: { mentionedJid: [BETO] } };
+    await f.c.zoar(f.sock, f.ctx([], mention));
+    assert.match(f.last(), /ainda não topou/);
+    f.db.prepare("INSERT INTO fun_members VALUES(?,?,'participa',0)").run(CHAT, BETO);
+    await f.c.zoar(f.sock, f.ctx([], mention));
+    assert.match(f.last(), /@5511900000012/);
+    assert.match(f.last(), /zoeira off/);
+    f.lobo.store.setOptOut(CHAT, BETO, true);
+    await f.c.zoar(f.sock, f.ctx([], mention));
+    assert.match(f.last(), /pediu para não receber zoeira/);
+    f.lobo.store.setOptOut(CHAT, BETO, false);
+    await f.c.zoar(f.sock, f.ctx([], mention));
+    await f.c.zoar(f.sock, f.ctx([], mention));
+    assert.doesNotMatch(f.last(), /Calma/, 'a 3ª zoeira em 10 minutos ainda passa');
+    await f.c.zoar(f.sock, f.ctx([], mention));
+    assert.match(f.last(), /Calma/, 'a 4ª espera');
+    f.clock.at += 11 * MIN;
+    await f.c.zoar(f.sock, f.ctx([], { extra: { mentionedJid: [ANA] } }));
+    assert.doesNotMatch(f.last(), /não topou/, 'zoar a si mesmo vale sem entrar nas brincadeiras');
+    f.lobo.store.set(CHAT, { zoeira: false }, ANA);
+    await f.c.zoar(f.sock, f.ctx([], mention));
+    assert.match(f.last(), /desligada neste grupo/);
+  });
+
+  test('sarcasmo, narrar, memecontexto e comemoracao limpam menções, links e formatação', async () => {
+    const f = partyFixture();
+    await f.c.sarcasmo(f.sock, f.ctx(['vou', 'acordar', 'cedo', '@5511900000012', 'https://x.y/z']));
+    assert.match(f.last(), /vou acordar cedo/);
+    assert.doesNotMatch(f.last(), /5511900000012|https/);
+    await f.c.narrar(f.sock, f.ctx(['ganhei', '*o*', 'quiz']));
+    assert.match(f.last(), /Ana declarou: “ganhei o quiz”/);
+    await f.c.memecontexto(f.sock, f.ctx(['dieta', '|', 'pizza', 'às', '2h']));
+    assert.match(f.last(), /dieta[\s\S]*pizza às 2h/);
+    await f.c.comemoracao(f.sock, f.ctx(['1000', 'membros!'], { extra: { mentionedJid: [BETO] } }));
+    assert.match(f.last(), /1000 membros!/);
+    assert.deepEqual(f.sent.at(-1).content.mentions, [BETO]);
+    await f.c.sarcasmo(f.sock, f.ctx([]));
+    assert.match(f.last(), /Escreva algo/);
+  });
+
+  test('!apelidofun: só a própria pessoa escolhe; recusa ofensa e números; o Lobo Vivo passa a usar', async () => {
+    const f = partyFixture();
+    await f.c.apelidofun(f.sock, f.ctx([]));
+    assert.match(f.last(), /Ana Uivante/);
+    await f.c.apelidofun(f.sock, f.ctx(['definir', 'idiota']));
+    assert.match(f.last(), /inválido/);
+    await f.c.apelidofun(f.sock, f.ctx(['definir', '11999998888']));
+    assert.match(f.last(), /inválido/);
+    await f.c.apelidofun(f.sock, f.ctx(['definir', 'Ana', 'da', 'Lua']));
+    assert.equal(f.store.nickname(CHAT, ANA), 'Ana da Lua');
+    await f.c.narrar(f.sock, f.ctx(['oi']));
+    assert.match(f.last(), /Ana da Lua declarou/);
+    const { createLoboVivo } = require('../src/persona/lobo-vivo');
+    const vivo = createLoboVivo({ store: f.lobo.store, enabled: () => true, nickname: (chat, key) => f.store.nickname(chat, key), now: () => f.clock.at, random: () => 0 });
+    const out = vivo.converse({ chat: CHAT, key: ANA, pushName: 'Ana', text: 'oi', settings: f.lobo.store.get(CHAT) });
+    assert.match(out.text, /Ana da Lua/);
+    await f.c.apelidofun(f.sock, f.ctx(['remover']));
+    assert.equal(f.store.nickname(CHAT, ANA), null);
+  });
+
+  test('textos da Fase B sem termos ofensivos nem números; comandos registrados sem colisão; ativação nasce ligada', () => {
+    const { COMUNIDADE, DATAS } = require('../src/persona/falas');
+    const FORBIDDEN = /\b(nazist|hitler|terror|estupr|racis|negro\b|judeu|macumb|deficiente|retardad|burr[oa]\b|idiota|imbecil|gord[oa]\b|feios?\b)/i;
+    for (const text of [...Object.values(COMUNIDADE).flat(), ...DATAS.map(item => item[2])]) {
+      assert.doesNotMatch(text, FORBIDDEN, text);
+      assert.doesNotMatch(text, /\d{8,}/, text);
+    }
+    const interval = global.setInterval;
+    global.setInterval = (...args) => interval(...args).unref();
+    try { require('../src/handlers/commands').loadAllCommands(); } finally { global.setInterval = interval; }
+    const { registry } = require('../src/core/commandRegistry');
+    for (const name of ['aniversario', 'aniversariantes', 'cartaoaniversario', 'aniversariogrupo', 'aniversarioauto', 'datascomemorativas', 'comemoracao', 'zoar', 'trollagem', 'sarcasmo', 'narrar', 'memecontexto', 'apelidofun'])
+      assert.ok(registry.has(name), name);
+    assert.equal(registry.get('parabens')?.name, 'parabenizar', '!parabens continua sendo a interação antiga');
+    assert.equal(registry.get('piada')?.name, 'piada', '!piada continua a mesma');
+    const feature = require('../src/activations/registry').feature('aniversarioauto');
+    assert.equal(feature.default, true);
+  });
+}

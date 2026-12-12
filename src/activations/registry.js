@@ -148,6 +148,10 @@ add('lobovivo', 'Lobo Vivo (personalidade)', 'sistemas', async () => false, {
   default: false, bulkSafe: false, aliases: ['personalidadelobo', 'lobo-vivo'],
   description: 'O bot conversa quando chamado, dá bom dia, comemora e fala sozinho com frequência limitada (!lobovivo).',
 });
+add('aniversarioauto', 'Parabéns automático de aniversário', 'sistemas', async () => false, {
+  default: true, bulkSafe: true, aliases: ['aniversarios', 'parabensauto'],
+  description: 'No dia do aniversário de quem se cadastrou (!aniversario), o Lobo dá parabéns uma vez por ano.',
+});
 add('figurinhasom', 'Figurinhas de som', 'sistemas',
   (...args) => require('../handlers/sticker-automation').handleStickerAutomation(...args), {
     default: true, bulkSafe: true,

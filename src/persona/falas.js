@@ -130,4 +130,32 @@ const MODES = {
 const MODE_ALIASES = { zoeiro: 'zueiro', zoeira: 'zueiro', sarcastico: 'sarcastico', sabio: 'inteligente', conselho: 'conselheiro', gentil: 'educado', misterio: 'misterioso',
   contador: 'narrador', serio: 'formal', comediante: 'engracado', engracadao: 'engracado', tatico: 'estrategico', quieto: 'silencioso', normal: 'equilibrado', padrao: 'equilibrado' };
 
-module.exports = { SHARED, CONTEXT, SUGGESTIONS, REACTIONS, MODES, MODE_ALIASES };
+// ── Fase B: comemorações e zoeira inteligente ──
+// {alvo} = menção de quem recebe (só quem topou zoeira), {texto} = o que a pessoa escreveu (já limpo), {anos} = idade do grupo.
+const COMUNIDADE = {
+  birthdayAuto: ['🎂🐺 *Hoje é dia de festa na alcateia!* Parabéns, {alvo}! Muitos anos de vida, uivos e conquistas! 🎉', '🎉 *A lua acordou mais cedo:* hoje é aniversário de {alvo}! Feliz aniversário! 🌕🎂',
+    '🐺🌹 *Uivo coletivo:* parabéns, {alvo}! Que o novo ciclo venha cheio de alegria. 🎂✨'],
+  groupAnniversary: ['🎂 *Hoje o grupo faz {anos}!* Obrigado, alcateia, por cada conversa, jogo e uivo. 🐺🌹', '🎉 *{anos} de alcateia!* Parabéns a todos que fazem este grupo existir. 🌕'],
+  celebration: ['A alcateia inteira uiva junto! 🐺🎉', 'Que momento! A floresta tá em festa. 🌲🎊', 'Confete, uivo e muita alegria! 🎉🌹', 'Isso merece um uivo de lua cheia! 🌕🐺'],
+  zoar: ['{alvo}, você é tipo Wi-Fi de rodoviária: todo mundo conhece, ninguém confia. 📶😂', '{alvo} tem a energia de quem abre a geladeira 7 vezes esperando comida nova aparecer. 🧊😆',
+    '{alvo} chega no grupo igual notificação de atualização: sempre na hora errada. 🔔🤣', 'Se procrastinar fosse esporte, {alvo} já tinha medalha de ouro… amanhã. 🥇😴',
+    '{alvo} é o tipo de pessoa que lê "não aperte" e aperta. 🔴🤪', '{alvo} manda áudio de 4 minutos pra dizer "ok". 🎙️😂', '{alvo} tem 300 abas abertas no navegador e na vida. 🧠💥',
+    '{alvo} dança igual lobo filhote aprendendo a andar: com muita fé. 🐺💃', '{alvo} entra no grupo, lê tudo e sai sem falar nada. Ninja da alcateia. 🥷'],
+  sarcasmo: ['Nossa, "{texto}"? Que *revolucionário*. Alguém chama a imprensa. 📰😏', 'Uau. "{texto}". Estou impressionadíssimo. Mesmo. 😐👏', '"{texto}" — disse a pessoa mais sábia da floresta. Só que não. 😏',
+    'Claro, "{texto}". E eu sou um poodle. 🐩😏', 'Anotado: "{texto}". Vou emoldurar e pendurar na toca. 🖼️😏'],
+  narrarMomento: ['numa noite de lua cheia', 'sob uma tempestade lendária', 'no silêncio da floresta', 'diante da alcateia reunida', 'num dia que parecia comum'],
+  narrarFim: ['A floresta silenciou. Ninguém jamais esqueceria aquelas palavras.', 'Os lobos uivaram em aprovação, e a lenda começou.', 'Até a lua parou para ouvir.', 'E naquele instante, a história do grupo mudou para sempre.', 'Os anciões ainda contam essa história ao redor da fogueira.'],
+  meme1: ['Ninguém:\nAbsolutamente ninguém:\n{nome}: "{texto}" 💀', 'Eu, às 3 da manhã: "{texto}" 🌚', 'POV: você acabou de ouvir "{texto}" 😳', 'Meu cérebro no meio da prova: "{texto}" 🧠🎵'],
+  meme2: ['Expectativa: {a}\nRealidade: {b} 💀', 'Eles: {a}\nEu: {b} 😎', 'O que eu planejei: {a}\nO que aconteceu: {b} 🙃', 'Segunda: {a}\nSexta: {b} 🎉'],
+  apelidoModelos: ['{base} Uivante', 'Lobo {base}', '{base} da Lua', 'Capitão {base}', '{base} Sombra Azul', 'Mestre {base}', '{base} Pata Ligeira', 'Lorde {base} da Floresta'],
+};
+
+// Datas comemorativas fixas (dia, mês). As móveis (Carnaval, Páscoa, Dia das Mães e dos Pais) são calculadas.
+const DATAS = [
+  [1, 1, '🎆 Confraternização Universal'], [8, 3, '🌷 Dia Internacional da Mulher'], [1, 4, '🤥 Dia da Mentira'], [21, 4, '🇧🇷 Tiradentes'], [22, 4, '🌍 Dia da Terra'],
+  [1, 5, '🛠️ Dia do Trabalhador'], [12, 6, '💘 Dia dos Namorados'], [24, 6, '🔥 São João'], [20, 7, '🤝 Dia do Amigo'], [11, 8, '🎓 Dia do Estudante'],
+  [7, 9, '🇧🇷 Independência do Brasil'], [4, 10, '🐾 Dia dos Animais'], [12, 10, '🧸 Dia das Crianças e de Nossa Senhora Aparecida'], [15, 10, '📚 Dia do Professor'],
+  [31, 10, '🎃 Halloween'], [2, 11, '🕯️ Finados'], [15, 11, '🇧🇷 Proclamação da República'], [20, 11, '✊🏿 Dia da Consciência Negra'], [25, 12, '🎄 Natal'], [31, 12, '🥂 Réveillon'],
+];
+
+module.exports = { SHARED, CONTEXT, SUGGESTIONS, REACTIONS, MODES, MODE_ALIASES, COMUNIDADE, DATAS };
