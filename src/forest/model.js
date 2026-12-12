@@ -19,6 +19,21 @@ const ACTIONS = Object.freeze({
   patrulhar: Object.freeze({ cooldown: 3 * HOUR }),
 });
 const SIGHTING_REWARD = Object.freeze({ coins: 120, xp: 60, karma: 25 });
+// Festivais da estação: um por estação a cada ano, a partir do 7º dia dela, quando a própria ecologia está no ponto
+// (e a saúde em 60 ou mais). Duram 48 h. Durante o festival, uma ação rende mais um material — sem mexer em WoK coin
+// e sempre dentro do teto diário de materiais. Se a floresta não chega ao ponto, o festival daquela estação não vem.
+const FESTIVAL = Object.freeze({ duration: 48 * HOUR, after: 7 * 24 * HOUR, minHealth: 60 });
+const FESTIVALS = Object.freeze({
+  verao: Object.freeze({ id: 'vagalumes', name: 'Noite dos Vaga-lumes', emoji: '✨', action: 'plantar', item: 'resina', bonus: 0.25,
+    sign: 'a vegetação estiver alta (60% ou mais)', ready: s => s.v >= 0.6 }),
+  outono: Object.freeze({ id: 'revoada', name: 'Revoada Dourada', emoji: '🍁', action: 'cacar', item: 'couro', bonus: 0.2,
+    sign: 'as presas estiverem fartas (45% ou mais) e sem fome', ready: s => s.p >= 0.45 && !s.famine }),
+  inverno: Object.freeze({ id: 'aurora', name: 'Aurora Gélida', emoji: '🌌', action: 'patrulhar', item: 'prisma', bonus: 0.3,
+    sign: 'os caçadores estiverem contidos (40% ou menos)', ready: s => s.h <= 0.4 }),
+  primavera: Object.freeze({ id: 'florada', name: 'Florada da Lua', emoji: '🌼', action: 'plantar', item: 'fibra', bonus: 0.2,
+    sign: 'a vegetação estiver viva (50% ou mais)', ready: s => s.v >= 0.5 }),
+});
+const FESTIVAL_BY_ID = Object.freeze(Object.fromEntries(Object.entries(FESTIVALS).map(([season, item]) => [item.id, Object.freeze({ ...item, season })])));
 
 const clamp = value => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 const round3 = value => Math.round(value * 1000) / 1000;
@@ -28,8 +43,28 @@ function seasonAt(at) {
   return SEASONS[month === 11 || month <= 1 ? 'verao' : month <= 4 ? 'outono' : month <= 7 ? 'inverno' : 'primavera'];
 }
 
+// Início da estação atual (dia 1 de dezembro, março, junho ou setembro, no horário de Brasília).
+function seasonStart(at) {
+  const date = new Date(at - BRASILIA_OFFSET), month = date.getUTCMonth(), year = date.getUTCFullYear();
+  const first = month === 11 || month <= 1 ? 11 : month <= 4 ? 2 : month <= 7 ? 5 : 8;
+  return Date.UTC(month <= 1 ? year - 1 : year, first, 1) + BRASILIA_OFFSET;
+}
+const seasonKey = at => seasonAt(at).id + '-' + new Date(seasonStart(at) - BRASILIA_OFFSET).getUTCFullYear();
+
 function initialState(at) {
-  return { v: 0.7, p: 0.5, w: 0.4, h: 0.1, calm: 0, famine: false, invaded: false, season: seasonAt(at).id, legend: null, lastLegendAt: 0 };
+  return { v: 0.7, p: 0.5, w: 0.4, h: 0.1, calm: 0, famine: false, invaded: false, season: seasonAt(at).id, legend: null, lastLegendAt: 0, festival: null, lastFestivalKey: null };
+}
+
+/** O festival em curso (com nome, ação e material) ou null. */
+function festivalAt(state, at) {
+  const current = state?.festival, info = current && FESTIVAL_BY_ID[current.id];
+  return info && at >= current.from && at < current.until ? { ...info, from: current.from, until: current.until } : null;
+}
+
+/** O festival que ainda pode acontecer nesta estação (null se já aconteceu ou está acontecendo). */
+function nextFestival(state, at) {
+  if (festivalAt(state, at) || state?.lastFestivalKey === seasonKey(at)) return null;
+  return { ...FESTIVALS[seasonAt(at).id], opensAt: seasonStart(at) + FESTIVAL.after };
 }
 
 function normalize(input, at) {
@@ -43,6 +78,10 @@ function normalize(input, at) {
   const legend = state.legend;
   state.legend = legend && typeof legend.id === 'string' && Number.isSafeInteger(legend.until)
     ? { id: legend.id, until: legend.until, by: typeof legend.by === 'string' ? legend.by : null } : null;
+  const festival = state.festival;
+  state.festival = festival && FESTIVAL_BY_ID[festival.id] && Number.isSafeInteger(festival.from) && Number.isSafeInteger(festival.until)
+    ? { id: festival.id, from: festival.from, until: festival.until } : null;
+  state.lastFestivalKey = typeof state.lastFestivalKey === 'string' && /^[a-z]+-\d{4}$/.test(state.lastFestivalKey) ? state.lastFestivalKey : null;
   return state;
 }
 
@@ -77,6 +116,10 @@ function detect(state, at) {
     if (!state.legend.by) events.push({ kind: 'lenda_partiu', at });
     state.legend = null;
   }
+  if (state.festival && at >= state.festival.until) {
+    events.push({ kind: 'festival_fim', at, detail: state.festival.id });
+    state.festival = null;
+  }
   return events;
 }
 
@@ -98,6 +141,12 @@ function step(input, at, drops = 0) {
     s.lastLegendAt = at;
     s.calm = 0;
     events.push({ kind: 'lenda', at });
+  }
+  const festival = FESTIVALS[season.id], key = seasonKey(at);
+  if (!s.festival && s.lastFestivalKey !== key && at >= seasonStart(at) + FESTIVAL.after && festival.ready(s) && health(s) >= FESTIVAL.minHealth) {
+    s.festival = { id: festival.id, from: at, until: at + FESTIVAL.duration };
+    s.lastFestivalKey = key;
+    events.push({ kind: 'festival', at, detail: festival.id });
   }
   return { state: s, events };
 }
@@ -172,8 +221,9 @@ function harvestTable(kind, state) {
 function harvest(kind, state, at, random = () => 0.5, passive = null) {
   const season = SEASONS[state.season] || seasonAt(at), fullMoon = moonPhase(at).id === 'cheia';
   const bonus = PASSIVE_BONUS[passive] || 0, found = [];
+  const festival = festivalAt(state, at), boosted = festival && festival.action === kind ? festival : null;
   for (const [item, base] of harvestTable(kind, state)) {
-    const chance = Math.min(HARVEST_CHANCE_CAP, Math.max(0, base * season.growth + bonus));
+    const chance = Math.min(HARVEST_CHANCE_CAP, Math.max(0, base * season.growth + bonus + (boosted?.item === item ? boosted.bonus : 0)));
     let hit = clamp(random()) < chance;
     if (!hit && passive === 'hetero') hit = clamp(random()) < chance; // Olhar Duplo: uma segunda chance
     if (hit) found.push({ item, qty: 1 });
@@ -192,6 +242,6 @@ function applyAction(input, kind, at) {
 }
 
 module.exports = {
-  HOUR, MAX_STEPS, LEGEND, SEASONS, ACTIONS, SIGHTING_REWARD, MATERIALS, HARVEST_CHANCE_CAP,
-  seasonAt, initialState, normalize, health, status, rainBoost, detect, step, advance, forecast, need, reward, harvest, applyAction,
+  HOUR, MAX_STEPS, LEGEND, SEASONS, ACTIONS, SIGHTING_REWARD, MATERIALS, HARVEST_CHANCE_CAP, FESTIVAL, FESTIVALS, FESTIVAL_BY_ID,
+  seasonAt, seasonStart, seasonKey, festivalAt, nextFestival, initialState, normalize, health, status, rainBoost, detect, step, advance, forecast, need, reward, harvest, applyAction,
 };

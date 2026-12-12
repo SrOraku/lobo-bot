@@ -78,4 +78,4 @@ function createUnbanCommand({ service, database, prefix, log } = {}) {
     return reply('✅ DESBANIMENTO CONCLUÍDO', ['Bloqueio de comandos removido neste grupo. Esse comando não readiciona o participante ao WhatsApp.']);
   };
 }
-module.exports = { createRemovalCommand, createUnbanCommand };
+module.exports = { createRemovalCommand, createUnbanCommand, selection, saveBan, feedback };

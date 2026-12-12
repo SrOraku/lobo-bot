@@ -176,6 +176,7 @@ function loadAllCommands() {
   require('../commands/forest').register(r);
   require('../commands/lineage').register(r);
   require('../commands/ecosystem').register(r);
+  require('../security/blacklist').register(r);
   require('../commands/sticker-studio').register(r);
   require('../fun/catalog').register(r);
   commandsLoaded=true;

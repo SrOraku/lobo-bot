@@ -35,9 +35,19 @@ function page(event, p) {
   case 'lenda_partiu': return '🌫️ O Cervo Branco partiu sem ser visto.';
   case 'avistamento': return `👁️ ${actor || 'Um lobo'} avistou o Cervo Branco — a lenda foi escrita.`;
   case 'soltura': return `🐺 ${actor || 'Um lobo'} foi devolvido à floresta e se juntou aos lobos selvagens.`;
+  case 'festival': {
+    const festival = model.FESTIVAL_BY_ID[event.detail];
+    return festival ? `${festival.emoji} Começou a *${festival.name}*! Por 48 h, ${ACTION_VIEW[festival.action].verb} rende mais ${materialName(festival.item)}.` : '🎐 Um festival começou na floresta.';
+  }
+  case 'festival_fim': {
+    const festival = model.FESTIVAL_BY_ID[event.detail];
+    return festival ? `${festival.emoji} A ${festival.name} terminou. A próxima festa vem com a próxima estação.` : '🎐 O festival da floresta terminou.';
+  }
   default: return '🍃 Algo mudou na floresta.';
   }
 }
+const materialName = item => `${model.MATERIALS[item]?.emoji || '📦'} ${model.MATERIALS[item]?.name || item}`;
+const day = at => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }).format(at);
 const goods = list => list.map(({ item, qty }) => `${model.MATERIALS[item]?.emoji || '📦'} ${model.MATERIALS[item]?.name || item} ×${qty}`).join(' • ');
 const fresh = (events, p) => events.length ? ['📜 *Novas páginas da crônica:*\n' + events.slice(-3).map(event => '↳ ' + page(event, p)).join('\n')] : [];
 
@@ -65,6 +75,13 @@ function createForestHandlers({ api, service, prefix = () => require('../config'
       `${view.season.emoji} *Estação:* ${view.season.name} • ${view.moon.emoji} *Lua:* ${view.moon.name}\n💧 *Chuva:* ${mono(view.rain)} gotas _— as conversas do grupo regam a floresta_`,
       `🧭 *A floresta pede:* ${NEED_VIEW[view.need.action]}\n_${view.need.reason}._`,
     ];
+    if (view.festival) {
+      const f = view.festival, act = ACTION_VIEW[f.action];
+      sections.push(`${f.emoji} *${f.name.toUpperCase()}* — festival da estação\n⏳ Termina em ${mono(duration(f.until - view.at))} • ${act.emoji} ${command(p + f.action)} rende mais ${materialName(f.item)}\n🎁 _A primeira vez que você ${act.verb} no festival garante 1 ${model.MATERIALS[f.item].name} (dentro do teto diário)._`);
+    } else if (view.nextFestival) {
+      const f = view.nextFestival;
+      sections.push(`🎐 *Festival da estação:* ${f.emoji} ${f.name}\n_${f.opensAt > view.at ? 'Pode começar a partir de ' + day(f.opensAt) + ', quando' : 'Começa quando'} ${f.sign} e a saúde estiver em 60 ou mais._`);
+    }
     if (view.legend) sections.push(`🦌✨ *O CERVO BRANCO ESTÁ NA FLORESTA!*\n⏳ Some em ${mono(duration(view.legend.until - view.at))} • o primeiro a usar ${command(p + 'avistar')} ganha ${mono(model.SIGHTING_REWARD.coins)} WoK coin`);
     try {
       const own = forest().trails(ctx.jid, ctx.sender);
@@ -96,6 +113,7 @@ function createForestHandlers({ api, service, prefix = () => require('../config'
       sections.push(`🧺 *Coleta:* ${goods(result.materials)}\n_Guardado no armazém da floresta; vai para a sua mochila RP na próxima ação da cidade (${command(p + 'rp')}, ${command(p + 'oficina')}…)._`);
       if (result.passive) sections.push(`✨ _*${result.passive.wolf}* usou *${result.passive.name}* (${result.passive.description})._`);
     }
+    if (result.festival) sections.push(`${result.festival.emoji} _${result.festival.gift ? `Presente da *${result.festival.name}*: sua primeira ${view.verb === 'caçar' ? 'caçada' : view.verb === 'plantar' ? 'muda' : 'patrulha'} no festival garantiu 1 ${model.MATERIALS[result.festival.item].name}.` : `A *${result.festival.name}* está aumentando a chance de ${model.MATERIALS[result.festival.item].name}.`}_`);
     if (result.materialsCapped) sections.push(`🧺 _Teto diário de materiais atingido (${MATERIAL_DAILY_CAP} por dia neste chat)._`);
     if (result.stashFull) sections.push('📦 _Armazém cheio para algum material: use ou venda antes de coletar mais._');
     sections.push(`${emoji} *${label}:* ${mono(percent(result.before[key]))} → ${mono(percent(result.after[key]))}\n${result.status.emoji} *Saúde da floresta:* ${mono(result.health + '/100')}`);

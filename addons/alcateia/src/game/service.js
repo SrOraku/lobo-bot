@@ -4,7 +4,8 @@ import { GameError, isGameOwner, assertBalance, brazilianNumber, canonicalPlayer
   integer, quantity, formatRemaining, validatePlayer } from './validation.js';
 import { registerPlayer, requirePlayer, ensurePlayer, addWolves, trainPlayer, setFormation, rankPlayers } from './players.js';
 import { SHOP_ITEMS, buyItem } from './shop.js';
-import { createClan, joinClan, clanProfile, leaveClan, kickMember, transferLeadership } from './clans.js';
+import { createClan, joinClan, clanProfile, leaveClan, kickMember, transferLeadership,
+  allianceStatus, proposeAlliance, acceptAlliance, refuseAlliance, breakAlliance } from './clans.js';
 import { runEvent } from './events.js';
 import { resolveBattle } from './battle.js';
 import { consumeCommand } from './rate-limit.js';
@@ -235,10 +236,22 @@ export class GameService {
           const result = subcommand === 'expulsar' ? kickMember(game, player, target, now) : transferLeadership(game, player, target, now);
           return { type: 'clan-update', action: subcommand, ...result, targetName: target.name };
         }
+        if (['alianca', 'aliancas', 'pacto'].includes(subcommand)) {
+          const step = args[1]?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') || '';
+          const other = args.slice(2).join(' ');
+          const result = !step || step === 'ver' ? allianceStatus(game, player, now)
+            : step === 'propor' ? proposeAlliance(game, player, other, now)
+              : step === 'aceitar' ? acceptAlliance(game, player, other, now)
+                : step === 'recusar' ? refuseAlliance(game, player, other, now)
+                  : step === 'romper' ? (exactArgs(args, 2, '!clan alianca romper'), breakAlliance(game, player, now))
+                    : null;
+          if (!result) throw new GameError('Use !clan alianca, !clan alianca propor Nome, !clan alianca aceitar Nome, !clan alianca recusar Nome ou !clan alianca romper.');
+          return { type: 'clan-alliance', ...result };
+        }
         if (subcommand === 'criar') createClan(game, player, name, now);
         else if (subcommand === 'entrar') joinClan(game, player, name, now);
         else if (subcommand === 'perfil') exactArgs(args, 1, '!clan perfil');
-        else throw new GameError('Use !clan criar nome, !clan entrar nome, !clan perfil, !clan sair, !clan expulsar @membro ou !clan lider @membro.');
+        else throw new GameError('Use !clan criar nome, !clan entrar nome, !clan perfil, !clan sair, !clan expulsar @membro, !clan lider @membro ou !clan alianca.');
         const clan = clanProfile(game, player);
         return { type: 'clan', clan, rank: clan.ranking };
       }
