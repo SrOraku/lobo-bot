@@ -41,7 +41,7 @@ Guia completo em [LOBO-VIVO.md](LOBO-VIVO.md).
 - **Respeito**: `!zoeira off` por pessoa e por grupo; zoeira espontânea só com participantes das brincadeiras; CVV 188 em sinais de crise.
 - **Silêncio e memória**: silêncio temporário e memória só de contagens. O texto das mensagens nunca é salvo.
 - **Ativação**: desligado por padrão, liga pela central de ativações.
-- **Custo e banco**: nenhuma API paga, nenhum custo em WoK coin, uma migração só aditiva (v33).
+- **Custo e banco**: nenhuma API paga, nenhum custo em WoK coin, uma migração só aditiva (v34).
 
 **Comandos com nome trocado:** o `!humor` já era o humorômetro, então o humor do Lobo ficou em `!humordolobo`. Os comandos antigos não mudaram.
 

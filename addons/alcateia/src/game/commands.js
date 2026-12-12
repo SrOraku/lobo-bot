@@ -22,6 +22,37 @@ function line(value, fallback = 'nenhum') {
   return String(value ?? fallback).replace(/[\r\n]+/g, ' ').slice(0, 100);
 }
 
+function allianceText(result, p) {
+  const clan = line(result.clan.name);
+  if (result.action === 'proposta') return frame('ALIANÇA PROPOSTA', [
+    `📜 ${clan} propôs aliança a ${line(result.target.name)}.`,
+    `👑 O líder de ${line(result.target.name)} responde com ${p}clan alianca aceitar ${line(result.clan.name)} (ou recusar).`,
+    `> ⏳ A proposta vale por ${duration(result.expiresIn)}.`,
+  ]);
+  if (result.action === 'formada') return frame('ALIANÇA FORMADA', [
+    `🤝 ${clan} e ${line(result.ally.name)} agora são aliadas.`,
+    '⚔️ Na guerra, uma não ataca os territórios da outra, e as duas podem reforçar os territórios uma da outra.',
+    '> 🏆 O placar e o prêmio continuam separados: cada alcateia pontua por si.',
+  ]);
+  if (result.action === 'recusada') return frame('ALIANÇA RECUSADA', [`🚫 ${clan} recusou a proposta de ${line(result.target.name)}.`]);
+  if (result.action === 'rompida') return frame('ALIANÇA ROMPIDA', [
+    `💔 A aliança entre ${clan} e ${line(result.ally.name)} acabou.`,
+    `🕊️ Trégua de ${duration(result.truce)}: vocês ainda não podem se atacar.`,
+    `> ⏳ As duas esperam ${duration(result.wait)} para formar uma nova aliança.`,
+  ]);
+  const lines = [result.ally
+    ? `🤝 ${clan} é aliada de ${line(result.ally.name)}.`
+    : `🌹 ${clan} não tem aliança agora.`];
+  if (result.invites.length) lines.push('📨 Propostas recebidas:', ...result.invites.map(invite => `• ${line(invite.name)} — expira em ${duration(invite.expiresIn)}`));
+  if (result.sent) lines.push(`📤 Proposta enviada a ${line(result.sent.name)} — expira em ${duration(result.sent.expiresIn)}`);
+  if (result.truce) lines.push(`🕊️ Trégua com ${line(result.truce.name)} por mais ${duration(result.truce.remaining)}.`);
+  if (result.waitFor) lines.push(`⏳ Nova aliança liberada em ${duration(result.waitFor)}.`);
+  lines.push(result.leader
+    ? `> 👑 ${p}clan alianca propor Nome • aceitar Nome • recusar Nome • romper`
+    : '> 👑 Só o líder do clã propõe, aceita ou rompe alianças.');
+  return frame('ALIANÇA DA ALCATEIA', lines);
+}
+
 function frame(title, lines) { return panel(title, title === 'BEM-VINDO À ALCATEIA' ? [...lines, DEV_SIGNATURE] : lines); }
 
 function duration(milliseconds) {
@@ -77,7 +108,8 @@ export function gameMenu(config) {
       '💎 Uma carteira para lobisomens e RP.',
     ] },
     { title: '🏰 CLÃS E LIDERANÇA', lines: [
-      `🌹 ${p}clan criar/entrar/perfil/sair`, `👑 ${p}clan expulsar/lider @membro — só o líder`, `⚔️ ${p}guerra — territórios, placar semanal e prêmio em WoK coin`,
+      `🌹 ${p}clan criar/entrar/perfil/sair`, `👑 ${p}clan expulsar/lider @membro — só o líder`, `🤝 ${p}clan alianca — pacto entre alcateias na guerra`,
+      `⚔️ ${p}guerra — territórios, placar semanal e prêmio em WoK coin`,
       `👑 ${p}admin status — painel do jogo`,
       '🐾 Estratégia, honra e força da alcateia.',
     ] },
@@ -245,7 +277,11 @@ export function createGameCommandHandler({ service, backupManager, logger = cons
             `🐺 Membros: ${result.clan.members.length}`, `🏆 Vitórias: ${result.clan.wins} • Derrotas: ${result.clan.losses}`,
             `💰 Pontuação WoK coin: ${result.clan.coins} • ⭐ Ranking: ${result.rank ?? result.clan.ranking ?? '—'}`,
             `⚔️ Guerra: ${result.clan.warTitles || 0} título(s) • ${result.clan.warPodiums || 0} pódio(s) • ${result.clan.warConquests || 0} território(s) conquistado(s)`,
+            `🤝 Aliança: ${result.clan.allyName ? line(result.clan.allyName) : `nenhuma (${prefix}clan alianca)`}`,
           ]));
+          break;
+        case 'clan-alliance':
+          await ctx.reply(allianceText(result, prefix));
           break;
         case 'event':
           await ctx.reply(eventText(result.reward));

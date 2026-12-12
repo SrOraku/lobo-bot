@@ -17,6 +17,17 @@ function hasStash(db) {
   if(!stashReady.has(db))stashReady.set(db,Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='material_stash'").get()));
   return stashReady.get(db);
 }
+// Saúde atual da Floresta Viva do chat, só para leitura: a guerra usa para medir a força da Alcateia Sombria.
+// Nada é gravado aqui; sem floresta (ou com erro) a guerra segue com a força normal.
+function forestHealth(db,chat){
+  try{
+    const row=db.prepare('SELECT state,rain,updated_at FROM forest_state WHERE chat_jid=?').get(chat);
+    if(!row)return null;
+    const model=require('../forest/model');
+    let stored=null;try{stored=JSON.parse(row.state);}catch{ /* estado corrompido: o modelo recomeça de valores seguros */ }
+    return {health:model.health(model.advance(stored,row.updated_at,Date.now(),row.rain).state)};
+  }catch{return null;}
+}
 function loadStash(db,chat) {
   if(!hasStash(db))return undefined;
   const rows=db.prepare(`SELECT a.user_jid AS jid,s.item,s.qty FROM material_stash s JOIN universal_wallet_aliases a ON a.chat_jid=s.chat_jid AND a.wallet_jid=s.wallet_jid WHERE s.chat_jid=?
@@ -118,6 +129,8 @@ function attachUniversalStore(store,api) {
         }
         const stash=loadStash(db,chat);
         if(stash)game.universalStash=stash;
+        const forest=forestHealth(db,chat);
+        if(forest)game.universalForest=forest;
         const receipts = {
           seen: (actor, event) => Boolean(db.prepare('SELECT 1 FROM alcateia_action_receipts WHERE chat_jid=? AND actor_jid=? AND event_id=?').get(chat, actor, event)),
           save: (actor, event, command, at) => db.prepare('INSERT INTO alcateia_action_receipts VALUES(?,?,?,?,?)').run(chat, actor, event, command, at),
@@ -130,6 +143,7 @@ function attachUniversalStore(store,api) {
         }
         settleStash(db,chat,game.universalDelivered);
         delete game.universalStash;
+        delete game.universalForest;
         delete game.universalDelivered;
         delete game.universalBalances;
         delete game.universalModifiers;

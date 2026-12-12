@@ -47,6 +47,14 @@ JIDs são resolvidos por metadata recente e mapeamentos PN/LID do WhatsApp. Nome
 - `!antimasskick config QUANTIDADE SEGUNDOS` e equivalente para antimasspromote.
 - `!antipromote modo 1|2|3` e equivalente nas demais proteções.
 
+## Lista negra (`!ln`)
+
+- `!ln @pessoa`, `!ln 55DDDNÚMERO` ou `!ln` respondendo a uma mensagem da pessoa: coloca na lista negra deste grupo, aplica o mesmo bloqueio de comandos do `!ban` e remove do grupo pelo mesmo caminho confirmado do `!ban`. Número digitado com 10 ou 11 dígitos recebe o 55; com `+` na frente, vale como veio. O bot confere no WhatsApp se o número existe (com e sem o nono dígito); se o WhatsApp não responder, guarda as duas formas e avisa.
+- Quem está na lista e entra de novo (link, convite ou adição) é removido na hora, sem boas-vindas nem bônus de entrada; o grupo recebe um aviso (no máximo um a cada 10 minutos por pessoa). A saída dessa pessoa não gera despedida. Com o bot desligado no grupo (`!botoff`), nada é removido. Sem o bot como administrador ou com as remoções pausadas pela LOBO SECURITY, o bot avisa e os comandos continuam bloqueados.
+- `!ln lista [página]`: números parcialmente ocultos (`5511•••••2222`) e data. `!ln remover N` (ou `@pessoa` / número): tira da lista e libera os comandos neste grupo; não readiciona ninguém.
+- Só administradores autorizados. Dono do bot, criador do grupo, o próprio bot e quem tem autorização igual ou maior que a de quem pede não podem entrar na lista. Se alguém da lista virar protegido depois, o bot não o remove e avisa para revisar.
+- Cada grupo tem a sua lista (até 500 números), na tabela `group_blacklist` (migration 33). Inclusão, retirada e cada remoção automática ficam no `!audit` (`BLACKLIST_ADD`, `BLACKLIST_REMOVE`, `BLACKLIST_ENFORCE`).
+
 O submenu `!menu seguranca` reúne os comandos sem tornar o menu administrativo antigo gigantesco. Não houve inclusão nem alteração de catálogo de jogos.
 
 ## Políticas e independência dos flags

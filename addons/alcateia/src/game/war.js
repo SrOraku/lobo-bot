@@ -7,6 +7,7 @@
 import { GameError } from './validation.js';
 import { applyBoosts } from './battle.js';
 import { credit } from './wallet.js';
+import { warBlock, allyOf } from './clans.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -176,6 +177,9 @@ export function attackTerritory(game, player, target, { now, rng }) {
   const territory = findTerritory(target);
   const state = war.territories[territory.id];
   if (state.owner === clan.key) throw new GameError(`${territory.name} já é da sua alcateia. Reforce com !guerra defender ${TERRITORIES.indexOf(territory) + 1}.`, 'WAR_OWN');
+  const block = warBlock(game, clan.key, state.owner, now);
+  if (block?.type === 'ally') throw new GameError(`${territory.name} é da alcateia aliada ${block.name}. Aliados não se atacam: reforce com !guerra defender ${TERRITORIES.indexOf(territory) + 1}.`, 'WAR_ALLY');
+  if (block?.type === 'truce') throw new GameError(`Trégua com ${block.name} depois do fim da aliança: ataques entre vocês voltam em ${formatWait(block.until - now)}.`, 'WAR_TRUCE');
   assertReady(war, player, now);
   const stats = applyBoosts(player, now);
   const power = stats.attack * 1.2 + stats.counter * 0.5;
@@ -203,13 +207,14 @@ export function attackTerritory(game, player, target, { now, rng }) {
   };
 }
 
-/** Reforço da defesa de um território da própria alcateia. */
+/** Reforço da defesa de um território da própria alcateia ou da alcateia aliada. */
 export function reinforceTerritory(game, player, target, { now, rng }) {
   const war = ensureWar(game, now);
   const clan = requireClan(game, player);
   const territory = findTerritory(target);
   const state = war.territories[territory.id];
-  if (state.owner !== clan.key) throw new GameError(`${territory.name} não é da sua alcateia. Conquiste com !guerra atacar ${TERRITORIES.indexOf(territory) + 1}.`, 'WAR_NOT_OWN');
+  const ally = allyOf(game, clan), allied = !!ally && state.owner === ally.key;
+  if (state.owner !== clan.key && !allied) throw new GameError(`${territory.name} não é da sua alcateia${ally ? ' nem da aliada' : ''}. Conquiste com !guerra atacar ${TERRITORIES.indexOf(territory) + 1}.`, 'WAR_NOT_OWN');
   if (state.defense >= WAR.maxDefense) throw new GameError(`${territory.name} já está com a defesa no máximo.`, 'WAR_FULL');
   assertReady(war, player, now);
   const stats = applyBoosts(player, now);
@@ -223,7 +228,7 @@ export function reinforceTerritory(game, player, target, { now, rng }) {
   score.reinforced += effective;
   score.points += points;
   countAction(war, score, player, now);
-  return { type: 'war', view: 'defend', territory, amount: effective, before, after: state.defense, clan: clan.name, points, total: score.points, player: player.name };
+  return { type: 'war', view: 'defend', territory, amount: effective, before, after: state.defense, clan: clan.name, points, total: score.points, player: player.name, ally: allied ? ally.name : null };
 }
 
 /** Placar da semana: clãs que pontuaram e a Alcateia Sombria. */
@@ -241,6 +246,17 @@ function pushOutbox(war, event) {
   if (war.outbox.length > WAR.outboxSize) war.outbox.splice(0, war.outbox.length - WAR.outboxSize);
 }
 
+// A Alcateia Sombria se alimenta da floresta doente: com a Floresta Viva do grupo saudável ela perde força; com a
+// floresta em crise, ganha. Sem floresta no chat, força normal. A saúde vem do adaptador SQLite (game.universalForest),
+// só para leitura.
+export function forestFactor(health) {
+  if (!Number.isFinite(health)) return { factor: 1, level: 'sem-floresta' };
+  if (health >= 85) return { factor: 0.85, level: 'enfraquecida' };
+  if (health >= 70) return { factor: 1, level: 'normal' };
+  if (health >= 50) return { factor: 1.1, level: 'fortalecida' };
+  return { factor: 1.25, level: 'furiosa' };
+}
+
 // Força da Alcateia Sombria: acompanha a média dos jogadores que estão em
 // alcateias, com desconto. Assim ela incomoda qualquer grupo sem atropelar.
 function aiPower(game, rng) {
@@ -248,7 +264,7 @@ function aiPower(game, rng) {
   const average = fighters.length
     ? fighters.reduce((sum, player) => sum + player.attack * 1.2 + player.counter * 0.5, 0) / fighters.length
     : WAR.aiMinPower / WAR.aiDifficulty;
-  const power = average * WAR.aiDifficulty * (0.8 + random(rng) * 0.4);
+  const power = average * WAR.aiDifficulty * forestFactor(game.universalForest?.health).factor * (0.8 + random(rng) * 0.4);
   return Math.max(WAR.aiMinPower, Math.min(WAR.aiMaxPower, Math.round(power)));
 }
 
@@ -371,7 +387,7 @@ export function drainWarOutbox(game) {
 }
 
 function mapView(game, war, player, now) {
-  const clan = clanOf(game, player);
+  const clan = clanOf(game, player), ally = clan ? allyOf(game, clan) : null;
   const last = Number(war.cooldowns[player.jid]) || 0;
   return {
     type: 'war', view: 'map',
@@ -379,9 +395,12 @@ function mapView(game, war, player, now) {
       number: index + 1, ...territory, defense: war.territories[territory.id].defense,
       owner: ownerName(game, war.territories[territory.id].owner), ai: war.territories[territory.id].owner === AI_KEY,
       mine: !!clan && war.territories[territory.id].owner === clan.key,
+      allied: !!ally && war.territories[territory.id].owner === ally.key,
     })),
     ranking: ranking(game, war).slice(0, 5),
     clan: clan?.name || null,
+    ally: ally?.name || null,
+    forest: Number.isFinite(game.universalForest?.health) ? { health: game.universalForest.health, ...forestFactor(game.universalForest.health) } : null,
     ready: !last || last + WAR.actionCooldown <= now ? 0 : last + WAR.actionCooldown - now,
     endsIn: weekBounds(war.weekId).end - now,
     announce: war.announce,

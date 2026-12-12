@@ -16,6 +16,8 @@
 
 > **Correção v1.8.3:** download de atualizações com retentativas limitadas, fallback oficial por blob e diagnóstico por arquivo; divergência de manifesto é informada como falha de integridade.
 
+> **Lista negra (`!ln`):** `!ln @pessoa`, `!ln 55DDDNÚMERO` ou `!ln` respondendo a uma mensagem bane a pessoa dos comandos, remove do grupo e remove de novo, sozinho, se ela voltar (sem boas-vindas nem bônus). `!ln lista` mostra os números parcialmente ocultos; `!ln remover N` libera. Só administradores; dono do bot, criador do grupo e o próprio bot são protegidos. Cada grupo tem a sua lista. Detalhes: [LOBO SECURITY](src/security/groups/README.md#lista-negra-ln).
+
 > **Correção v1.8.2:** `!ban` remove o participante do grupo e mantém o bloqueio interno somente após confirmação do WhatsApp. `!kick` continua removendo sem bloquear comandos.
 
 > **Correção v1.8.1:** recuperação automática de travas de atualização abandonadas, sem apagar sessão ou banco.
@@ -54,6 +56,8 @@ A Floresta Viva, a genética dos lobos, a oficina da Cidade RP, as batalhas da A
 * `!mercado` permite **comprar e vender itens entre jogadores** em WoK coin, com custódia dos itens, faixa de preço e taxa de 5% queimada (contra a inflação).
 * Novas missões de floresta, oficina e expedição, dentro dos mesmos tetos diários e semanais. O resgate agora paga até o teto em qualquer ordem.
 * **Fase 2:** encomendas no `!mercado` (`pedir`, `pedidos`, `entregar`), com as moedas guardadas até a entrega e reputação para a profissão afim; `!jornada` mostra o caminho de cada jogador e o próximo passo; quatro conquistas que nunca destravavam agora funcionam, e há quatro conquistas do ecossistema; o dono acompanha a saúde da economia com `!saudewok` e na aba Economia do painel web.
+
+* **Fase 3:** alianças entre alcateias (`!clan alianca`): aliados não se atacam na guerra e reforçam os territórios um do outro; romper dá 2 h de trégua e 24 h de espera. A saúde da Floresta Viva muda a força da Alcateia Sombria (floresta saudável a enfraquece). Cada estação tem um festival na floresta (Noite dos Vaga-lumes, Revoada Dourada, Aurora Gélida, Florada da Lua) que rende mais um material, dentro do teto diário.
 
 Nada foi apagado ou reiniciado: saldos, itens, inventários e lobos continuam iguais. Regras, números, equilíbrio econômico, testes e o roteiro das próximas fases: [docs/ECOSSISTEMA.md](docs/ECOSSISTEMA.md).
 

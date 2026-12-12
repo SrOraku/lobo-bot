@@ -10,12 +10,23 @@ const { cleanJid, getNumber, logger } = require('../utils/helpers');
 async function processGroupParticipantsUpdate(sock, update) {
   try {
     const { id, participants, action } = update;
-    await require('../security/groups/service').security().engine.participants(sock,update);
+    const guard = require('../security/groups/service').security();
+    await guard.engine.participants(sock,update);
+    // Lista negra (!ln): quem está nela é removido na entrada e não recebe boas-vindas nem bônus.
+    let listed = new Set();
+    if (action === 'add' && db.db) {
+      try { listed = await require('../security/blacklist').enforce(sock, update, { service: guard, database: db }); }
+      catch (error) { logger.error({ component: 'blacklist', code: error.code || 'ENFORCE_FAILED' }, 'Não foi possível aplicar a lista negra.'); }
+    }
 
     for (const participant of participants) {
       const jid = cleanJid(typeof participant === 'string' ? participant : participant?.id || participant?.phoneNumber || '');
       if (!jid) continue;
       const number = getNumber(typeof participant === 'object' && participant.phoneNumber ? cleanJid(participant.phoneNumber) : jid);
+      const ids = [jid, typeof participant === 'object' ? participant.phoneNumber : null, typeof participant === 'object' ? participant.lid : null].filter(Boolean).map(cleanJid);
+      // Na entrada também consulta a lista direto: se a aplicação falhou no meio, quem está nela não ganha boas-vindas nem bônus.
+      if (action === 'add' && (ids.some(item => listed.has(item)) || (db.db && require('../security/blacklist').isListed(db, id, ids)))) continue;
+      if (action === 'remove' && db.db && require('../security/blacklist').isListed(db, id, ids)) continue;
 
       if (action === 'add') {
         // Boas-vindas

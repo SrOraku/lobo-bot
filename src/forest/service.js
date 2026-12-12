@@ -101,8 +101,20 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
     return db.transaction(() => {
       const loaded = load(id), score = model.health(loaded.state);
       return { ...loaded, health: score, status: model.status(score), season: model.SEASONS[loaded.state.season], moon: moonPhase(loaded.at),
-        need: model.need(loaded.state), legend: legendActive(loaded.state, loaded.at) ? loaded.state.legend : null };
+        need: model.need(loaded.state), legend: legendActive(loaded.state, loaded.at) ? loaded.state.legend : null,
+        festival: model.festivalAt(loaded.state, loaded.at), nextFestival: model.nextFestival(loaded.state, loaded.at) };
     })();
+  }
+
+  // Só leitura: como a floresta está agora, sem gravar nada (para telas que apenas consultam, como !jornada).
+  function peek(chat) {
+    const id = context.chatId(chat), at = timestamp();
+    const row = db.prepare('SELECT state,rain,updated_at FROM forest_state WHERE chat_jid=?').get(id);
+    if (!row) return null;
+    let stored = null;
+    try { stored = JSON.parse(row.state); } catch { /* estado corrompido: o modelo recomeça de valores seguros */ }
+    const state = model.advance(stored, row.updated_at, at, row.rain).state;
+    return { state, at, health: model.health(state), festival: model.festivalAt(state, at), nextFestival: model.nextFestival(state, at) };
   }
 
   function forecast(chat) {
@@ -153,7 +165,13 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
       const day = periods(at).day;
       // Coleta: sorteada depois da recompensa (a ordem dos sorteios da recompensa não muda) e com o estado de ANTES da ação.
       const passive = companionPassive(db, id, user, at);
-      const harvest = gather(id, user, event, model.harvest(kind, before, at, random, passive?.mark || null), day, at);
+      let found = model.harvest(kind, before, at, random, passive?.mark || null);
+      // Festival da estação: a primeira ação do tipo festejado de cada lobo durante o festival garante 1 do material
+      // (dentro do teto diário de materiais, como qualquer coleta).
+      const festival = model.festivalAt(before, at), festive = festival && festival.action === kind ? festival : null;
+      const firstInFestival = festive && !db.prepare('SELECT 1 FROM forest_actions WHERE chat_jid=? AND user_jid=? AND kind=? AND at>=?').get(id, user, kind, festive.from);
+      if (firstInFestival && !found.some(item => item.item === festive.item)) found = [...found, { item: festive.item, qty: 1 }];
+      const harvest = gather(id, user, event, found, day, at);
       const earned = db.prepare("SELECT COALESCE(sum(coins),0) AS coins FROM forest_actions WHERE chat_jid=? AND user_jid=? AND day_key=? AND kind<>'avistar'").get(id, user, day).coins;
       const coins = Math.max(0, Math.min(offered, DAILY_COIN_CAP - earned));
       const label = cleanName(name);
@@ -167,6 +185,7 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
       const score = model.health(applied.state);
       return { kind, coins, xp: prize.xp, karma: prize.karma, capped: coins < offered, scarcity: Boolean(prize.scarcity), moonBonus: Boolean(prize.moonBonus), companion: helper,
         materials: harvest.kept, materialsCapped: harvest.capped, stashFull: harvest.full, passive: harvest.kept.length ? passive : null,
+        festival: festive ? { id: festive.id, name: festive.name, emoji: festive.emoji, item: festive.item, until: festive.until, gift: Boolean(firstInFestival) && harvest.kept.some(item => item.item === festive.item) } : null,
         before, after: applied.state, health: score, status: model.status(score), events: [...loaded.events, ...events],
         dailyLeft: DAILY_COIN_CAP - earned - coins, cooldown: model.ACTIONS[kind].cooldown };
     })());
@@ -220,7 +239,7 @@ function createForest(api, { now = Date.now, random = () => randomInt(1_000_000)
       FROM forest_actions a WHERE chat_jid=? GROUP BY user_jid ORDER BY karma DESC, actions DESC LIMIT ?`).all(id, limit);
   }
 
-  return { snapshot, forecast, trails, act, sight, welcome, chronicle, guardians, stash };
+  return { snapshot, peek, forecast, trails, act, sight, welcome, chronicle, guardians, stash };
 }
 
 module.exports = { createForest, rain, DAILY_COIN_CAP, CHRONICLE_LIMIT, MATERIAL_DAILY_CAP, STASH_LIMIT };

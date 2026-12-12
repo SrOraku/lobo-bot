@@ -4,10 +4,10 @@
 //    e contadores agregados. Nenhum texto de mensagem é guardado.
 //  • lobo_vivo_optout: quem pediu para não receber zoeira do Lobo (vale só no grupo onde pediu).
 module.exports = {
-  version: 33,
+  version: 34,
   name: 'lobo_vivo',
   up: `
-    CREATE TABLE lobo_vivo_settings(
+    CREATE TABLE IF NOT EXISTS lobo_vivo_settings(
       chat_jid TEXT PRIMARY KEY,
       mode TEXT NOT NULL DEFAULT 'equilibrado',
       intensity INTEGER NOT NULL DEFAULT 3 CHECK(intensity BETWEEN 1 AND 5),
@@ -22,7 +22,7 @@ module.exports = {
       updated_by TEXT,
       updated_at INTEGER
     );
-    CREATE TABLE lobo_vivo_optout(
+    CREATE TABLE IF NOT EXISTS lobo_vivo_optout(
       chat_jid TEXT NOT NULL,
       member_key TEXT NOT NULL,
       at INTEGER NOT NULL,

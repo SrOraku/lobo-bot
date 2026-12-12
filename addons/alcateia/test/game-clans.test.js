@@ -5,9 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { defaultGame, Store } from '../src/store.js';
 import { createPlayer } from '../src/game/players.js';
-import { CLAN_LIMITS, createClan, joinClan, leaveClan, kickMember, transferLeadership, clanProfile } from '../src/game/clans.js';
+import { CLAN_LIMITS, createClan, joinClan, leaveClan, kickMember, transferLeadership, clanProfile,
+  ALLIANCE, allianceStatus, proposeAlliance, acceptAlliance, refuseAlliance, breakAlliance, allyOf } from '../src/game/clans.js';
 import { normalizeClanName } from '../src/game/validation.js';
-import { ensureWar, attackTerritory, advanceWar, AI_KEY } from '../src/game/war.js';
+import { ensureWar, attackTerritory, reinforceTerritory, advanceWar, warCommand, AI_KEY } from '../src/game/war.js';
+import { warText } from '../src/game/war-messages.js';
 import { GameService } from '../src/game/service.js';
 import { createGameCommandHandler } from '../src/game/commands.js';
 
@@ -149,7 +151,7 @@ test('!clan sair, expulsar e lider pelo serviço e pelas mensagens do WhatsApp',
   const left = await run(2, 'clan sair');
   assert.deepEqual([left.action, left.newLeader, left.newLeaderName, left.dissolved], ['sair', jid(1), 'Lobo 1', false]);
   assert.equal((await run(2, 'clan sair agora')).message, 'Use !clan sair.');
-  assert.match((await run(2, 'clan dançar')).message, /!clan sair, !clan expulsar @membro ou !clan lider @membro/);
+  assert.match((await run(2, 'clan dançar')).message, /!clan sair, !clan expulsar @membro, !clan lider @membro ou !clan alianca/);
   assert.equal(store.data.games[CHAT].clans[key('Lua')].leader, jid(1));
 
   // Mensagens: o handler resolve a menção e mostra o resultado no grupo.
@@ -168,4 +170,136 @@ test('!clan sair, expulsar e lider pelo serviço e pelas mensagens do WhatsApp',
   assert.match(replies.at(-1), /foi desfeito/);
   await respond({ type: 'clan-update', action: 'lider', clan: { name: 'Lua' }, targetName: 'Lobo 2' })(ctx('lider @x', [jid(2)]));
   assert.match(replies.at(-1), /Lobo 2 agora lidera o clã Lua/);
+});
+
+// ── Alianças ──────────────────────────────────────────────────────────────────────────────────────
+function alliedWorld() {
+  const { game, players } = world(6);
+  createClan(game, players[1], 'Lua', NOW); joinClan(game, players[2], 'Lua', NOW);
+  createClan(game, players[3], 'Sol', NOW); joinClan(game, players[4], 'Sol', NOW);
+  createClan(game, players[5], 'Neve', NOW);
+  return { game, players };
+}
+const fixed = () => 0.5;
+
+test('aliança: só o líder propõe e aceita; o pacto é recíproco e aparece no perfil', () => {
+  const { game, players } = alliedWorld();
+  assert.throws(() => proposeAlliance(game, players[2], 'Sol', NOW), error => error.code === 'CLAN_LEADER');
+  assert.throws(() => proposeAlliance(game, players[1], 'Lua', NOW), error => error.code === 'ALLIANCE_SELF');
+  assert.throws(() => proposeAlliance(game, players[1], 'Ninguém', NOW), error => error.code === 'CLAN_UNKNOWN');
+  const sent = proposeAlliance(game, players[1], 'Sol', NOW);
+  assert.deepEqual([sent.action, sent.target.name, sent.expiresIn], ['proposta', 'Sol', ALLIANCE.proposalTtl]);
+  assert.equal(allianceStatus(game, players[1], NOW + 1).sent.name, 'Sol');
+  assert.equal(allianceStatus(game, players[3], NOW + 1).invites[0].name, 'Lua');
+  assert.throws(() => acceptAlliance(game, players[4], 'Lua', NOW + 1), error => error.code === 'CLAN_LEADER');
+  const formed = acceptAlliance(game, players[3], 'Lua', NOW + 2);
+  assert.deepEqual([formed.action, formed.clan.name, formed.ally.name], ['formada', 'Sol', 'Lua']);
+  assert.equal(allyOf(game, game.clans[key('Lua')]).name, 'Sol');
+  assert.equal(allyOf(game, game.clans[key('Sol')]).name, 'Lua');
+  assert.equal(clanProfile(game, players[2]).allyName, 'Sol');
+  assert.equal(allianceStatus(game, players[4], NOW + 3).leader, false);
+  // Uma aliança por vez, dos dois lados.
+  assert.throws(() => proposeAlliance(game, players[1], 'Neve', NOW + 3), error => error.code === 'ALLIANCE_TAKEN');
+  assert.throws(() => proposeAlliance(game, players[5], 'Lua', NOW + 3), /Lua já tem uma aliança/);
+  // Nenhuma moeda muda com a aliança.
+  assert.deepEqual([1, 3, 5].map(n => players[n].coins), [700, 700, 700]);
+});
+
+test('aliança: proposta expira em 24 h, pode ser recusada e a mútua forma o pacto na hora', () => {
+  const { game, players } = alliedWorld();
+  proposeAlliance(game, players[1], 'Sol', NOW);
+  assert.throws(() => acceptAlliance(game, players[3], 'Lua', NOW + ALLIANCE.proposalTtl), error => error.code === 'ALLIANCE_NO_INVITE');
+  proposeAlliance(game, players[1], 'Sol', NOW + DAY + 1);
+  assert.equal(refuseAlliance(game, players[3], 'Lua', NOW + DAY + 2).action, 'recusada');
+  assert.throws(() => acceptAlliance(game, players[3], 'Lua', NOW + DAY + 3), error => error.code === 'ALLIANCE_NO_INVITE');
+  // Nova proposta substitui a anterior.
+  proposeAlliance(game, players[1], 'Sol', NOW + DAY + 4);
+  proposeAlliance(game, players[1], 'Neve', NOW + DAY + 5);
+  assert.equal(allianceStatus(game, players[3], NOW + DAY + 6).invites.length, 0);
+  // Neve também propõe a Lua: as duas quiseram, a aliança se forma.
+  const mutual = proposeAlliance(game, players[5], 'Lua', NOW + DAY + 7);
+  assert.equal(mutual.action, 'formada');
+  assert.equal(allyOf(game, game.clans[key('Neve')]).name, 'Lua');
+});
+
+test('aliança na guerra: aliados não se atacam, reforçam um ao outro; romper dá trégua e espera', () => {
+  const { game, players } = alliedWorld();
+  const war = ensureWar(game, NOW);
+  war.territories.vale.owner = key('Sol'); war.territories.vale.defense = 50;
+  proposeAlliance(game, players[1], 'Sol', NOW); acceptAlliance(game, players[3], 'Lua', NOW);
+  assert.throws(() => attackTerritory(game, players[2], 'vale', { now: NOW + 1, rng: fixed }), error => error.code === 'WAR_ALLY');
+  const helped = reinforceTerritory(game, players[2], 'vale', { now: NOW + 2, rng: fixed });
+  assert.equal(helped.ally, 'Sol'); assert.ok(helped.after > 50);
+  assert.equal(war.scores[key('Lua')].reinforced, helped.amount, 'os pontos vão para quem reforçou');
+  assert.match(warText(helped).replace(/[*_`]/g, ''), /da alcateia aliada Sol/);
+  const map = warCommand(game, players[1], { args: [] }, { now: NOW + 3, rng: fixed });
+  assert.equal(map.ally, 'Sol'); assert.equal(map.territories[0].allied, true);
+  assert.match(warText(map).replace(/[*_`]/g, ''), /🤝 Sol/);
+  assert.match(warText({ view: 'rules' }), /aliadas/);
+  // Quem não é aliado continua podendo atacar.
+  assert.equal(attackTerritory(game, players[5], 'vale', { now: NOW + 4, rng: fixed }).type, 'war');
+
+  const broken = breakAlliance(game, players[3], NOW + HOUR);
+  assert.deepEqual([broken.action, broken.ally.name], ['rompida', 'Lua']);
+  assert.equal(allyOf(game, game.clans[key('Lua')]), null);
+  assert.throws(() => attackTerritory(game, players[2], 'vale', { now: NOW + 2 * HOUR, rng: fixed }), error => error.code === 'WAR_TRUCE');
+  assert.throws(() => reinforceTerritory(game, players[2], 'vale', { now: NOW + 2 * HOUR, rng: fixed }), error => error.code === 'WAR_NOT_OWN');
+  assert.equal(attackTerritory(game, players[2], 'vale', { now: NOW + HOUR + ALLIANCE.truce, rng: fixed }).type, 'war', 'depois da trégua, podem se atacar');
+  assert.throws(() => proposeAlliance(game, players[1], 'Neve', NOW + 3 * HOUR), error => error.code === 'ALLIANCE_WAIT');
+  assert.throws(() => proposeAlliance(game, players[5], 'Sol', NOW + 3 * HOUR), /Sol rompeu/);
+  assert.equal(proposeAlliance(game, players[1], 'Neve', NOW + HOUR + ALLIANCE.wait).action, 'proposta');
+  assert.throws(() => breakAlliance(game, players[5], NOW + HOUR + ALLIANCE.wait), error => error.code === 'ALLIANCE_NONE');
+});
+
+test('aliança acaba quando um dos clãs é desfeito', () => {
+  const { game, players } = alliedWorld();
+  proposeAlliance(game, players[5], 'Lua', NOW); acceptAlliance(game, players[1], 'Neve', NOW + 1);
+  assert.throws(() => proposeAlliance(game, players[3], 'Neve', NOW + 2), error => error.code === 'ALLIANCE_TAKEN');
+  leaveClan(game, players[5], NOW + 4);
+  assert.equal(Object.hasOwn(game.clans, key('Neve')), false);
+  assert.equal(game.clans[key('Lua')].ally, undefined);
+  assert.equal(allianceStatus(game, players[1], NOW + 5).ally, null);
+});
+
+test('!clan alianca pelo serviço e pelas mensagens do WhatsApp', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-alliance-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const store = new Store(path.join(directory, 'db.json'));
+  const CHAT = '120363000000000002@g.us';
+  let now = NOW;
+  const service = new GameService({ store: store.scoped(CHAT), now: () => now });
+  const run = (n, text) => {
+    now += 2000;
+    const [command, ...args] = text.split(/\s+/);
+    return service.execute({ command, args, argText: args.join(' '), actor: { jid: jid(n), name: `Lobo ${n}` }, chatId: CHAT, now });
+  };
+  for (const n of [1, 2, 3]) { await run(n, 'perfil'); store.data.games[CHAT].players[jid(n)].coins = 1000; }
+  await run(1, 'clan criar Lua'); await run(2, 'clan criar Sol Nascente'); await run(3, 'clan entrar Lua');
+  const proposal = await run(1, 'clan aliança propor Sol Nascente');
+  assert.deepEqual([proposal.type, proposal.action, proposal.target.name], ['clan-alliance', 'proposta', 'Sol Nascente']);
+  assert.equal((await run(3, 'clan alianca aceitar Lua')).code, 'CLAN_LEADER', 'só o líder aceita');
+  assert.equal((await run(2, 'clan alianca aceitar Lua')).action, 'formada');
+  const status = await run(3, 'clan alianca');
+  assert.deepEqual([status.action, status.ally.name, status.leader], ['status', 'Sol Nascente', false]);
+  assert.equal((await run(1, 'clan alianca romper agora')).message, 'Use !clan alianca romper.');
+  assert.match((await run(1, 'clan alianca dançar')).message, /!clan alianca propor Nome/);
+  assert.equal((await run(1, 'clan alianca romper')).action, 'rompida');
+  const games = store.data.games[CHAT];
+  assert.equal(games.clans[key('Lua')].truce.with, key('Sol Nascente'));
+
+  const replies = [];
+  const respond = response => createGameCommandHandler({ service: { execute: async () => response }, backupManager: {}, now: () => NOW });
+  const ctx = input => ({ command: 'clan', args: input.split(' '), argText: input, sender: jid(1), senderPhone: jid(1), displayName: 'Lobo 1', chatId: CHAT, isGroup: true,
+    config: { prefix: '!' }, msg: { message: { conversation: '!clan ' + input } },
+    reply: async text => replies.push(text.replace(/[*_`]/g, '')), resolveMember: async value => ({ jid: value, phoneNumber: value, inGroup: true }) });
+  await respond(proposal)(ctx('alianca propor Sol Nascente'));
+  assert.match(replies.at(-1), /Lua propôs aliança a Sol Nascente/); assert.match(replies.at(-1), /!clan alianca aceitar Lua/);
+  await respond({ type: 'clan-alliance', action: 'formada', clan: { name: 'Sol Nascente' }, ally: { name: 'Lua' } })(ctx('alianca aceitar Lua'));
+  assert.match(replies.at(-1), /Sol Nascente e Lua agora são aliadas/); assert.match(replies.at(-1), /cada alcateia pontua por si/);
+  await respond({ type: 'clan-alliance', action: 'rompida', clan: { name: 'Lua' }, ally: { name: 'Sol Nascente' }, truce: ALLIANCE.truce, wait: ALLIANCE.wait })(ctx('alianca romper'));
+  assert.match(replies.at(-1), /Trégua de/); assert.match(replies.at(-1), /nova aliança/);
+  await respond(status)(ctx('alianca'));
+  assert.match(replies.at(-1), /Lua é aliada de Sol Nascente/); assert.match(replies.at(-1), /Só o líder/);
+  await respond({ type: 'clan', clan: { ...games.clans[key('Lua')], allyName: null, members: [jid(1)] }, rank: 1 })(ctx('perfil'));
+  assert.match(replies.at(-1), /Aliança: nenhuma/);
 });

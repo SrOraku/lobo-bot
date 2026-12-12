@@ -18,18 +18,29 @@ function rankingLines(ranking) {
   return ranking.map(entry => `${medal(entry.position)} ${entry.ai ? '🌑' : '🐺'} ${clean(entry.name)} — ${entry.points} pts • ${entry.territories} 🏴`);
 }
 
+const FOREST_EFFECT = Object.freeze({
+  enfraquecida: 'a Alcateia Sombria ataca 15% mais fraca',
+  normal: 'a Alcateia Sombria ataca com a força normal',
+  fortalecida: 'a Alcateia Sombria ataca 10% mais forte',
+  furiosa: 'a Alcateia Sombria ataca 25% mais forte',
+});
+function forestLine(forest, prefix) {
+  return `🌲 Floresta Viva ${forest.health}/100: ${FOREST_EFFECT[forest.level]}${forest.level === 'enfraquecida' ? '.' : ` (cuide dela: ${prefix}floresta).`}`;
+}
+
 function mapText(result, prefix) {
   return panel('GUERRA DE ALCATEIAS', [
     '🗺️ _Territórios em disputa nesta semana._',
     ...result.territories.flatMap(territory => [
       `${territory.number}. ${territory.emoji} ${territory.name}`,
-      `   ${territory.ai ? '🌑 ' + AI_NAME : territory.owner ? (territory.mine ? '🐺 ' : '⚔️ ') + clean(territory.owner) : '🏳️ livre'} • 🛡️ ${territory.defense}/100`,
+      `   ${territory.ai ? '🌑 ' + AI_NAME : territory.owner ? (territory.mine ? '🐺 ' : territory.allied ? '🤝 ' : '⚔️ ') + clean(territory.owner) : '🏳️ livre'} • 🛡️ ${territory.defense}/100`,
     ]),
     '🏆 _Placar da semana_',
     ...rankingLines(result.ranking),
     `⏳ Fecha em ${formatWait(result.endsIn)} (segunda-feira, 00h).`,
+    ...(result.forest ? [forestLine(result.forest, prefix)] : []),
     result.clan
-      ? `🐺 Sua alcateia: ${clean(result.clan)} • ${result.ready ? 'próxima ação em ' + formatWait(result.ready) : 'pronta para agir'}`
+      ? `🐺 Sua alcateia: ${clean(result.clan)}${result.ally ? ' • 🤝 aliada de ' + clean(result.ally) : ''} • ${result.ready ? 'próxima ação em ' + formatWait(result.ready) : 'pronta para agir'}`
       : `🐺 Você ainda não tem alcateia. Use ${prefix}clan criar Nome ou ${prefix}clan entrar Nome.`,
     `> ⚔️ ${prefix}guerra atacar N • 🛡️ ${prefix}guerra defender N • 🏆 ${prefix}guerra placar • 📜 ${prefix}guerra regras`,
   ]);
@@ -51,7 +62,7 @@ function attackText(result, prefix) {
 function defendText(result) {
   const { territory } = result;
   return panel('DEFESA REFORÇADA', [
-    `🛡️ ${clean(result.player)} reforçou ${territory.emoji} ${territory.name}.`,
+    `🛡️ ${clean(result.player)} reforçou ${territory.emoji} ${territory.name}${result.ally ? ` da alcateia aliada ${clean(result.ally)} 🤝` : ''}.`,
     `🧱 Defesa: ${result.before} → ${result.after} (+${result.amount})`,
     `${progress(result.after)} ${result.after}/100`,
     `🏆 +${result.points} pontos para ${clean(result.clan)} • Total: ${result.total}`,
@@ -79,7 +90,9 @@ function rulesText(prefix) {
     `🐺 As alcateias (clãs) deste grupo disputam ${TERRITORIES.length} territórios durante a semana.`,
     `🌑 A ${AI_NAME} é controlada pelo bot e ataca todos os dias às ${WAR.aiHours.join('h, ')}h.`,
     `⚔️ ${prefix}guerra atacar N — tira defesa de um território; ao zerar, ele passa a ser da sua alcateia.`,
-    `🛡️ ${prefix}guerra defender N — reforça um território da sua alcateia.`,
+    `🛡️ ${prefix}guerra defender N — reforça um território da sua alcateia (ou da aliada).`,
+    `🤝 Alcateias aliadas (${prefix}clan alianca) não atacam os territórios uma da outra. Ao romper, há 2 h de trégua entre elas.`,
+    `🌲 A ${AI_NAME} se alimenta da floresta doente: com a Floresta Viva (${prefix}floresta) em 85 ou mais ela ataca 15% mais fraca; abaixo de 70, 10% mais forte; abaixo de 50, 25% mais forte.`,
     `⏳ Cada jogador faz uma ação de guerra a cada ${formatWait(WAR.actionCooldown)}.`,
     `🏆 Pontos: dano causado • +${WAR.capturePoints} por conquista • metade do reforço • +${WAR.holdPoints} por território mantido no fechamento.`,
     '📅 Toda segunda-feira, 00h, o placar fecha, o mapa recomeça e o prêmio é pago.',

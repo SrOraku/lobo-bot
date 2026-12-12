@@ -1,6 +1,6 @@
-# Ecossistema integrado — Fases 1 e 2 🌲⚒️🐺
+# Ecossistema integrado — Fases 1, 2 e 3 🌲⚒️🐺
 
-A Fase 2 (encomendas, conquistas, saúde da economia e `!jornada`) está na [seção 10](#10-fase-2--o-que-foi-feito).
+A Fase 2 (encomendas, conquistas, saúde da economia e `!jornada`) está na [seção 10](#10-fase-2--o-que-foi-feito). A Fase 3 (alianças entre alcateias, floresta na guerra e festivais da estação) está na [seção 11](#11-fase-3--o-que-foi-feito).
 
 A Fase 1 liga sistemas que já existiam e funcionavam isolados: **Floresta Viva**, **genética dos lobos**, **Cidade RP (oficina e profissões)**, **Alcateia Estratégica (batalhas)**, **expedições**, **missões** e **economia WoK coin**. Nada foi recriado: os comandos, itens, ids, saldos, inventários e regras antigas continuam iguais. O que mudou foi o caminho entre eles.
 
@@ -216,15 +216,74 @@ Uma tela por jogador que junta o ecossistema: karma e trilhas da floresta, mater
 * `!jornada` e as encomendas não dão permissão nenhuma sobre outras pessoas.
 * SQL sempre parametrizado; o histórico do mercado não guarda quem comprou ou vendeu.
 
-## 11. Roteiro — o que ficou para depois, e por quê
+## 11. Fase 3 — o que foi feito
 
-Feitos nesta fase: encomendas entre profissões, painel de saúde econômica, conquistas do ecossistema e a tela do ecossistema (`!jornada`).
+### 11.1 Alianças entre alcateias (`!clan alianca`)
 
-1. **Alcateias — alianças e territórios ligados à floresta:** não feito. Mexe na guerra semanal de territórios e precisa de regra própria contra alianças de fachada (proteger territórios combinando com outro clã). Fica para a próxima fase, com testes de guerra.
-2. **Grim (fantasma) com itens de batalha:** não feito, de propósito. O Grim vive no combate clássico (`!atacar`), separado da Alcateia, onde os itens de batalha valem. Ligar os dois seria uma conexão artificial. Os itens já contam na guerra de territórios da Alcateia.
-3. **Floresta — eventos sazonais:** não feito. As estações já mudam a coleta. Eventos com materiais raros temporários mexem na economia; com o painel de saúde, dá para medir o efeito antes de lançar.
+| Comando | Quem | O que faz |
+|---|---|---|
+| `!clan alianca` | qualquer membro | mostra a aliança, as propostas recebidas e enviadas, a trégua e a espera |
+| `!clan alianca propor Nome` | líder | propõe aliança a outro clã do grupo (vale 24 h) |
+| `!clan alianca aceitar Nome` | líder | aceita a proposta; se os dois propuseram um ao outro, a aliança se forma na hora |
+| `!clan alianca recusar Nome` | líder | recusa a proposta |
+| `!clan alianca romper` | líder de qualquer lado | desfaz a aliança |
 
-## 12. Testes
+Regras:
+
+* Uma aliança por clã. Cada clã envia uma proposta por vez (a nova substitui a anterior) e recebe no máximo 5 pendentes.
+* Na guerra, aliados **não atacam** os territórios um do outro e **podem reforçá-los** (`!guerra defender N`). Os pontos do reforço vão para quem reforçou, como num reforço comum.
+* Contra alianças de fachada (combinar para proteger territórios e trocar de lado): ao romper, há **2 h de trégua** entre os dois (nenhum ataca o outro) e **24 h de espera** para os dois formarem uma nova aliança.
+* O placar e o prêmio semanal continuam **separados por clã**, pela colocação de cada um. A aliança não mexe em WoK coin.
+* Se um dos clãs é desfeito (o último membro sai), a aliança, as propostas e a trégua com ele acabam.
+* O mapa (`!guerra`) mostra 🤝 nos territórios aliados; o perfil do clã mostra o aliado; `!guerra regras` explica tudo.
+
+### 11.2 A Floresta Viva na guerra
+
+A Alcateia Sombria (a alcateia do bot) se alimenta da floresta doente. Na hora de atacar, a força dela é multiplicada pela saúde da Floresta Viva do mesmo grupo:
+
+| Saúde da floresta | Força da Alcateia Sombria |
+|---|---|
+| 85 ou mais | 15% mais fraca |
+| 70 a 84 | normal |
+| 50 a 69 | 10% mais forte |
+| abaixo de 50 | 25% mais forte |
+| grupo sem floresta | normal |
+
+Os limites de força de sempre continuam valendo (mínimo 6, máximo 45). A saúde é **só lida** (calculada para o instante atual, sem gravar nada na floresta) e aparece no mapa da guerra. Cuidar da floresta passa a proteger os territórios, sem moedas novas.
+
+### 11.3 Festivais da estação (Floresta Viva)
+
+Cada estação tem um festival, que acontece **uma vez por estação a cada ano**. Ele começa a partir do 7º dia da estação, quando a ecologia chega ao ponto e a saúde da floresta está em 60 ou mais. Dura 48 h e entra na crônica (início e fim). Se a floresta não chega ao ponto, o festival daquela estação não vem.
+
+| Estação | Festival | Quando começa | Efeito |
+|---|---|---|---|
+| ☀️ Verão | ✨ Noite dos Vaga-lumes | vegetação ≥ 60% | `!plantar`: +25% de chance de resina |
+| 🍂 Outono | 🍁 Revoada Dourada | presas ≥ 45% e sem fome | `!cacar`: +20% de chance de couro |
+| ❄️ Inverno | 🌌 Aurora Gélida | caçadores ≤ 40% | `!patrulhar`: +30% de chance de prisma |
+| 🌸 Primavera | 🌼 Florada da Lua | vegetação ≥ 50% | `!plantar`: +20% de chance de fibra |
+
+* A primeira ação festejada de cada lobo durante o festival garante 1 do material.
+* Tudo continua dentro do **teto diário de 10 materiais** e do teto de chance de 95%. WoK coin não muda: a recompensa em moedas da ação é a mesma.
+* O painel `!floresta` mostra o festival em curso (e quanto falta) ou o festival que ainda pode vir e o que falta para ele. `!jornada` mostra o festival e o sugere como próximo passo.
+
+### 11.4 Preservação e migração (Fase 3)
+
+* Nenhuma migração para as alianças nem para os festivais: os campos novos ficam no estado que já existia (clãs no estado do jogo de cada grupo; festival no estado da floresta). Estados antigos são lidos como "sem aliança" e "sem festival".
+* Comandos, aliases, saldos, clãs, territórios e placares existentes não mudaram.
+
+### 11.5 Segurança e privacidade (Fase 3)
+
+* Só o líder de cada clã decide sobre alianças; a aliança não dá poder sobre o outro clã.
+* A saúde da floresta entra na guerra só para leitura e é apagada do estado antes de salvar o jogo.
+
+## 12. Roteiro — o que ficou para depois, e por quê
+
+Feito na Fase 2: encomendas entre profissões, painel de saúde econômica, conquistas do ecossistema e a tela do ecossistema (`!jornada`). Feito na Fase 3: alianças entre alcateias, a floresta na guerra e os festivais da estação.
+
+1. **Grim (fantasma) com itens de batalha:** não feito, de propósito. O Grim vive no combate clássico (`!atacar`), separado da Alcateia, onde os itens de batalha valem. Ligar os dois seria uma conexão artificial. Os itens já contam na guerra de territórios da Alcateia.
+2. **Acompanhar os festivais pelo painel de saúde:** a primeira temporada de festivais deve ser acompanhada no `!saudewok` (emissões e mercado de materiais). Se a resina ou o couro inflarem no mercado, o bônus pode ser reduzido sem mudar mais nada.
+
+## 13. Testes
 
 * `test/ecosystem-integration.test.js`: coleta pura (ecologia, estações, teto de chance), habilidades passivas, armazém com teto diário e isolamento, missão da floresta, ponte até a mochila em uma transação (sem repetição e sem entrega em ação recusada), mochila cheia, oficina com missão, item de batalha na Alcateia, telas da floresta.
 * `addons/alcateia/test/ecosystem.test.js`: catálogo e vitrine, receitas, itens de batalha, mercado (custódia, faixa de preço, taxa queimada, cancelamento, vencimento, limites, banidos), expedição concluída, fabricação com missão, mercado sem repetir mensagens.
@@ -232,5 +291,7 @@ Feitos nesta fase: encomendas entre profissões, painel de saúde econômica, co
 * Fase 2, em `test/ecosystem-integration.test.js`: as quatro conquistas corrigidas e as do ecossistema com dados reais, isolamento por grupo e pagamento único; saúde da economia (retrato diário, mediana, concentração, Gini, variação, fluxos por tipo, mercado, emissões, sinais, nenhuma identidade, isolamento por grupo); `!saudewok` só para o dono; `!jornada` com dados reais do jogo, próximo passo, privacidade e sem mudar saldos.
 * Fase 2, em `addons/alcateia/test/ecosystem.test.js`: encomendas (custódia, faixa de preço, entrega parcial, taxa queimada, conservação das moedas, reputação de especialista com intervalo de 12h, limites, cancelamento, vencimento, banidos, mochila cheia, mercado da Fase 1 migrado) e encomenda/entrega repetidas pela mesma mensagem.
 * Fase 2, em `test/web-economy.test.js`: o painel web traz a saúde de cada grupo sem números completos.
+* Fase 3, em `addons/alcateia/test/game-clans.test.js`: só o líder propõe e aceita; pacto recíproco; uma aliança por vez; proposta que expira, recusa, substituição e proposta mútua; aliados não se atacam e se reforçam (pontos para quem reforçou); romper dá trégua e espera; aliança some quando o clã é desfeito; `!clan alianca` pelo serviço e pelas mensagens; nenhuma moeda muda.
+* Fase 3, em `test/ecosystem-integration.test.js`: festival (7º dia, ponto ecológico, uma vez por estação, 48 h, verão que atravessa o ano, estado inválido); bônus só no material festejado e teto de chance; presente na primeira ação de cada lobo dentro do teto diário; painel, crônica e `!jornada` (sem gravar nada); a floresta do chat chega à guerra e muda a força da Alcateia Sombria sem ser gravada no jogo.
 
 Os testes simulam o banco e o jogo localmente; **não** foram feitos no WhatsApp real nem na hospedagem Bronxys.

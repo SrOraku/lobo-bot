@@ -82,7 +82,7 @@ As personalidades que zoam são Equilibrado, Zueiro, Sarcástico, Narrador e Eng
 - **Código**:
   - `src/persona/lobo-vivo.js`: motor, banco e comandos;
   - `src/persona/falas.js`: falas.
-- **Migração 33** (`lobo_vivo`), só aditiva:
+- **Migração 34** (`lobo_vivo`), só aditiva:
   - `lobo_vivo_settings`: uma linha por grupo;
   - `lobo_vivo_optout`.
 - **Ativação**: `lobovivo` na central (`src/activations/registry.js`), desligada por padrão e fora das ativações em massa.

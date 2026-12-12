@@ -374,3 +374,130 @@ test('!saudewok só para o dono e !jornada mostra o caminho de cada jogador entr
   await jornada(sock, ctx(USER));
   assert.deepEqual(f.raw.prepare('SELECT wallet_jid,balance FROM universal_wallets WHERE chat_jid=? ORDER BY wallet_jid').all(CHAT), wallets, 'consultar não muda saldo');
 });
+
+// ── Fase 3: festivais da estação e a floresta na guerra ──
+const SUMMER = Date.parse('2026-12-10T15:00:00Z'); // 10/12 em Brasília: 10º dia do verão
+const LUSH = { ...model.initialState(SUMMER), v: 0.75, p: 0.5, w: 0.5, h: 0.1 };
+
+test('festival da estação: começa no ponto ecológico a partir do 7º dia, uma vez por estação, e acaba em 48 h', () => {
+  assert.equal(model.step(LUSH, Date.parse('2026-12-05T15:00:00Z')).events.some(event => event.kind === 'festival'), false, 'antes do 7º dia da estação');
+  const started = model.step(LUSH, SUMMER);
+  assert.deepEqual(started.events.find(event => event.kind === 'festival'), { kind: 'festival', at: SUMMER, detail: 'vagalumes' });
+  assert.equal(model.festivalAt(started.state, SUMMER + HOUR).name, 'Noite dos Vaga-lumes');
+  assert.equal(started.state.lastFestivalKey, 'verao-2026');
+  assert.equal(model.nextFestival(started.state, SUMMER + HOUR), null);
+  const over = model.advance(started.state, SUMMER, SUMMER + 49 * HOUR);
+  assert.ok(over.events.some(event => event.kind === 'festival_fim' && event.detail === 'vagalumes'));
+  assert.equal(over.state.festival, null);
+  assert.equal(over.events.filter(event => event.kind === 'festival').length, 0, 'não repete na mesma estação');
+  assert.equal(model.nextFestival(over.state, SUMMER + 49 * HOUR), null);
+  // Sem o ponto ecológico não há festa; o painel mostra o que falta.
+  const dry = model.step({ ...LUSH, v: 0.4 }, SUMMER);
+  assert.equal(dry.events.some(event => event.kind === 'festival'), false);
+  assert.equal(model.nextFestival(dry.state, SUMMER).name, 'Noite dos Vaga-lumes');
+  // Janeiro ainda é o verão que começou em dezembro; a outra estação tem o seu próprio festival.
+  assert.equal(model.seasonKey(Date.parse('2027-01-20T15:00:00Z')), 'verao-2026');
+  const autumn = Date.parse('2027-03-20T15:00:00Z');
+  assert.equal(model.step({ ...over.state, p: 0.6, season: 'outono' }, autumn).events.find(event => event.kind === 'festival')?.detail, 'revoada');
+  assert.equal(model.normalize({ festival: { id: 'falso', from: 1, until: 2 }, lastFestivalKey: '<x>' }, SUMMER).festival, null);
+});
+
+test('festival aumenta só a chance do material da ação festejada', () => {
+  const festive = model.step(LUSH, SUMMER).state, calm = { ...festive, festival: null };
+  const at = SUMMER + HOUR, roll = () => 0.6; // resina: 47% normal, 72% no festival
+  assert.deepEqual(model.harvest('plantar', calm, at, roll).map(item => item.item), ['fibra']);
+  assert.deepEqual(model.harvest('plantar', festive, at, roll).map(item => item.item), ['fibra', 'resina']);
+  assert.deepEqual(model.harvest('cacar', festive, at, roll), model.harvest('cacar', calm, at, roll));
+  assert.ok(model.harvest('plantar', festive, at, () => 0.96).length === 0, 'o teto de chance continua valendo');
+});
+
+test('festival na floresta do chat: a primeira ação festejada de cada lobo garante 1 material, dentro do teto diário', async t => {
+  const f = await fixture(t, { random: () => 0.99 }); // nenhum sorteio natural acerta
+  f.forest.snapshot(CHAT);
+  const state = JSON.parse(f.raw.prepare('SELECT state FROM forest_state WHERE chat_jid=?').get(CHAT).state);
+  const festival = { id: 'florada', from: f.now(), until: f.now() + model.FESTIVAL.duration };
+  f.raw.prepare('UPDATE forest_state SET state=? WHERE chat_jid=?').run(JSON.stringify({ ...state, festival, lastFestivalKey: 'primavera-2026' }), CHAT);
+  const coinsBefore = context.run(CHAT, () => f.api.getUser(USER).gold);
+  const first = f.act('plantar');
+  assert.deepEqual(first.materials, [{ item: 'fibra', qty: 1 }]);
+  assert.deepEqual([first.festival.name, first.festival.gift], ['Florada da Lua', true]);
+  assert.equal(context.run(CHAT, () => f.api.getUser(USER).gold) - coinsBefore, first.coins, 'WoK coin só da recompensa normal');
+  f.advance(model.ACTIONS.plantar.cooldown);
+  const second = f.act('plantar');
+  assert.deepEqual([second.materials, second.festival.gift], [[], false]);
+  assert.equal(f.act('cacar').festival, null, 'outra ação não é festejada');
+  // Quem já bateu o teto diário de materiais não ganha o presente.
+  f.raw.prepare('INSERT INTO forest_harvest(chat_jid,event_id,user_jid,item,qty,day_key,at) VALUES(?,?,?,?,?,?,?)').run(CHAT, 'cheio', FRIEND, 'couro', MATERIAL_DAILY_CAP, periods(f.now()).day, f.now());
+  const capped = f.act('plantar', FRIEND);
+  assert.deepEqual([capped.materials, capped.festival.gift, capped.materialsCapped], [[], false, true]);
+  // Outro chat não tem festival.
+  assert.equal(f.act('plantar', USER, OTHER_CHAT).festival, null);
+});
+
+test('painel e crônica mostram o festival e o festival que ainda pode vir', async t => {
+  const f = await fixture(t, { random: () => 0.99 });
+  const sent = [];
+  const sock = { sendMessage: async (jid, payload) => { sent.push(payload.text); } };
+  const handlers = createForestHandlers({ service: f.forest, prefix: () => '#' });
+  const ctx = { jid: CHAT, sender: USER, pushName: 'Lobo', msg: { key: { id: 'cmd-1' } } };
+  f.forest.snapshot(CHAT);
+  await handlers.panel(sock, ctx);
+  assert.match(sent.at(-1), /Festival da estação:\* 🌼 Florada da Lua/);
+  assert.match(sent.at(-1), /vegetação estiver viva/);
+  const state = JSON.parse(f.raw.prepare('SELECT state FROM forest_state WHERE chat_jid=?').get(CHAT).state);
+  f.raw.prepare('UPDATE forest_state SET state=? WHERE chat_jid=?').run(JSON.stringify({ ...state, festival: { id: 'florada', from: f.now(), until: f.now() + model.FESTIVAL.duration }, lastFestivalKey: 'primavera-2026' }), CHAT);
+  await handlers.panel(sock, ctx);
+  assert.match(sent.at(-1), /FLORADA DA LUA/); assert.match(sent.at(-1), /Termina em/); assert.match(sent.at(-1), /#plantar/);
+  await handlers.action('plantar')(sock, { ...ctx, msg: { key: { id: 'cmd-2' } } });
+  assert.match(sent.at(-1), /Presente da \*Florada da Lua\*/);
+  const { page } = require('../src/commands/forest');
+  assert.match(page({ kind: 'festival', detail: 'vagalumes' }, '#'), /Começou a \*Noite dos Vaga-lumes\*! Por 48 h, plantar rende mais 🟠 Resina de âmbar/);
+  assert.match(page({ kind: 'festival_fim', detail: 'aurora' }, '#'), /Aurora Gélida terminou/);
+});
+
+test('a floresta do chat chega à guerra: saudável enfraquece a Alcateia Sombria, doente fortalece', async t => {
+  const f = await fixture(t, { game: true });
+  const war = await import('../addons/alcateia/src/game/war.js');
+  assert.deepEqual([90, 75, 60, 30, undefined].map(value => war.forestFactor(value).factor), [0.85, 1, 1.1, 1.25, 1]);
+  f.forest.snapshot(CHAT);
+  // A guerra lê a floresta no relógio real (o mesmo da floresta em produção); aqui ela acabou de ser atualizada.
+  f.raw.prepare('UPDATE forest_state SET updated_at=? WHERE chat_jid=?').run(Date.now(), CHAT);
+  const health = model.health(JSON.parse(f.raw.prepare('SELECT state FROM forest_state WHERE chat_jid=?').get(CHAT).state));
+  await f.run('perfil');
+  await f.run('clan criar Lua');
+  const map = await f.run('guerra');
+  assert.deepEqual([map.forest.health, map.forest.factor], [health, war.forestFactor(health).factor]);
+  assert.equal(f.state().universalForest, undefined, 'a saúde da floresta não é gravada no jogo');
+  const { warText } = await import('../addons/alcateia/src/game/war-messages.js');
+  assert.match(warText(map, "!").replace(/[*_`]/g, ""), new RegExp(`Floresta Viva ${health}/100`));
+  // Mesma força de grupo, florestas diferentes: o dano dela muda na proporção.
+  const damage = forest => {
+    const game = f.state();
+    game.universalForest = forest;
+    game.war.territories.vale = { owner: Object.keys(game.clans)[0], defense: 100 };
+    game.war.lastHumanAt = f.now();
+    game.war.ai.lastTurnAt = Date.parse('2026-11-24T14:00:00Z');
+    war.advanceWar(game, Date.parse('2026-11-24T15:30:00Z'), () => 0.5); // 12h de Brasília
+    return 100 - game.war.territories.vale.defense;
+  };
+  const healthy = damage({ health: 90 }), sick = damage({ health: 30 }), none = damage(undefined);
+  assert.ok(healthy < none && none < sick, `${healthy} < ${none} < ${sick}`);
+});
+
+test('!jornada mostra o festival da floresta e o indica como próximo passo, sem gravar nada', async t => {
+  const f = await fixture(t);
+  f.forest.snapshot(CHAT);
+  const state = JSON.parse(f.raw.prepare('SELECT state FROM forest_state WHERE chat_jid=?').get(CHAT).state);
+  f.raw.prepare('UPDATE forest_state SET state=? WHERE chat_jid=?').run(JSON.stringify({ ...state, festival: { id: 'florada', from: f.now(), until: f.now() + model.FESTIVAL.duration }, lastFestivalKey: 'primavera-2026' }), CHAT);
+  const before = f.raw.prepare('SELECT state,updated_at FROM forest_state WHERE chat_jid=?').get(CHAT);
+  f.advance(3 * HOUR);
+  assert.equal(f.forest.peek(CHAT).festival.name, 'Florada da Lua');
+  const sent = [];
+  const sock = { sendMessage: async (jid, payload) => { sent.push(payload.text); } };
+  const jornada = require('../src/commands/ecosystem').createJourneyHandler({ api: f.api, prefix: () => '#', now: f.now, loadAddon: async () => ({ RECIPES: [], getJob: () => null, getRPItem: () => null }) });
+  await jornada(sock, { jid: CHAT, sender: USER, pushName: 'Lobo', msg: { key: { id: 'j-1' } } });
+  assert.match(sent.at(-1), /Festival: \*Florada da Lua\*/);
+  assert.match(sent.at(-1), /Próximo passo:\* A \*Florada da Lua\* está na floresta: \*?#plantar\*? agora rende mais 🌾 Fibra/);
+  assert.deepEqual(f.raw.prepare('SELECT state,updated_at FROM forest_state WHERE chat_jid=?').get(CHAT), before, 'consultar não avança nem grava a floresta');
+  assert.equal(f.forest.peek(OTHER_CHAT), null);
+});

@@ -34,6 +34,7 @@ function createJourney(api, { now = Date.now, addon } = {}) {
     const forest = createForest(api, { now });
     const out = { user, forest: null, companion: null, rp: null, market: null, missions: [], achievements: null };
     try { out.forest = { ...forest.trails(id, original), stash: forest.stash(id, original) }; } catch { out.forest = null; }
+    if (out.forest) { try { out.forest.festival = forest.peek(id)?.festival || null; } catch { out.forest.festival = null; } }
     try { out.companion = companionPassive(api.db, id, user, now()); } catch { out.companion = null; }
     let game = null;
     try { game = JSON.parse(db.prepare('SELECT state FROM universal_game_states WHERE chat_jid=?').get(id)?.state || 'null'); } catch { game = null; }
@@ -84,6 +85,8 @@ function nextStep(view, p) {
   if (view.forest?.stash?.length) return `Seus materiais estão no armazém da floresta: qualquer ação da cidade (${command(p + 'rp')}) leva tudo para a mochila.`;
   const ready = view.missions.find(item => item.complete && !item.claimed);
   if (ready) return `A missão *${ready.name}* está pronta: ${command(p + 'missoes resgatar ' + ready.id)}.`;
+  const festival = view.forest?.festival;
+  if (festival && !view.forest.remaining?.[festival.action]) return `A *${festival.name}* está na floresta: ${command(p + festival.action)} agora rende mais ${name(new Map(), festival.item)}.`;
   if (view.market?.deliverable) return `Há ${mono(view.market.deliverable)} encomenda(s) que você já pode atender: ${command(p + 'mercado pedidos')}.`;
   if (view.rp?.craftable?.length) return `Você já tem material para fabricar: ${command(p + 'oficina receitas')}.`;
   const free = view.forest && Object.values(view.forest.remaining || {}).some(ms => !ms);
@@ -98,6 +101,7 @@ function render(view, p, who) {
   if (view.forest) {
     const free = Object.values(view.forest.remaining || {}).filter(ms => !ms).length;
     const lines = [`🌲 *Floresta Viva* • karma ${mono(view.forest.karma)} • trilhas livres ${mono(free + '/' + Object.keys(view.forest.remaining || {}).length)}`];
+    if (view.forest.festival) lines.push(`${view.forest.festival.emoji} Festival: *${view.forest.festival.name}* • ${command(p + view.forest.festival.action)} rende mais ${name(labels, view.forest.festival.item)}`);
     if (view.forest.stash.length) lines.push(`🧺 No armazém: ${view.forest.stash.map(({ item, qty }) => `${name(labels, item)} ×${qty}`).join(' • ')}`);
     sections.push(lines.join('\n'));
   }
