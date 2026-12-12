@@ -97,6 +97,54 @@ function defaultReportFile(root = ROOT, env = process.env) {
   return path.basename(parent) === 'updates' && /^stage-/.test(path.basename(root)) ? path.join(parent, 'last-test-report.json') : null;
 }
 
+// ── atualizador antigo ──
+// Atualizadores anteriores a 08/12/2026 rodam este executor na pasta de preparo, mas não passam LOBO_TEST_REPORT
+// nem mostram a saída dos testes: no console aparece só "testes críticos / UPDATE_FAILED". Nesse caso o executor
+// registra o motivo ele mesmo, em texto, e escreve o resumo no console da hospedagem.
+const legacyUpdater = (root, reportFile, env = process.env) => Boolean(reportFile) && !env.LOBO_TEST_REPORT && reportFile === defaultReportFile(root, env);
+const LEGACY_TEXT = 'ERRO-DOS-TESTES.txt';
+// Sobe pelos processos pais até o bot (o primeiro "node" que não é o npm): a saída dele é o console da Bronxys.
+function findConsole({ proc = '/proc', pid = process.ppid, depth = 8 } = {}) {
+  for (let step = 0; step < depth && pid > 1; step++) {
+    let cmdline = '', stat = '';
+    try { cmdline = fs.readFileSync(path.join(proc, String(pid), 'cmdline'), 'utf8').split('\0').filter(Boolean).join(' '); stat = fs.readFileSync(path.join(proc, String(pid), 'stat'), 'utf8'); } catch { return null; }
+    const [program = ''] = cmdline.split(' ');
+    if (/(^|\/)node(js)?$/.test(program) && !/npm(-cli)?(\.js)?\b|\/npm\b/.test(cmdline)) {
+      const target = path.join(proc, String(pid), 'fd', '1');
+      return fs.existsSync(target) ? target : null;
+    }
+    const ppid = Number(stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/)[1]);
+    if (!Number.isInteger(ppid) || ppid === pid) return null;
+    pid = ppid;
+  }
+  return null;
+}
+// Linhas no formato que os atualizadores de dezembro/2026 já sabem ler: eles põem "Testes que falharam: ..." na
+// mensagem do WhatsApp, no console e em updates/last-error.json. Só caminhos de arquivo, nunca o texto do erro.
+function legacyTapLines(report) {
+  const files = [...new Set(report.failed.map(item => item.file).filter(file => /^(?:test|addons\/[\w-]+\/test)\/[\w./-]{1,90}\.[cm]?js$/.test(String(file))))];
+  return files.slice(0, 3).map((file, index) => `not ok ${index + 1} - ${file}\n`).join('');
+}
+// O console da Pterodactyl é um terminal (/dev/tty) herdado por todos os processos do bot; se não for, tenta a saída
+// do próprio processo do bot. Qualquer recusa do sistema só deixa de mostrar: o arquivo continua gravado.
+function writeConsole(text, paths) {
+  for (const target of paths) {
+    if (!target) continue;
+    try { const fd = fs.openSync(target, 'a'); try { fs.writeSync(fd, text); } finally { fs.closeSync(fd); } return target; } catch { /* tenta o próximo */ }
+  }
+  return null;
+}
+function announceLegacy(report, reportFile, { ttyPath = '/dev/tty', consolePath } = {}) {
+  const textFile = path.join(path.dirname(reportFile), LEGACY_TEXT);
+  if (report.ok) { try { fs.rmSync(textFile, { force: true }); } catch { /* nada a limpar */ } return null; }
+  const body = [`Atualização recusada nos testes críticos em ${report.at || new Date().toISOString()}.`,
+    'Nada foi aplicado: o bot continua na versão anterior, com dados e sessão intactos.', '', summary(report, path.join('updates', path.basename(reportFile))).replace(/\x1b\[[0-9;]*m/g, ''),
+    'Envie este arquivo (ou o updates/last-test-report.json) para o suporte do Lobo Bot.'].join('\n') + '\n';
+  try { fs.writeFileSync(textFile, body, { mode: 0o600 }); } catch { /* o JSON continua existindo */ }
+  writeConsole('\n🧪 [atualizador] Motivo da falha nos testes críticos:\n' + body, [ttyPath, consolePath === undefined ? findConsole() : consolePath]);
+  return textFile;
+}
+
 // ── relatório ──
 function parseEvents(text, root = ROOT) {
   const failed = [], perFile = new Map();
@@ -157,9 +205,12 @@ function runningTestFiles(parentPid, procRoot = '/proc') {
 // ── execução ──
 function runSuite({ root = ROOT, env = process.env, files = collectFiles(root), concurrency = pickConcurrency({ env }), reportFile = defaultReportFile(root, env),
   deadlineMs = Number(env.LOBO_TEST_DEADLINE_MS) || (reportFile && path.basename(root).startsWith('stage-') ? STAGE_DEADLINE_MS : 0),
-  out = process.stdout, stdio = 'inherit', spawnFn = spawn, now = Date.now } = {}) {
+  out = process.stdout, stdio = 'inherit', spawnFn = spawn, now = Date.now, announce = announceLegacy } = {}) {
   return new Promise(resolve => {
-    const eventsFile = path.join(os.tmpdir(), `lobo-test-events-${process.pid}-${now()}.ndjson`);
+    // Ao lado do relatório quando existe (updates/): o /tmp de hospedagens pode ser pequeno ou restrito.
+    const eventsDir = reportFile ? path.dirname(reportFile) : os.tmpdir();
+    try { fs.mkdirSync(eventsDir, { recursive: true }); } catch { /* a escrita dos eventos avisa sozinha */ }
+    const eventsFile = path.join(eventsDir, `lobo-test-events-${process.pid}-${now()}.ndjson`);
     const startedAt = now(), cgroupBefore = readCgroup(), memory = memoryLimit(env);
     const child = spawnFn(process.execPath, buildArgs({ files, concurrency }), { cwd: root, env: { ...testEnvironment(env), LOBO_TEST_EVENTS: eventsFile }, stdio });
     let timedOut = false, finished = false, timer, killTimer, hung = [];
@@ -175,7 +226,9 @@ function runSuite({ root = ROOT, env = process.env, files = collectFiles(root), 
       const parsed = parseEvents(text, root); parsed.unfinished = hung;
       const report = buildReport({ parsed, code, signal, timedOut, startedAt, finishedAt, concurrency, cgroupBefore, cgroupAfter: readCgroup(), memory });
       if (reportFile) { try { fs.mkdirSync(path.dirname(reportFile), { recursive: true }); fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 }); } catch { /* o resumo no console ainda sai */ } }
-      try { out.write(summary(report, reportFile)); } catch { /* console fechado */ }
+      const legacy = legacyUpdater(root, reportFile, env);
+      if (legacy) { try { announce(report, reportFile); } catch { /* só um auxílio */ } }
+      try { out.write((legacy && !report.ok ? legacyTapLines(report) : '') + summary(report, reportFile)); } catch { /* console fechado */ }
       resolve({ report, exitCode: timedOut ? 124 : Number.isInteger(code) ? code : 1 });
     };
     child.once('error', error => { out.write(`Não foi possível iniciar os testes: ${clean(error.message, root)}\n`); done(1, null); });
@@ -261,6 +314,7 @@ async function* reporter(source) {
 
 module.exports = reporter;
 Object.assign(reporter, { testEnvironment, pickConcurrency, memoryLimit, readCgroup, clean, collectFiles, buildArgs, defaultReportFile,
-  parseEvents, buildReport, summary, runSuite, runningTestFiles, stageFromTree, stagedEnvironment, main, stderrReason, KEEP_ENV });
+  parseEvents, buildReport, summary, runSuite, runningTestFiles, stageFromTree, stagedEnvironment, main, stderrReason, KEEP_ENV,
+  legacyUpdater, findConsole, announceLegacy, legacyTapLines, writeConsole, LEGACY_TEXT });
 
 if (require.main === module) main().then(code => { process.exitCode = code; }, error => { console.error(clean(error?.stack || error)); process.exitCode = 1; });
