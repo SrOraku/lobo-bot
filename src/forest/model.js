@@ -146,6 +146,42 @@ function reward(kind, state, at, random = 0.5) {
   throw Error('Ação da floresta desconhecida.');
 }
 
+// ── Materiais naturais ──
+// Cada ação pode render um material que alimenta a oficina da Cidade RP. A chance depende do que a floresta tem de
+// verdade: caçar numa floresta sem presas não rende couro; patrulhar rende mais lentes quando há mais caçadores. A
+// estação pesa (inverno rende menos). Explorar demais esvazia a própria fonte: a ecologia é o freio, não só o teto.
+const MATERIALS = Object.freeze({
+  couro: Object.freeze({ emoji: '🟫', name: 'Couro curtido' }),
+  fibra: Object.freeze({ emoji: '🌾', name: 'Fibra de salgueiro' }),
+  resina: Object.freeze({ emoji: '🟠', name: 'Resina de âmbar' }),
+  prisma: Object.freeze({ emoji: '🔷', name: 'Prisma de neblina' }),
+  galhada: Object.freeze({ emoji: '🦌', name: 'Galhada do Cervo Branco' }),
+});
+const HARVEST_CHANCE_CAP = 0.95;
+// Habilidades passivas que vêm dos traços raros da genética (marca do lobo companheiro).
+const PASSIVE_BONUS = Object.freeze({ estrela: 0.15 });
+
+function harvestTable(kind, state) {
+  if (kind === 'cacar') return state.p < 0.15 ? [] : [['couro', 0.35 + 0.5 * state.p]];
+  if (kind === 'plantar') return [['fibra', 0.5 + 0.4 * state.v], ['resina', 0.2 + 0.3 * state.v]];
+  if (kind === 'patrulhar') return [['prisma', 0.15 + 0.7 * state.h]];
+  throw Error('Ação da floresta desconhecida.');
+}
+
+// Pura: recebe o estado ANTES da ação, o instante, um gerador [0,1) e a marca do lobo companheiro ativo (ou null).
+function harvest(kind, state, at, random = () => 0.5, passive = null) {
+  const season = SEASONS[state.season] || seasonAt(at), fullMoon = moonPhase(at).id === 'cheia';
+  const bonus = PASSIVE_BONUS[passive] || 0, found = [];
+  for (const [item, base] of harvestTable(kind, state)) {
+    const chance = Math.min(HARVEST_CHANCE_CAP, Math.max(0, base * season.growth + bonus));
+    let hit = clamp(random()) < chance;
+    if (!hit && passive === 'hetero') hit = clamp(random()) < chance; // Olhar Duplo: uma segunda chance
+    if (hit) found.push({ item, qty: 1 });
+  }
+  if (found.length && passive === 'lunar' && fullMoon) found[0] = { ...found[0], qty: found[0].qty + 1 }; // Faro Lunar
+  return found;
+}
+
 function applyAction(input, kind, at) {
   const state = { ...input };
   if (kind === 'cacar') state.p = round3(clamp(state.p - 0.02));
@@ -156,6 +192,6 @@ function applyAction(input, kind, at) {
 }
 
 module.exports = {
-  HOUR, MAX_STEPS, LEGEND, SEASONS, ACTIONS, SIGHTING_REWARD,
-  seasonAt, initialState, normalize, health, status, rainBoost, detect, step, advance, forecast, need, reward, applyAction,
+  HOUR, MAX_STEPS, LEGEND, SEASONS, ACTIONS, SIGHTING_REWARD, MATERIALS, HARVEST_CHANCE_CAP,
+  seasonAt, initialState, normalize, health, status, rainBoost, detect, step, advance, forecast, need, reward, harvest, applyAction,
 };

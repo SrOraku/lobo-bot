@@ -96,3 +96,46 @@ test('symbolic key files are not followed and symbolic data directories cannot r
   assert.throws(() => g.load().setKey(FILE_KEY), /Diretório de chaves inválido/);
   assert.deepEqual(fs.readdirSync(directory), []);
 });
+
+test('describe() informa a origem e a data da chave sem nunca devolver o valor nem lançar erro', t => {
+  const f = fixture(t), plain = value => JSON.parse(JSON.stringify(value)); // o módulo roda num contexto vm: protótipos diferentes
+  assert.deepEqual(plain(f.load().describe()), { configured: false, origin: 'ausente', savedAt: null });
+  f.load().setKey(FILE_KEY);
+  const saved = plain(f.load().describe());
+  assert.equal(saved.configured, true); assert.equal(saved.origin, 'arquivo');
+  assert.ok(!Number.isNaN(Date.parse(saved.savedAt)));
+  assert.ok(!JSON.stringify(saved).includes(FILE_KEY), 'o valor da chave nunca aparece no estado');
+  const env = plain(f.load({ BRONXYS_API_KEY: ENV_KEY }).describe());
+  assert.deepEqual(env, { configured: true, origin: 'ambiente', savedAt: null }); assert.ok(!JSON.stringify(env).includes(ENV_KEY));
+  assert.equal(f.load({ BRONXYS_API_KEY: '  ' }).describe().origin, 'arquivo', 'variável em branco não esconde o arquivo');
+  fs.writeFileSync(f.filename, '  \n');
+  assert.deepEqual(plain(f.load().describe()), { configured: false, origin: 'ausente', savedAt: null }, 'arquivo vazio não conta como chave');
+  if (process.platform !== 'win32') {
+    fs.rmSync(f.filename); fs.symlinkSync(path.join(f.root, 'outro'), f.filename);
+    assert.equal(f.load().describe().configured, false, 'atalho não é seguido');
+  }
+  fs.rmSync(f.filename, { force: true }); fs.mkdirSync(f.filename);
+  assert.doesNotThrow(() => f.load().describe(), 'qualquer problema de leitura vira estado, não erro');
+});
+
+test('o !apibronxys status mostra quando o arquivo privado foi salvo, sem mostrar a chave', async () => {
+  const module = { exports: {} };
+  const key = { getKey: () => FILE_KEY, setKey() {}, describe: () => ({ configured: true, origin: 'arquivo', savedAt: '2026-12-08T21:16:00.000Z' }) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/commands/bronxys-config.js'), 'utf8'), { module, process: { env: {} }, Intl, Date, Number, String, require: name => {
+    if (name === '../menus/render') return { frameNotice: (title, lines) => title + '\n' + lines.join('\n') };
+    if (name === '../ui/text') return require('../src/ui/text');
+    if (name === '../config') return { get: () => '!' };
+    if (name === '../../package.json') return { version: 'v' };
+    if (name === '../utils/owners') return { ownerNumbers: () => ['owner'] };
+    if (name === './update') return { verifiedOwner: async () => true };
+    if (name === '../integrations/bronxys/key') return key;
+    throw Error(name);
+  } });
+  const sent = [], sock = { sendMessage: async (jid, data) => sent.push(data.text) };
+  await module.exports.apiBronxys(sock, { jid: '1@s.whatsapp.net', args: ['status'], sender: 's' });
+  assert.match(sent[0], /Salva em:\* 08\/12 18:16 \(Brasília\)/);
+  assert.ok(!sent[0].includes(FILE_KEY));
+  key.describe = () => ({ configured: true, origin: 'ambiente', savedAt: null });
+  await module.exports.apiBronxys(sock, { jid: '1@s.whatsapp.net', args: ['status'], sender: 's' });
+  assert.doesNotMatch(sent[1], /Salva em/);
+});

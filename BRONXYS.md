@@ -12,7 +12,15 @@ Uma instalação com o inicializador antigo precisa receber esta correção uma 
 
 Os testes executam o inicializador e o ponto de entrada reais em instalações temporárias, substituindo apenas a rede, o instalador e o supervisor WhatsApp. Cobrem cadastro único, reinício com dono salvo, prioridade de ambiente, recusa da licença antes do cadastro, console fechado e preservação de arquivos privados. Outros testes usam as mídias oficiais reais e verificam os hashes e os limites de download. Isso não representa um teste no servidor Bronxys do usuário.
 
+## Painel web (Fases 1 a 6) — configuração
+
+O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANEL_PUBLIC_URL` (endereço `https://` que você abre no navegador) e reinicie. No privado, `!painel` entrega um link de uso único (5 minutos); `!painel sair` encerra tudo. Precisa de uma porta liberada na aba Rede/Network da hospedagem e de HTTPS na frente (proxy ou túnel); `PANEL_ALLOW_HTTP=1` existe só para teste. Fase 2: em **Grupos** o dono liga/desliga recursos de um grupo (mesmas regras do `!ativar`, com revisão e confirmação antes de aplicar). Fase 3: no mesmo grupo, abas **Respostas** (autorrespostas), **Avisos** (zerar) e **Proteções** (só leitura da LOBO SECURITY), também com revisão antes de gravar. Fase 4: menu **Economia** (leitura das carteiras de WoK) e emissão de WoK com **código de 6 dígitos enviado ao seu WhatsApp privado** (precisa do bot conectado). Passo a passo, verificação, limitações e o que não foi confirmado na Bronxys: `docs/PAINEL-WEB.md`. 
+
 ## Atualização pelo WhatsApp: diagnóstico e commit instalado — 08/12/2026
+
+**`UPDATE_FAILED` na etapa "consulta ao GitHub"?** Os atualizadores anteriores ao commit `43ee925` recusam versões com mais de 500 arquivos. A main está dentro desse limite (485 arquivos gerenciados), então `!atualizar bot` volta a funcionar nas instalações antigas e já traz o atualizador novo, sem teto de arquivos. Detalhes, o que foi testado e o plano B sem terminal: `docs/ATUALIZACAO-BRONXYS.md`.
+
+**`UPDATE_FAILED` na etapa "testes críticos"?** A Bronxys instala por Git Clone (há um `.git` na pasta do bot) e um teste meu dependia do git dentro da pasta de preparo: reprovava só lá. Corrigido; basta `!atualizar bot` de novo. Se falhar, abra `updates/last-test-report.json` e me mande. `node scripts/diagnostico-instalacao.js` (campo EXTRA) mostra o diagnóstico completo no console, sem alterar nada. Detalhes: `docs/ATUALIZACAO-BRONXYS.md`.
 
 `!atualizar status` mostra o commit instalado, o commit em execução e o mais recente do GitHub (a versão do pacote fica sempre em 1.0.0). `!atualizar diagnostico` resume a última tentativa: etapa, testes que reprovaram (arquivo, linha e motivo), tempos e memória. O arquivo completo fica em `updates/last-report.json` e, para os testes, em `updates/last-test-report.json`. O aviso final "ATUALIZAÇÃO ATIVA" só é enviado pelo processo novo, depois do reinício, informando o commit que está de fato rodando. Se o `!atualizar bot` falhar em *testes críticos*, o motivo aparece na própria mensagem (`TESTS_FAILED`, `TESTS_TIMEOUT` ou `TESTS_KILLED`) e nada é aplicado. Para forçar um teste por vez em servidores com pouca memória, defina `LOBO_TEST_CONCURRENCY=1`. Procedimento completo de recuperação: `docs/ATUALIZACAO-BRONXYS.md`.
 
@@ -31,6 +39,17 @@ Integração modular própria baseada no catálogo CASES.js fornecido pelo usuá
 O código público não inclui chave de API. O bot lê `BRONXYS_API_KEY` do ambiente ou, se vazia, o arquivo privado `data/bronxys-api-key`. Esse arquivo é ignorado pelo Git e preservado pelo atualizador. A variável de ambiente tem prioridade.
 
 O arquivo privado é lido automaticamente em cada início, inclusive após reconectar ou trocar a conta do WhatsApp. Configure uma vez e preserve `data/` ao atualizar por Git. Se recebeu um pacote privado de configuração, extraia-o na raiz do bot (junto de `package.json`); ele coloca a chave em `data/bronxys-api-key`. Esse pacote não deve ser publicado. Uma `BRONXYS_API_KEY` preenchida no painel ou `.env` tem prioridade sobre o arquivo; um valor composto somente de espaços é tratado como vazio.
+
+### A chave sumiu depois de atualizar, reinstalar ou reconectar?
+
+O bot não apaga o arquivo da chave: nem a atualização pelo WhatsApp (que protege `data/`), nem a reconexão do WhatsApp mexem em `data/bronxys-api-key`. Se ela some, é porque a **pasta do bot foi recriada** (por exemplo, reinstalar o servidor ou apagar tudo e clonar de novo pelo Git Clone da hospedagem): tudo que fica fora do Git (`data/`, `.env`, `sessions/`) vai junto. Para a chave não depender da pasta, guarde-a **no painel da hospedagem**, que sobrevive a reinstalar:
+
+1. No painel, abra a configuração de inicialização e coloque no campo **EXTRA** exatamente `export BRONXYS_API_KEY=SUA_CHAVE` (um único comando, sem aspas e sem `;`).
+2. Reinicie o servidor. O bot lê `BRONXYS_API_KEY` do ambiente antes de olhar o arquivo, então `!apibronxys chave` deixa de ser necessário.
+
+**A chave nunca deve ir para o GitHub:** o repositório é público e qualquer pessoa poderia gastar a sua cota. Por isso ela não vem no código.
+
+Como conferir sem ver a chave: o cabeçalho do console quando o bot fica no ar mostra `🔑 Bronxys ✔ variável de ambiente` (ou `✔ arquivo privado`, ou `✖ não configurada`); `!apibronxys status` informa a origem e, no arquivo privado, quando foi salva; `node scripts/diagnostico-instalacao.js` (campo EXTRA) lista a mesma informação. A forma `export … ` no EXTRA foi simulada numa linha de inicialização igual à da Bronxys (`if [[ ${MODULES} == 1 ]]; then npm i; fi; ${EXTRA}; ${START}`); não foi testada no servidor real.
 
 No privado do bot, um dono cadastrado pode usar:
 

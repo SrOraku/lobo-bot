@@ -134,6 +134,34 @@ function nextMessage(child) {
   });
 }
 
+test('a contender that sees the stale legacy file replaced by the winner\'s new lease reports BUSY, not LOCK_INVALID', t => {
+  const f = fixture(t); putLegacy(f.lock, { pid: exitedPid(), at: 1 });
+  const dir = path.dirname(f.lock), realLstat = fs.lstatSync;
+  let reads = 0;
+  // Reproduz a corrida de forma determinística: a primeira leitura do caminho vê o ARQUIVO antigo; logo depois o vencedor
+  // aposenta esse arquivo e publica a trava nova (pasta com owner.json de um processo vivo, este mesmo).
+  t.mock.method(fs, 'lstatSync', (target, ...rest) => {
+    const info = realLstat.call(fs, target, ...rest);
+    if (target === f.lock && ++reads === 1) {
+      const winner = path.join(dir, '.lock-ready-winner');
+      fs.mkdirSync(winner); fs.writeFileSync(path.join(winner, 'owner.json'), JSON.stringify({ pid: process.pid, at: Date.now(), token: 'winner' }));
+      fs.renameSync(f.lock, path.join(dir, 'retired-lock-simulated'));
+      fs.renameSync(winner, f.lock);
+    }
+    return info;
+  });
+  assert.throws(() => acquireLock(f.root), { code: 'BUSY' });
+  t.mock.restoreAll();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.lock, 'owner.json'), 'utf8')).token, 'winner', 'a trava do vencedor continua intacta');
+  f.verifyData();
+});
+
+test('a lock that stays incomplete is still reported invalid (the retry only follows a replaced lock)', t => {
+  const f = fixture(t); fs.mkdirSync(f.lock);                       // pasta sem owner.json, ninguém a substituindo
+  assert.throws(() => acquireLock(f.root), { code: 'LOCK_INVALID' });
+  assert.ok(fs.existsSync(f.lock)); f.verifyData();
+});
+
 test('two simultaneous processes recover one stale lock without deleting the winning lease', async t => {
   const f = fixture(t); putLegacy(f.lock, { pid: exitedPid(), at: 1 });
   const modulePath = path.resolve(__dirname, '../src/updater/lock');

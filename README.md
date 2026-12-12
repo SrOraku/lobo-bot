@@ -36,13 +36,26 @@ Duas a cinco pessoas restauram um farol em um grupo. Use `!expedicao criar estra
 
 São 3 a 5 etapas sorteadas entre seis locais. Na sua vez, veja `!expedicao explorar` para comparar o resultado exato das três escolhas com sua profissão de campo e relíquias. `!expedicao status` mostra o código da etapa. Use `!expedicao escolher CODIGO sinalizar`, `atravessar` ou `acampar`. Ao sinalizar, a equipe ganha luz e perde vigor. A travessia gasta provisões. Acampar recupera vigor e provisões. O local indica qual decisão custa vigor extra. O objetivo é terminar a última etapa com luz suficiente e pelo menos 1 de vigor.
 
-* **Cidade RP.** Em `!rploja oficina` há prisma, resina, fibra e suprimentos prontos. `!oficina receitas` mostra insumos e o custo de energia já ajustado à profissão. Para fabricar um lampião, use `!rpcomprar prisma`, `!rpcomprar resina` e `!oficina fabricar lampiao`. Na sua vez, `!expedicao escolher CODIGO sinalizar lampiao` consome o lampião e rende 2 de luz adicional. A tala serve no acampamento e a ração reforça a travessia.
+* **Cidade RP.** Em `!rploja oficina` há prisma, resina, fibra e suprimentos prontos. `!oficina receitas` mostra insumos e o custo de energia já ajustado à profissão. Para fabricar um lampião, use `!rpcomprar prisma`, `!rpcomprar resina` e `!oficina fabricar lampiao`. Na sua vez, `!expedicao escolher CODIGO sinalizar lampiao` consome o lampião e rende 2 de luz adicional. A tala serve no acampamento e a ração reforça a travessia. Os mesmos materiais também vêm da Floresta Viva, junto com couro e a galhada do Cervo Branco, que viram itens de batalha na oficina (veja o ecossistema integrado abaixo).
 * **Alcateia Estratégica.** Em `!lojaalcateia 2` o astrolábio acrescenta luz ao sinal, o trenó poupa provisões ao atravessar e a tenda melhora o acampamento. `!compraralcateia 13`, `14` ou `15` compra a relíquia permanente da respectiva ação. `!expedicao inventario` mostra suas relíquias, consumíveis e recorde.
 * **Lobos clássicos.** Em `!loja protecao`, `!comprar 17` recupera até 15 lobos por 45 WoK coin. `!comprar 18` reúne metade dos ausentes, arredondada para cima, por 95. Ambas as opções preservam a formação e só cobram se houver lobos para recuperar.
 * **Equipe e recompensa.** Após 5 minutos outro integrante pode assumir a vez. A chamada expira em 30 minutos e a partida em 2 horas. `!expedicao sair` libera a vaga. A vitória rende 40 WoK coin mais 10 por turno pessoal, com teto de 80 e intervalo de 24 horas por participante e conversa. É preciso ter jogado pelo menos uma vez e ainda estar na equipe.
 * **Conferência dos dados.** Na pasta do bot, `npm run verificar:dados` abre o SQLite existente para leitura. Para verificar uma cópia, use `npm run verificar:dados -- /caminho/backup.sqlite`. O relatório mostra totais e verifica integridade SQLite, referências, migrações, carteiras, partições e estoques RP. Uma divergência resulta em código de saída 1. O verificador não grava correções automáticas. Use um backup consistente do SQLite para verificar outra máquina.
 * **Atualização.** Com o bot parado, faça backup dos seus dados, sessão e configuração. Em checkout Git na branch principal, use `git pull --ff-only origin main` e `npm start`. A migração 22 acrescenta os recibos de mensagens para compras e ações de jogo. O progresso novo usa o estado existente de cada chat. Para recuperar a instalação, restaure em conjunto o código e o backup correspondente com o bot parado.
 
+
+## Ecossistema integrado 🌲⚒️
+
+A Floresta Viva, a genética dos lobos, a oficina da Cidade RP, as batalhas da Alcateia, as expedições e as missões agora trabalham juntas:
+
+* `!cacar`, `!plantar`, `!patrulhar` e `!avistar` podem render **materiais naturais** (couro, fibra, resina, prisma e a galhada do Cervo Branco), conforme o estado real da floresta e a estação. Teto de 10 por dia; caçar demais esvazia as presas e o couro.
+* O traço raro do lobo companheiro vira **habilidade de coleta** (Faro Lunar, Olhar Duplo, Estrela-Guia).
+* Os materiais chegam sozinhos à mochila RP na próxima ação da cidade. Na `!oficina`, viram **couraça, garras, unguento e totem**, usados com `!usar` na Alcateia.
+* `!mercado` permite **comprar e vender itens entre jogadores** em WoK coin, com custódia dos itens, faixa de preço e taxa de 5% queimada (contra a inflação).
+* Novas missões de floresta, oficina e expedição, dentro dos mesmos tetos diários e semanais. O resgate agora paga até o teto em qualquer ordem.
+* **Fase 2:** encomendas no `!mercado` (`pedir`, `pedidos`, `entregar`), com as moedas guardadas até a entrega e reputação para a profissão afim; `!jornada` mostra o caminho de cada jogador e o próximo passo; quatro conquistas que nunca destravavam agora funcionam, e há quatro conquistas do ecossistema; o dono acompanha a saúde da economia com `!saudewok` e na aba Economia do painel web.
+
+Nada foi apagado ou reiniciado: saldos, itens, inventários e lobos continuam iguais. Regras, números, equilíbrio econômico, testes e o roteiro das próximas fases: [docs/ECOSSISTEMA.md](docs/ECOSSISTEMA.md).
 
 ## Inicialização com atualização
 
@@ -266,7 +279,7 @@ module.exports = {
 | `!fantasma [on/off]` | Status do **Grim**, o lobo-fantasma controlado pelo bot (admins ligam/desligam as incursões) |
 | `!perfil grim` | Ficha do fantasma (`!perfil <nick>` também acha qualquer jogador) |
 
-> 👻 **Grim** ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Não rouba nem acumula moedas; o prêmio por vencê-lo é pequeno. Cada grupo tem o seu próprio Grim.
+> 👻 **Grim** ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Perder para Grim custa 5% do saldo do jogador, arredondados para cima, até 50 WoK Coins. Nos duelos entre jogadores, a derrota custa metade do prêmio da vitória, limitada ao saldo disponível. A regra vale tanto no ataque quanto na defesa. O escudo econômico protege a carteira e o empate preserva os saldos. Cada grupo tem o seu próprio Grim.
 
 ---
 

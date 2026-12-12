@@ -25,14 +25,21 @@ function stat(file) {
   try { return fs.lstatSync(file); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
-function readLock(file) {
+function readLock(file, retries = 3) {
   const info = stat(file);
   if (!info) return null;
   if (info.isSymbolicLink() || (!info.isDirectory() && !info.isFile())) throw failure('LOCK_UNSAFE', 'A trava de atualização não pode ser um atalho.');
   const owner = info.isDirectory() ? path.join(file, 'owner.json') : file;
   const ownerInfo = stat(owner);
   if (!ownerInfo && !stat(file)) return null;
-  if (!ownerInfo?.isFile() || ownerInfo.isSymbolicLink() || ownerInfo.size > 8192) throw failure('LOCK_INVALID', 'Trava incompleta ou inválida; confira updates/update.lock.');
+  if (!ownerInfo?.isFile() || ownerInfo.isSymbolicLink() || ownerInfo.size > 8192) {
+    // Duas leituras não são atômicas: outro processo pode ter aposentado a trava antiga (arquivo) e publicado a nova (pasta)
+    // entre elas. Se o caminho já é outro objeto, leia de novo em vez de chamar a trava de inválida; só a que continua a
+    // mesma e incompleta é inválida de verdade.
+    const now = stat(file);
+    if (retries > 0 && (!now || now.ino !== info.ino || now.dev !== info.dev)) return readLock(file, retries - 1);
+    throw failure('LOCK_INVALID', 'Trava incompleta ou inválida; confira updates/update.lock.');
+  }
   let bytes, record;
   try { bytes = fs.readFileSync(owner); record = JSON.parse(bytes); }
   catch (error) { if (error.code === 'ENOENT') return null; throw failure('LOCK_INVALID', 'Trava de atualização corrompida; confira updates/update.lock.'); }

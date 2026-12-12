@@ -131,16 +131,48 @@ test('fixed daily and weekly catalog caps rewards and resets only matching perio
   for (let i = 0; i < 3; i++) f.record('quiz_complete', 'quiz-' + i);
   for (let i = 0; i < 2; i++) f.record('adventure_complete', 'adventure-' + i);
   f.record('training', 'training');
-  for (const mission of MISSIONS) f.service().claim(CHAT, USER, mission.id, 'claim-' + mission.id);
+  // Missões do ecossistema integrado: mais caminhos, os mesmos tetos.
+  for (let i = 0; i < 2; i++) f.record('forest_action', 'forest-' + i);
+  for (let i = 0; i < 3; i++) f.record('craft', 'craft-' + i);
+  f.record('expedition_complete', 'expedition');
+  // O catálogo agora soma mais que o teto: depois de atingi-lo, o resgate é recusado (MISSION_LIMIT), nunca pago a mais.
+  const limited = [];
+  for (const mission of MISSIONS) {
+    try { f.service().claim(CHAT, USER, mission.id, 'claim-' + mission.id); } catch (error) { assert.equal(error.code, 'MISSION_LIMIT'); limited.push(mission.id); }
+  }
+  assert.ok(limited.length > 0);
   assert.equal(f.user().gold, 500 + LIMITS.dailyCoins + LIMITS.weeklyCoins);
   assert.equal(f.user().xp, LIMITS.dailyXP + LIMITS.weeklyXP);
   f.setTime(Date.parse('2026-11-19T12:00:00Z'));
   assert.equal(f.service().list(CHAT, USER, 'daily').every(item => !item.claimed && !item.complete), true);
-  assert.equal(f.service().list(CHAT, USER, 'weekly').every(item => item.claimed), true);
+  assert.equal(f.service().list(CHAT, USER, 'weekly').every(item => item.claimed || limited.includes(item.id)), true);
   f.setTime(Date.parse('2026-11-23T03:00:00Z'));
   assert.equal(f.service().list(CHAT, USER).every(item => !item.claimed && !item.complete), true);
   // Replaying an old event cannot manufacture a new day's progress.
   assert.equal(f.record('training', 'training').duplicate, true);
+});
+
+test('the period cap is exact whatever the claim order (partial payment up to the cap)', async t => {
+  const totals = []; let capped = 0;
+  for (const order of [MISSIONS.slice(), MISSIONS.slice().reverse()]) {
+    const f = await fixture(t);
+    for (let i = 0; i < 10; i++) f.record('arcade_complete', 'arcade-' + i);
+    for (let i = 0; i < 5; i++) f.record('rp_work', 'work-' + i);
+    for (let i = 0; i < 3; i++) f.record('quiz_complete', 'quiz-' + i);
+    for (let i = 0; i < 2; i++) f.record('adventure_complete', 'adventure-' + i);
+    for (let i = 0; i < 2; i++) f.record('forest_action', 'forest-' + i);
+    for (let i = 0; i < 3; i++) f.record('craft', 'craft-' + i);
+    f.record('training', 'training'); f.record('expedition_complete', 'expedition');
+    for (const mission of order) {
+      try { capped += f.service().claim(CHAT, USER, mission.id, 'claim-' + mission.id).capped ? 1 : 0; } catch (error) { assert.equal(error.code, 'MISSION_LIMIT'); }
+    }
+    const paid = f.raw.prepare('SELECT sum(coin_reward) AS coins, sum(xp_reward) AS xp FROM mission_claims').get();
+    assert.equal(paid.coins, LIMITS.dailyCoins + LIMITS.weeklyCoins);
+    totals.push([f.user().gold, f.user().xp]);
+  }
+  assert.ok(capped >= 1, 'na ordem inversa, alguma missão foi paga só até o teto');
+  assert.deepEqual(totals[0], totals[1]);
+  assert.deepEqual(totals[0], [500 + LIMITS.dailyCoins + LIMITS.weeklyCoins, LIMITS.dailyXP + LIMITS.weeklyXP]);
 });
 
 test('concurrent duplicate claim attempts settle a single virtual reward', async t => {

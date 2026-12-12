@@ -98,6 +98,9 @@ async function processMessage(sock, msg) {
       const unlocked=progress.refresh(jid,sender);
       if(unlocked.length)await sock.sendMessage(jid,{text:require('../menus/render').frameNotice('🏆 CONQUISTA DESBLOQUEADA',unlocked.map(a=>`${a.emoji} ${a.name} • +${a.reward} WoK coin`))},{quoted:msg});
     } catch(error){logger.error({component:'progression',code:error.code||'PROGRESSION_FAILED'},'Falha na progressão.');}
+    // Retrato diário da economia do chat (um por dia; os seguintes são ignorados). Falhar aqui nunca afeta o comando.
+    try { if(isGroup)require('../economy/health').economyHealth().snapshot(jid); }
+    catch(error){logger.error({component:'economy-health',code:error.code||'SNAPSHOT_FAILED'},'Falha no retrato econômico.');}
 
   } catch (err) {
     logger.error({ err }, 'Erro em handleMessage');

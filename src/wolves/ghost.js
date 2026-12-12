@@ -91,7 +91,7 @@ async function raid(sock, chat, { now = Date.now(), random = Math.random } = {})
     if (!target) return { ok: false, reason: 'sem-alvo' };
     noteRaid(chat, target, now);
     const wolf = require('../commands/wolf');
-    await wolf.atacar(sock, { jid: chat, sender: JID, isGroup: true, args: [], msg: undefined, ghostRaid: true, ghostTarget: target });
+    await wolf.atacar(sock, { jid: chat, sender: JID, isGroup: true, args: [], msg: undefined, ghostRaid: true, ghostRaidAt: now, ghostTarget: target });
     return { ok: true, target };
   });
 }

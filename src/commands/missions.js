@@ -16,7 +16,7 @@ function createMissionHandler({ api, service, prefix = () => require('../config'
         const result = missions.claim(ctx.jid, ctx.sender, args[1], ctx.msg?.key?.id);
         return reply(frameMenu('🎯 MISSÃO RESGATADA', result.duplicate
           ? ['✅ Esta recompensa já foi resgatada neste período. Nenhum valor foi pago novamente.']
-          : [`*${result.mission.name}*`, `💰 +${mono(result.coins)} WoK coin • ⭐ +${mono(result.xp)} XP`, '> Recompensa virtual registrada na carteira deste chat.']));
+          : [`*${result.mission.name}*`, `💰 +${mono(result.coins)} WoK coin • ⭐ +${mono(result.xp)} XP`, ...(result.capped ? ['🧺 _Pago até o teto do período; o restante passa do limite._'] : []), '> Recompensa virtual registrada na carteira deste chat.']));
       }
       if (args.length > 1 || !['', 'diarias', 'semanais', 'progresso'].includes(action)) throw Error(`Use ${p}missoes [diarias|semanais|progresso|resgatar ID].`);
       const filter = action === 'diarias' ? 'daily' : action === 'semanais' ? 'weekly' : undefined;

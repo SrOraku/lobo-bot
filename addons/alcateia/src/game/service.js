@@ -12,13 +12,43 @@ import { isRPCommand } from '../rp/commands.js';
 import { dispatchRP } from '../rp/service.js';
 import { credit, debit } from './wallet.js';
 import { workshop } from '../rp/workshop.js';
+import { market } from '../rp/market.js';
+import { RP_ITEMS } from '../rp/shop.js';
+import { ensureRP } from '../rp/state.js';
 import { expedition } from './expedition.js';
 import { warCommand } from './war.js';
 
 const RECORDED = new Set(['comprar', 'rpcomprar', 'usar', 'transferir', 'trabalhar', 'acao', 'treino', 'evento', 'ataque', 'descansar']);
+const MARKET_ACTIONS = ['vender', 'comprar', 'cancelar', 'pedir', 'entregar'];
 function recordsAction(command, sub) {
   return RECORDED.has(command) || (command === 'oficina' && sub === 'fabricar')
-    || (command === 'expedicao' && ['criar', 'entrar', 'sair', 'iniciar', 'escolher'].includes(sub));
+    || (command === 'expedicao' && ['criar', 'entrar', 'sair', 'iniciar', 'escolher'].includes(sub))
+    || (command === 'mercado' && MARKET_ACTIONS.includes(sub));
+}
+
+// Ponte Floresta Viva → Cidade RP. O adaptador SQLite coloca em game.universalStash o armazém de materiais de cada
+// jogador; numa ação da cidade bem-sucedida, o do próprio autor entra na mochila RP (limite 999 por item) e
+// game.universalDelivered diz ao adaptador o que baixar do armazém, na mesma transação. Ação recusada = nada muda.
+const CITY_COMMANDS = new Set(['oficina', 'expedicao', 'mercado']);
+const MATERIAL_NAMES = new Map(RP_ITEMS.filter(item => item.type === 'material').map(item => [item.id, item.name]));
+function deliverStash(game, jid, now) {
+  const pending = game.universalStash?.[jid], player = Object.hasOwn(game.players || {}, jid) ? game.players[jid] : null;
+  if (!pending || !player?.rp || game.universalDelivered) return null;
+  let rp;
+  try { rp = ensureRP(player, now); } catch (error) { if (error instanceof GameError) return null; throw error; }
+  const arrived = [];
+  for (const [id, qty] of Object.entries(pending)) {
+    if (!MATERIAL_NAMES.has(id) || !Number.isSafeInteger(qty) || qty <= 0) continue;
+    const current = Object.hasOwn(rp.inventory, id) ? rp.inventory[id] : 0;
+    const moved = Math.min(qty, 999 - current);
+    if (moved <= 0) continue;
+    rp.inventory[id] = current + moved;
+    arrived.push({ id, name: MATERIAL_NAMES.get(id), qty: moved });
+  }
+  if (!arrived.length) return null;
+  rp.updatedAt = now;
+  game.universalDelivered = { jid, items: Object.fromEntries(arrived.map(item => [item.id, item.qty])) };
+  return arrived;
 }
 
 function exactArgs(args, count, usage) {
@@ -93,14 +123,25 @@ export class GameService {
         // while discarding every partial action mutation on validation failure.
         const action = structuredClone(game);
         try {
+          const city = isRPCommand(request.command) || CITY_COMMANDS.has(request.command);
+          // Antes da ação, para a oficina já enxergar os materiais; depois, para quem acabou de criar o perfil RP.
+          let arrived = city ? deliverStash(action, jid, now) : null;
           const response = this.dispatch(action, { ...request, actor: { ...request.actor, jid } }, now);
+          if (city && !arrived) arrived = deliverStash(action, jid, now);
+          if (arrived) response.arrived = arrived;
           // Optional integration metadata is consumed by the SQLite adapter in
           // the same transaction as the successful game action. The standalone
           // JSON game remains independent of the host bot and its database.
           const missionKind = response.type === 'training' ? 'training' : response.type === 'rp-work' ? 'rp_work' : null;
-          if (missionKind && typeof request.eventId === 'string' && request.eventId) {
-            response.missionEvents = [{ chat: request.chatId, user: jid, event: request.eventId, kind: missionKind, at: now }];
+          const ownEvent = typeof request.eventId === 'string' && request.eventId;
+          const missionEvents = [];
+          if (missionKind && ownEvent) missionEvents.push({ chat: request.chatId, user: jid, event: request.eventId, kind: missionKind, at: now });
+          if (response.crafted && ownEvent) missionEvents.push({ chat: request.chatId, user: jid, event: request.eventId, kind: 'craft', at: now });
+          // Expedição concluída conta para todos que jogaram pelo menos um turno (um registro por expedição e jogador).
+          for (const member of response.completed?.members || []) {
+            missionEvents.push({ chat: request.chatId, user: member, event: 'expedicao:' + response.completed.id, kind: 'expedition_complete', at: now });
           }
+          if (missionEvents.length) response.missionEvents = missionEvents;
           if (recorded) {
             if (receipts) receipts.save(jid, event, request.command, now);
             else (action.actionReceipts ??= {})[key] = now;
@@ -126,6 +167,13 @@ export class GameService {
     game.duels = {};
     if (command === 'admin') return this.admin(game, request, now);
     if (isRPCommand(command, args)) return dispatchRP(game, request, { now, rng: this.rng });
+    if (command === 'mercado') {
+      // Consultar o mercado não inscreve ninguém no jogo; anunciar, comprar e cancelar sim.
+      const sub = String(args[0] || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      const browsing = ![...MARKET_ACTIONS, 'meus'].includes(sub);
+      const player = browsing ? (Object.hasOwn(game.players, actor.jid) ? requirePlayer(game, actor.jid) : null) : ensurePlayer(game, actor, now);
+      return market(game, player, request, now);
+    }
     if (command === 'start') {
       exactArgs(args, 0, '!start');
       return { type: 'registered', player: registerPlayer(game, actor, now) };

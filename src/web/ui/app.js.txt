@@ -1,0 +1,766 @@
+'use strict';
+// Painel Lobo Bot — interface. Só monta DOM com textContent: nada vindo do servidor entra como HTML.
+(() => {
+  const root = document.getElementById('root');
+  const state = { csrf: '', owner: '', insecure: false, view: 'dashboard', timer: null, data: null, jid: null, detail: null, draft: null, filter: '', tab: 'ativacoes' };
+  const NS = 'http://www.w3.org/2000/svg';
+
+  const h = (tag, props, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props || {})) {
+      if (value == null || value === false) continue;
+      if (key === 'class') el.className = value;
+      else if (key === 'text') el.textContent = value;
+      else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+      else el.setAttribute(key, value === true ? '' : String(value));
+    }
+    for (const kid of kids.flat(2)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return el;
+  };
+  const s = (tag, attrs, ...kids) => {
+    const el = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attrs || {})) el.setAttribute(key, String(value));
+    for (const kid of kids.flat()) if (kid) el.append(kid);
+    return el;
+  };
+
+  // ---------- formatação ----------
+  const nf = new Intl.NumberFormat('pt-BR');
+  const num = value => (value == null ? '—' : nf.format(value));
+  const bytes = value => {
+    if (value == null) return '—';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB']; let n = Number(value); let i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return (i > 1 ? n.toFixed(1) : Math.round(n)).toString().replace('.', ',') + ' ' + units[i];
+  };
+  const span = seconds => {
+    const d = Math.floor(seconds / 86400); const hrs = Math.floor(seconds % 86400 / 3600); const m = Math.floor(seconds % 3600 / 60);
+    return d ? `${d}d ${hrs}h ${m}min` : hrs ? `${hrs}h ${m}min` : `${m}min ${Math.floor(seconds % 60)}s`;
+  };
+  const when = value => { const d = new Date(typeof value === 'number' ? value : String(value).replace(' ', 'T') + 'Z'); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('pt-BR'); };
+  const short = sha => (sha ? String(sha).slice(0, 7) : '—');
+
+  // ---------- rede ----------
+  async function api(path, { method = 'GET', body } = {}) {
+    const response = await fetch(path, {
+      method, credentials: 'same-origin', cache: 'no-store',
+      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(method === 'POST' ? { 'content-type': 'application/json', 'x-csrf-token': state.csrf } : {}) },
+      body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
+    });
+    let data = {};
+    try { data = await response.json(); } catch { /* corpo vazio */ }
+    if (response.status === 401 && path !== '/api/auth/exchange') { stopRefresh(); gate('expired'); throw Object.assign(new Error('expired'), { handled: true }); }
+    if (!response.ok) throw Object.assign(new Error(data.error || 'erro'), { status: response.status, detail: data.message });
+    return data;
+  }
+  const toast = (text, bad = false) => {
+    const old = document.querySelector('.toast'); if (old) old.remove();
+    const el = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status', text });
+    document.body.append(el); setTimeout(() => el.remove(), 4200);
+  };
+  const failText = error => error.detail || ({ limite: 'Muitas tentativas. Aguarde um pouco.', csrf: 'Sessão desatualizada. Recarregue a página.', origem: 'Origem não permitida.', sessao: 'Sessão não encontrada.', grande_demais: 'O pedido passou de 4 KB (textos longos com acentos ou emojis ocupam mais). Encurte e tente de novo.' }[error.message] || 'Não foi possível concluir. Tente de novo.');
+
+  // ---------- telas de entrada ----------
+  function gate(kind, extra) {
+    state.csrf = '';
+    document.body.classList.remove('menu-open');
+    const copy = {
+      loading: ['Validando seu acesso…', 'Conferindo o link com o bot.'],
+      locked: ['Painel protegido', 'Este painel só abre com um link temporário enviado pelo bot no seu WhatsApp privado.'],
+      expired: ['Sessão encerrada', 'Seu acesso expirou ou foi encerrado. Peça um novo link ao bot.'],
+      invalid: ['Link não aceito', 'O link é inválido, expirou (5 minutos) ou já foi usado. Cada link funciona uma única vez.'],
+      limited: ['Muitas tentativas', 'Aguarde um minuto e peça um link novo ao bot.'],
+      error: ['Painel indisponível', 'Não foi possível falar com o bot agora. Tente de novo em instantes.'],
+    }[kind];
+    root.replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'gate-card' },
+      h('img', { src: '/logo.svg', alt: 'Lobo Bot', width: 84, height: 84 }),
+      h('h1', { class: 'brand-text', text: 'LOBO BOT' }),
+      h('p', { text: copy[0] }),
+      h('p', { text: copy[1] }),
+      kind === 'loading' ? h('div', { class: 'spinner', role: 'progressbar', 'aria-label': 'Carregando' }) : null,
+      kind !== 'loading' ? h('div', { class: 'step' }, 'No WhatsApp, em conversa ', h('b', { text: 'privada' }), ' com o bot, envie ', h('code', { class: 'mono', text: '!painel' }), ' e abra o link recebido.') : null,
+      extra || null,
+    )));
+  }
+
+  // ---------- gráficos (SVG) ----------
+  function chart(points, { max, label }) {
+    if (points.length < 2) return h('div', { class: 'chart-empty', text: 'Coletando amostras…' });
+    const W = 300; const H = 100;
+    const top = max || Math.max(1, ...points);
+    const xs = points.map((_, i) => (i / (points.length - 1)) * W);
+    const ys = points.map(v => H - Math.max(0, Math.min(1, v / top)) * (H - 6) - 3);
+    const line = xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
+    const id = 'g' + Math.random().toString(36).slice(2, 8);
+    return s('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label },
+      s('defs', {}, s('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: 0, 'stop-color': '#39ff14', 'stop-opacity': '.35' }), s('stop', { offset: 1, 'stop-color': '#39ff14', 'stop-opacity': '0' }))),
+      [0.25, 0.5, 0.75].map(f => s('line', { class: 'grid-line', x1: 0, x2: W, y1: H * f, y2: H * f })),
+      s('polygon', { class: 'area', fill: `url(#${id})`, points: `0,${H} ${line} ${W},${H}` }),
+      s('polyline', { class: 'line', points: line }),
+    );
+  }
+  const meter = (fraction, hot) => h('div', { class: 'bar' + (hot ? ' hot' : ''), role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(fraction * 100) },
+    (() => { const i = h('i'); i.style.width = Math.max(1, Math.min(100, fraction * 100)).toFixed(1) + '%'; return i; })());
+
+  const icons = {
+    dash: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('rect', { x: 3, y: 3, width: 7, height: 9, rx: 1 }), s('rect', { x: 14, y: 3, width: 7, height: 5, rx: 1 }), s('rect', { x: 14, y: 12, width: 7, height: 9, rx: 1 }), s('rect', { x: 3, y: 16, width: 7, height: 5, rx: 1 })),
+    key: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 8, cy: 15, r: 4 }), s('path', { d: 'M10.8 12.2 20 3M16 7l3 3' })),
+    list: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' })),
+    lock: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('rect', { x: 4, y: 11, width: 16, height: 10, rx: 2 }), s('path', { d: 'M8 11V7a4 4 0 0 1 8 0v4' })),
+    groups: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2' }), s('circle', { cx: 9, cy: 7, r: 4 }), s('path', { d: 'M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' })),
+    coin: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 12, cy: 12, r: 9 }), s('path', { d: 'M14.5 9a2.5 2.5 0 0 0-2.5-1.5c-1.5 0-2.5.9-2.5 2s1 1.7 2.5 2 2.5.9 2.5 2-1 2-2.5 2A2.5 2.5 0 0 1 9.5 15M12 6v1.5M12 16.5V18' })),
+    menu: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }, s('path', { d: 'M4 6h16M4 12h16M4 18h16' })),
+    shield: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z' })),
+    paw: () => s('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('circle', { cx: 6, cy: 11, r: 1.6 }), s('circle', { cx: 10, cy: 6.5, r: 1.6 }), s('circle', { cx: 14.5, cy: 6.5, r: 1.6 }), s('circle', { cx: 18.5, cy: 11, r: 1.6 }), s('path', { d: 'M12 12.5c-3 0-5 2.6-5 4.6 0 1.5 1.2 2.4 2.6 2.4 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.4 0 2.6-.9 2.6-2.4 0-2-2-4.6-5-4.6z' })),
+  };
+
+  // ---------- estrutura principal ----------
+  const VIEWS = { dashboard: ['Dashboard', icons.dash], groups: ['Grupos e ativações', icons.groups], economy: ['Economia', icons.coin], alcateias: ['Alcateias', icons.paw], admin: ['Administração', icons.shield], sessions: ['Sessões', icons.key], audit: ['Auditoria', icons.list] };
+  const TITLES = { group: 'Grupo' };
+  let content; let titleEl;
+
+  function shell() {
+    const nav = Object.entries(VIEWS).map(([id, [label, icon]]) => h('button', { class: 'nav', type: 'button', 'data-view': id, 'aria-current': id === (state.view === 'group' ? 'groups' : state.view) ? 'page' : null, onclick: () => go(id) }, icon(), label));
+    const soon = (state.data?.unavailable || []).map(item => h('button', { class: 'nav', type: 'button', 'aria-disabled': 'true', title: item.note, onclick: e => { e.preventDefault(); toast(`${item.label}: ${item.note}.`); } }, icons.lock(), item.label.split(' (')[0], h('span', { class: 'tag', text: 'em breve' })));
+    titleEl = h('h2', { text: (VIEWS[state.view] || [TITLES[state.view]])[0] });
+    content = h('div', { class: 'content' });
+    root.replaceChildren(h('div', { class: 'shell' },
+      h('aside', { class: 'side', id: 'side', 'aria-label': 'Menu' },
+        h('div', { class: 'brand' }, h('img', { src: '/logo.svg', alt: '' }), h('div', {}, h('b', { class: 'brand-text', text: 'LOBO BOT' }), h('small', { text: 'Painel do dono' }))),
+        h('div', { class: 'nav-title', text: 'Painel' }), nav,
+        h('div', { class: 'nav-title', text: 'Em breve — não disponível ainda' }), soon,
+        h('div', { class: 'grow' }),
+        h('button', { class: 'btn danger', type: 'button', onclick: logout }, 'Sair do painel'),
+      ),
+      h('div', { class: 'scrim', onclick: () => document.body.classList.remove('menu-open') }),
+      h('div', { class: 'main' },
+        h('header', { class: 'top' },
+          h('button', { class: 'burger', type: 'button', 'aria-label': 'Abrir menu', onclick: () => document.body.classList.toggle('menu-open') }, icons.menu()),
+          titleEl, h('div', { class: 'space' }),
+          h('span', { class: 'pill', id: 'conn' }, h('i', { class: 'dot' }), h('span', { text: 'conectando…' })),
+        ),
+        content,
+      ),
+    ));
+  }
+
+  function go(view) {
+    state.view = view; document.body.classList.remove('menu-open');
+    const navView = view === 'group' ? 'groups' : view;
+    for (const el of root.querySelectorAll('.nav[data-view]')) el.setAttribute('aria-current', el.dataset.view === navView ? 'page' : 'false');
+    titleEl.textContent = (VIEWS[view] || [TITLES[view]])[0];
+    render(); if (view === 'dashboard') startRefresh(); else stopRefresh();
+  }
+
+  // ---------- dashboard ----------
+  const stat = (title, value, sub, big = true) => h('div', { class: 'card' }, h('h3', { text: title }), h('div', { class: 'big' + (big ? '' : ' text'), text: value }), sub ? h('div', { class: 'sub', text: sub }) : null);
+
+  function renderDashboard(d) {
+    const online = d.connection.state === 'conectado';
+    const conn = document.getElementById('conn');
+    if (conn) { conn.querySelector('.dot').className = 'dot ' + (online ? 'ok' : d.connection.state === 'desconhecido' ? '' : 'warn'); conn.querySelector('span').textContent = online ? 'WhatsApp conectado' : `WhatsApp ${d.connection.state}`; }
+    const r = d.resources;
+    const memFrac = r.limit ? r.rss / r.limit : 0;
+    const cpu = r.series.map(p => p.cpu); const mem = r.series.map(p => p.rss);
+    const lic = d.license;
+    const blocks = [
+      state.insecure ? h('div', { class: 'banner bad', role: 'alert', text: '⚠️ Conexão sem HTTPS (modo de teste): o tráfego não é criptografado. Não use em redes públicas.' }) : null,
+      h('section', { class: 'hero' },
+        h('h1', { class: 'brand-text', text: d.bot.name }),
+        h('span', { class: 'pill' }, h('i', { class: 'dot ' + (online ? 'ok' : 'warn') }), online ? `online há ${span((Date.now() - (d.connection.since || Date.now())) / 1000)}` : d.connection.state),
+        h('span', { class: 'pill mono', title: 'Commit em execução / instalado' }, `commit ${short(d.bot.runningSha)}`, d.bot.commitPending ? ` → ${short(d.bot.installedSha)} (reinício pendente)` : ''),
+        h('span', { class: 'sub', text: `v${d.bot.version || '—'} · Node ${d.bot.node}${d.bot.baileys ? ' · Baileys ' + d.bot.baileys : ''}` }),
+      ),
+      h('section', { class: 'grid stats' },
+        stat('Tempo ligado', span(d.uptimeSeconds), 'desde o último início'),
+        stat('Grupos registrados', num(d.totals.groups), 'grupos que o bot já cadastrou'),
+        stat('Usuários', num(d.totals.users), 'cadastrados no banco'),
+        stat('Ativos em 24 h', num(d.totals.active24h), 'quem falou em algum grupo'),
+        stat('Banco de dados', bytes(d.totals.dbBytes), 'arquivo lobo.db'),
+        stat('Licença', lic.status, lic.lastAuthorizedAt ? 'última confirmação: ' + when(lic.lastAuthorizedAt) : lic.configured ? 'aguardando confirmação' : 'verificação opcional desligada', false),
+      ),
+      h('section', { class: 'grid two' },
+        h('div', { class: 'card' }, h('h3', { text: 'Memória' }), h('div', { class: 'big', text: bytes(r.rss) }),
+          h('div', { class: 'sub', text: `de ${bytes(r.limit)} (${r.limitSource}) · heap ${bytes(r.heapUsed)}` }), meter(memFrac, memFrac > 0.85),
+          chart(mem, { max: Math.max(...mem) * 1.25, label: 'Memória nos últimos 30 minutos' })),
+        h('div', { class: 'card' }, h('h3', { text: 'Processador' }), h('div', { class: 'big', text: r.cpuPercent.toFixed(1).replace('.', ',') + '%' }),
+          h('div', { class: 'sub', text: `${r.cores} núcleo(s) da máquina · carga ${r.load.join(' / ').replace(/\./g, ',')}` }), meter(Math.min(1, r.cpuPercent / 100), r.cpuPercent > 85),
+          chart(cpu, { max: Math.max(100, ...cpu), label: 'CPU nos últimos 30 minutos' })),
+      ),
+      h('section', { class: 'card' }, h('h3', { text: 'Atividade recente — ativações (WhatsApp ou painel)' }),
+        d.activity.activations.length
+          ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Grupo', 'Recurso', 'Mudança', 'Por'].map(t => h('th', { text: t })))),
+            h('tbody', {}, d.activity.activations.map(a => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(a.at) }), h('td', { 'data-label': 'Grupo', text: a.group }), h('td', { 'data-label': 'Recurso', text: a.feature }),
+              h('td', { 'data-label': 'Mudança' }, h('span', { class: 'chip off', text: a.from ?? '—' }), ' → ', h('span', { class: 'chip on', text: a.to ?? '—' })), h('td', { 'data-label': 'Por', class: 'mono', text: a.by })))))
+          : h('div', { class: 'empty', text: 'Nenhuma mudança de ativação registrada ainda.' })),
+      h('section', { class: 'card' }, h('h3', { text: 'Ainda não disponível neste painel' }),
+        h('ul', { class: 'soon' }, d.unavailable.map(u => h('li', {}, h('span', { text: '○' }), h('span', {}, h('b', { text: u.label }), ' — ', u.note))))),
+      h('div', { class: 'sub', text: 'Atualizado às ' + new Date(d.generatedAt).toLocaleTimeString('pt-BR') + ' · atualização automática a cada 15 s' }),
+    ];
+    content.replaceChildren(...blocks.filter(Boolean));
+  }
+
+  // ---------- sessões ----------
+  async function renderSessions() {
+    const { sessions } = await api('/api/sessions');
+    content.replaceChildren(
+      h('div', { class: 'card' }, h('h3', { text: 'Seus acessos abertos' }),
+        h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Início', 'Último uso', 'Expira', 'Rede', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, sessions.map(x => h('tr', {}, h('td', { 'data-label': 'Início', text: when(x.createdAt) }), h('td', { 'data-label': 'Último uso', text: when(x.lastSeen) }), h('td', { 'data-label': 'Expira', text: when(x.expiresAt) }),
+            h('td', { 'data-label': 'Rede', class: 'mono', text: x.ip || '—' }),
+            h('td', {}, x.current ? h('span', { class: 'chip on', text: 'esta sessão' }) : null, ' ', h('button', { class: 'btn small danger', type: 'button', onclick: () => revoke(x) }, x.current ? 'Sair' : 'Encerrar'))))))),
+      h('div', { class: 'sub', text: 'Para encerrar todos os acessos de uma vez, envie !painel sair ao bot no WhatsApp.' }),
+    );
+  }
+  async function revoke(x) {
+    if (!window.confirm(x.current ? 'Encerrar esta sessão e sair do painel?' : 'Encerrar este acesso agora?')) return;
+    try { const r = await api('/api/sessions/revoke', { method: 'POST', body: { id: x.id } }); if (r.current) { stopRefresh(); gate('expired'); } else { toast('Acesso encerrado.'); renderSessions(); } }
+    catch (error) { if (!error.handled) toast(failText(error), true); }
+  }
+
+  // ---------- auditoria ----------
+  const ACTIONS = { 'panel.login': 'Entrou no painel', 'panel.logout': 'Saiu do painel', 'panel.revoke': 'Encerrou uma sessão', 'panel.revoke_all': 'Encerrou todos os acessos', 'panel.link_issued': 'Pediu um link', 'panel.login_failed': 'Tentativa de entrada recusada', 'panel.login_limited': 'Tentativas bloqueadas por excesso' };
+  async function renderAudit() {
+    const { entries } = await api('/api/audit');
+    content.replaceChildren(h('div', { class: 'card' }, h('h3', { text: 'Registro de ações do painel' }),
+      entries.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Dono', 'Ação', 'Rede'].map(t => h('th', { text: t })))),
+        h('tbody', {}, entries.map(e => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(e.at) }), h('td', { 'data-label': 'Dono', class: 'mono', text: e.owner }), h('td', { 'data-label': 'Ação', text: ACTIONS[e.action] || e.action }), h('td', { 'data-label': 'Rede', class: 'mono', text: e.details?.ip || '—' })))))
+        : h('div', { class: 'empty', text: 'Nada registrado ainda.' })));
+  }
+
+
+  // ---------- grupos e ativações ----------
+  const when2 = value => (value ? when(value) : '—');
+  const ISSUES = { HANDLER_AUSENTE: 'sem função associada', CONFIGURACAO_INCOMPLETA: 'configuração incompleta', BOT_NAO_ADMIN: 'o bot precisa ser admin do grupo' };
+  const issueText = (issue, names) => (ISSUES[issue] || (issue.startsWith('DEPENDENCIA:') ? `depende de “${names[issue.slice(12)] || issue.slice(12)}”, que está desligado` : issue.startsWith('INCOMPATIVEL:') ? `incompatível com “${names[issue.slice(13)] || issue.slice(13)}”, que está ligado` : issue));
+  const MODE_LABEL = { delete: 'apagar a mensagem', warn: 'avisar', kick: 'remover o membro' };
+
+  async function renderGroups() {
+    const { groups } = await api('/api/groups');
+    const input = h('input', { class: 'search', type: 'search', placeholder: 'Buscar grupo…', 'aria-label': 'Buscar grupo', value: state.filter, autocomplete: 'off', spellcheck: 'false' });
+    const body = h('div', {});
+    const paint = () => {
+      const q = input.value.trim().toLowerCase(); state.filter = input.value;
+      const shown = groups.filter(g => !q || g.name.toLowerCase().includes(q));
+      body.replaceChildren(shown.length
+        ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Grupo', 'Bot', 'Recursos ligados', 'Ativos 24 h', 'Última atividade', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, shown.map(g => h('tr', {}, h('td', { 'data-label': 'Grupo' }, h('b', { text: g.name })),
+            h('td', { 'data-label': 'Bot' }, g.bot === null ? h('span', { class: 'chip off', text: 'ilegível' }) : h('span', { class: 'chip ' + (g.bot ? 'on' : 'off'), text: g.bot ? 'ligado' : 'pausado' })),
+            h('td', { 'data-label': 'Recursos ligados', text: `${g.enabled} de ${g.total}` }), h('td', { 'data-label': 'Ativos 24 h', text: num(g.active24h) }), h('td', { 'data-label': 'Última atividade', text: when2(g.lastActivity) }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => openGroup(g.jid) }, 'Abrir'))))))
+        : h('div', { class: 'empty', text: groups.length ? 'Nenhum grupo com esse nome.' : 'O bot ainda não registrou nenhum grupo.' }));
+    };
+    input.addEventListener('input', paint); paint();
+    content.replaceChildren(h('div', { class: 'card' }, h('h3', { text: `Grupos registrados (${groups.length})` }), input, body),
+      h('div', { class: 'sub', text: 'As alterações feitas aqui usam o mesmo gerenciador do WhatsApp (!ativar / !desativar), valem na hora e ficam no histórico do grupo.' }));
+  }
+
+  function openGroup(jid) { state.jid = jid; state.tab = 'ativacoes'; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); }
+
+  const draftCount = () => state.draft.features.size + Object.keys(state.draft.options).length + (state.draft.bot === undefined ? 0 : 1);
+  const currentOf = (d, id) => (state.draft.features.has(id) ? state.draft.features.get(id) : d.features.find(f => f.id === id).enabled);
+
+  function toggle(on, label, disabled, onchange) {
+    const el = h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label, disabled: disabled || null });
+    el.addEventListener('click', () => { if (el.disabled) return; const next = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', String(next)); onchange(next); });
+    return el;
+  }
+
+  const OPTION_LABEL = { antilink_mode: 'AntiLink geral: ação', antilinkgrupo_mode: 'AntiLink de grupos: ação', antilinkexterno_mode: 'AntiLink externo: ação', inactivity_days: 'Limpeza de inativos: dias' };
+  const historyLabel = (feature, names) => {
+    const id = String(feature || '');
+    if (id === 'bot') return 'Bot neste grupo';
+    if (id.startsWith('features.')) return names[id.slice(9)] || id.slice(9);
+    if (id.startsWith('options.')) return OPTION_LABEL[id.slice(8)] || id.slice(8);
+    return id;
+  };
+
+  async function renderGroup() {
+    const d = await api('/api/groups/detail?jid=' + encodeURIComponent(state.jid));
+    state.detail = d;
+    if (state.tab !== 'ativacoes') return renderGroupTab(d);
+    const names = Object.fromEntries(d.features.map(f => [f.id, f.name]));
+    const bar = h('div', { class: 'draftbar hidden', role: 'region', 'aria-label': 'Alterações pendentes' });
+    const refreshBar = () => {
+      const n = draftCount();
+      bar.classList.toggle('hidden', n === 0);
+      bar.replaceChildren(h('span', { text: `${n} alteração(ões) pendente(s) — nada foi aplicado ainda.` }), h('span', { class: 'space' }),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { state.draft = { features: new Map(), options: {}, bot: undefined }; renderGroup(); } }, 'Descartar'),
+        h('button', { class: 'btn small primary', type: 'button', onclick: () => review(d) }, 'Revisar e aplicar'));
+    };
+    const botSwitch = toggle(state.draft.bot === undefined ? d.bot : state.draft.bot, 'Bot ligado neste grupo', false, on => { if (on === d.bot) state.draft.bot = undefined; else state.draft.bot = on; refreshBar(); });
+    const cards = d.categories.map(category => h('div', { class: 'card' }, h('h3', { text: category }),
+      h('ul', { class: 'features' }, d.features.filter(f => f.category === category).map(f => {
+        const on = currentOf(d, f.id);
+        const row = h('li', { class: 'feature' + (state.draft.features.has(f.id) ? ' dirty' : '') });
+        const info = h('div', { class: 'info' }, h('b', { text: f.name }),
+          f.description && f.description !== f.name ? h('div', { class: 'sub', text: f.description }) : null,
+          f.locked ? h('div', { class: 'note', text: '🔒 ' + f.locked }) : null,
+          f.issues.length && f.enabled ? h('div', { class: 'note warn', text: '⚠️ ' + f.issues.map(i => issueText(i, names)).join(' · ') }) : null,
+          f.needsBotAdmin && !f.locked ? h('div', { class: 'sub', text: 'exige que o bot seja admin do grupo' }) : null);
+        if (f.option) {
+          const key = f.option.key; const cur = key in state.draft.options ? state.draft.options[key] : f.option.value;
+          const control = f.option.type === 'mode'
+            ? h('select', { 'aria-label': 'Ação do ' + f.name }, f.option.values.map(v => h('option', { value: v, selected: v === cur || null, text: MODE_LABEL[v] })))
+            : h('input', { type: 'number', min: f.option.min, max: f.option.max, step: 1, value: cur, 'aria-label': 'Dias de inatividade' });
+          control.addEventListener('change', () => { const v = f.option.type === 'mode' ? control.value : Number(control.value); if (v === f.option.value) delete state.draft.options[key]; else state.draft.options[key] = v; refreshBar(); });
+          info.append(h('label', { class: 'opt' }, f.option.type === 'mode' ? 'Ao detectar: ' : 'Dias: ', control));
+        }
+        row.append(info, h('div', { class: 'ctl' }, h('span', { class: 'chip ' + (f.enabled ? 'on' : 'off'), text: f.enabled ? 'ligado' : 'desligado' }),
+          toggle(on, f.name, Boolean(f.locked), next => { if (next === f.enabled) state.draft.features.delete(f.id); else state.draft.features.set(f.id, next); row.classList.toggle('dirty', state.draft.features.has(f.id)); refreshBar(); })));
+        return row;
+      }))));
+    const history = h('div', { class: 'card' }, h('h3', { text: 'Histórico deste grupo' }),
+      d.history.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Recurso', 'Mudança', 'Por', 'Origem'].map(t => h('th', { text: t })))),
+        h('tbody', {}, d.history.map(x => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(x.at) }), h('td', { 'data-label': 'Recurso', text: historyLabel(x.feature, names) }),
+          h('td', { 'data-label': 'Mudança' }, h('span', { class: 'chip off', text: String(x.from ?? '—') }), ' → ', h('span', { class: 'chip on', text: String(x.to ?? '—') })),
+          h('td', { 'data-label': 'Por', class: 'mono', text: x.by }), h('td', { 'data-label': 'Origem', text: x.via === 'painel' ? 'painel' : 'WhatsApp' })))))
+        : h('div', { class: 'empty', text: 'Nenhuma alteração registrada.' }));
+    content.replaceChildren(
+      groupHead(d), groupTabs(),
+      h('div', { class: 'card' }, h('h3', { text: 'Bot neste grupo' }),
+        h('div', { class: 'feature' }, h('div', { class: 'info' }, h('b', { text: 'Bot ligado' }), h('div', { class: 'sub', text: 'Pausado, o bot não responde a nenhum comando neste grupo (religar pelo WhatsApp: !boton).' }),
+          h('div', { class: 'sub', text: d.botAdmin === true ? 'O bot é administrador deste grupo.' : d.botAdmin === false ? '⚠️ O bot NÃO é administrador: recursos de moderação ficam pendentes.' : 'Não consegui confirmar se o bot é administrador agora.' })),
+          h('div', { class: 'ctl' }, h('span', { class: 'chip ' + (d.bot ? 'on' : 'off'), text: d.bot ? 'ligado' : 'pausado' }), botSwitch))),
+      ...cards, history, bar);
+    refreshBar();
+  }
+
+  // ---------- abas do grupo ----------
+  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['economia', 'Economia'], ['alcateias', 'Alcateias'], ['protecoes', 'Proteções']];
+  const groupHead = d => h('div', { class: 'hero' }, h('button', { class: 'btn small', type: 'button', onclick: () => go('groups') }, '← Grupos'), h('h1', { class: 'brand-text', text: d.name }), h('span', { class: 'sub mono', text: d.jid }));
+  const groupTabs = () => h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Seções do grupo' }, TABS.map(([id, label]) =>
+    h('button', { class: 'tab' + (state.tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': state.tab === id ? 'true' : 'false', text: label, onclick: () => { if (state.tab !== id) { state.tab = id; renderGroup(); } } })));
+  async function renderGroupTab(d) {
+    const head = [groupHead(d), groupTabs()];
+    if (state.tab === 'respostas') return content.replaceChildren(...head, ...await responsesCards(d));
+    if (state.tab === 'avisos') return content.replaceChildren(...head, ...await warningsCards(d));
+    if (state.tab === 'economia') return content.replaceChildren(...head, ...await economyCards(d));
+    if (state.tab === 'alcateias') return content.replaceChildren(...head, ...await alcateiaCards(d));
+    return content.replaceChildren(...head, ...await protectionCards(d));
+  }
+
+  const RULE_MODE = { contains: 'contém', starts: 'começa com', ends: 'termina com', exact: 'é exatamente', regex: 'padrão' };
+  const field = (label, control, hint) => h('label', { class: 'fld' }, h('span', { text: label }), control, hint ? h('small', { class: 'sub', text: hint }) : null);
+  const input = (props) => h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', ...props });
+
+  async function responsesCards(d) {
+    const r = await api('/api/groups/responses?jid=' + encodeURIComponent(d.jid));
+    const refresh = () => renderGroup();
+    const run = body => confirmAction({ domain: 'responses', jid: d.jid, ...body }, refresh);
+    const rowActions = (...buttons) => h('td', {}, h('div', { class: 'row-actions' }, ...buttons));
+    const smartTable = (rows, scope) => (rows.length
+      ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['#', 'Quando a mensagem', 'Resposta', 'Intervalo', 'Chance', 'Estado', ''].map(t => h('th', { text: t })))),
+        h('tbody', {}, rows.map(x => h('tr', {}, h('td', { 'data-label': '#', text: String(x.id) }),
+          h('td', { 'data-label': 'Quando a mensagem' }, h('span', { class: 'chip off', text: RULE_MODE[x.mode] || x.mode }), ' ', h('span', { class: 'mono', text: x.trigger })),
+          h('td', { 'data-label': 'Resposta', text: x.content ?? `[${x.type}]` }), h('td', { 'data-label': 'Intervalo', text: x.cooldownSec + ' s' }), h('td', { 'data-label': 'Chance', text: x.chancePercent + '%' }),
+          h('td', { 'data-label': 'Estado' }, h('span', { class: 'chip ' + (x.enabled ? 'on' : 'off'), text: x.enabled ? 'ligada' : 'desligada' })),
+          rowActions(h('button', { class: 'btn small', type: 'button', onclick: () => run({ kind: 'smart', scope, action: 'toggle', id: x.id, enabled: !x.enabled }) }, x.enabled ? 'Desligar' : 'Ligar'),
+            h('button', { class: 'btn small danger', type: 'button', onclick: () => run({ kind: 'smart', scope, action: 'delete', id: x.id }) }, 'Apagar'))))))
+      : h('div', { class: 'empty', text: 'Nenhuma regra aqui.' }));
+
+    const mode = h('select', { class: 'inp', 'aria-label': 'Como comparar' }, Object.entries(RULE_MODE).map(([v, t]) => h('option', { value: v, text: t })));
+    const trigger = input({ type: 'text', maxlength: 100, 'aria-label': 'Gatilho' });
+    const content2 = h('textarea', { class: 'inp', rows: 3, maxlength: 1500, 'aria-label': 'Resposta' });
+    const cooldown = input({ type: 'number', min: 1, max: 86400, step: 1, value: 30, 'aria-label': 'Segundos entre respostas' });
+    const chance = input({ type: 'number', min: 1, max: 100, step: 1, value: 100, 'aria-label': 'Chance em %' });
+    const scope = h('select', { class: 'inp', 'aria-label': 'Onde vale' }, h('option', { value: 'group', text: 'Só neste grupo' }), h('option', { value: 'global', text: 'Todos os grupos (global)' }));
+    const addSmart = h('form', { class: 'form', onsubmit: e => { e.preventDefault(); run({ kind: 'smart', action: 'add', scope: scope.value, mode: mode.value, trigger: trigger.value, content: content2.value, cooldownSec: Number(cooldown.value), chancePercent: Number(chance.value) }); } },
+      field('Comparar', mode), field('Gatilho', trigger, 'Até 100 caracteres. “Padrão” aceita só padrões simples, sem grupos nem repetições.'), field('Resposta (texto)', content2),
+      field('Segundos entre respostas', cooldown), field('Chance (%)', chance), field('Onde vale', scope),
+      h('div', { class: 'sub', text: 'Respostas com áudio, imagem ou figurinha se cadastram no WhatsApp, respondendo à mídia (!autoresposta).' }),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Revisar e adicionar'));
+
+    const lTrigger = input({ type: 'text', maxlength: 100, 'aria-label': 'Gatilho da resposta simples' });
+    const lResponse = h('textarea', { class: 'inp', rows: 2, maxlength: 1500, 'aria-label': 'Resposta simples' });
+    const addLegacy = h('form', { class: 'form', onsubmit: e => { e.preventDefault(); run({ kind: 'legacy', action: 'add', trigger: lTrigger.value, response: lResponse.value }); } },
+      field('Quando a mensagem contiver', lTrigger), field('Responder', lResponse), h('button', { class: 'btn primary', type: 'submit' }, 'Revisar e adicionar'));
+
+    return [
+      ...(r.featureOn === false ? [h('div', { class: 'banner', role: 'alert', text: '⚠️ A autoresposta está desligada neste grupo: as regras abaixo só respondem depois de ligá-la na aba Ativações.' })] : []),
+      h('div', { class: 'card' }, h('h3', { text: `Autorrespostas deste grupo (${r.group.length} de ${r.limit})` }), smartTable(r.group, 'group')),
+      h('div', { class: 'card' }, h('h3', { text: `Autorrespostas globais (${r.global.length}) — valem em todos os grupos` }), smartTable(r.global, 'global')),
+      h('div', { class: 'card' }, h('h3', { text: 'Nova autoresposta' }), addSmart),
+      h('div', { class: 'card' }, h('h3', { text: `Respostas simples (${r.legacy.length})` }),
+        r.legacy.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['#', 'Quando contiver', 'Resposta', 'Onde', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.legacy.map(x => h('tr', {}, h('td', { 'data-label': '#', text: String(x.id) }), h('td', { 'data-label': 'Quando contiver', class: 'mono', text: x.trigger }), h('td', { 'data-label': 'Resposta', text: x.response }),
+            h('td', { 'data-label': 'Onde', text: x.scope === 'global' ? 'global (só leitura)' : 'este grupo' }),
+            rowActions(x.scope === 'group' ? h('button', { class: 'btn small danger', type: 'button', onclick: () => run({ kind: 'legacy', action: 'delete', id: x.id }) }, 'Apagar') : null))))) : h('div', { class: 'empty', text: 'Nenhuma resposta simples.' }),
+        h('h3', { class: 'gap', text: 'Nova resposta simples' }), addLegacy),
+    ];
+  }
+
+  async function warningsCards(d) {
+    const r = await api('/api/groups/warnings?jid=' + encodeURIComponent(d.jid));
+    return [h('div', { class: 'card' }, h('h3', { text: `Membros com avisos (${r.members.length})` }),
+      r.members.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Membro', 'Avisos', ''].map(t => h('th', { text: t })))),
+        h('tbody', {}, r.members.map(m => h('tr', {}, h('td', { 'data-label': 'Membro', class: 'mono', text: m.who }), h('td', { 'data-label': 'Avisos', text: String(m.total) }),
+          h('td', {}, h('div', { class: 'row-actions' }, h('button', { class: 'btn small', type: 'button', onclick: () => confirmAction({ domain: 'warnings', jid: d.jid, action: 'reset', user: m.id }, () => renderGroup()) }, 'Zerar avisos')))))))
+        : h('div', { class: 'empty', text: 'Ninguém tem avisos neste grupo.' }),
+      h('div', { class: 'sub', text: 'Os avisos são criados pelas proteções e pelo !avisar no WhatsApp. Zerar usa o mesmo registro do bot e deixa um evento “RESET” no histórico. Os números aparecem parcialmente ocultos.' }))];
+  }
+
+  async function protectionCards(d) {
+    const r = await api('/api/groups/security?jid=' + encodeURIComponent(d.jid));
+    const win = x => `${x.max} em ${Math.round(x.windowMs / 1000)} s`;
+    const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'sub', text: label }), h('b', { text: value }));
+    return [
+      h('div', { class: 'card' }, h('h3', { text: 'LOBO SECURITY — situação (somente leitura)' }),
+        row('Nível', r.level), row('Pausa automática', r.pausedUntil > Date.now() ? 'até ' + when(r.pausedUntil) : 'não'),
+        row('Remoções em massa', win(r.limits.masskick)), row('Promoções em massa', win(r.limits.masspromote)), row('Ações de admins', win(r.limits.adminRate)),
+        h('div', { class: 'note', text: '🔒 Alterar a LOBO SECURITY só pelo WhatsApp (!seguranca e demais comandos): ela depende do contexto ao vivo do grupo.' })),
+      h('div', { class: 'card' }, h('h3', { text: `Admins de confiança (${r.trusted.length})` }),
+        r.trusted.length ? h('ul', { class: 'features' }, r.trusted.map(t => h('li', { class: 'feature' }, h('div', { class: 'info' }, h('b', { class: 'mono', text: t.who }), h('div', { class: 'sub', text: `definido por ${t.by || '—'} em ${when(t.at)}` })))))
+          : h('div', { class: 'empty', text: 'Nenhum admin de confiança definido.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Último incidente' }),
+        r.latest ? h('div', {}, h('b', { text: r.latest.action }), h('div', { class: 'sub', text: `${r.latest.reason} — ${r.latest.result} — ${when(r.latest.at)}` })) : h('div', { class: 'empty', text: 'Nenhum incidente registrado.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Auditoria recente' }),
+        r.audits.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Ação', 'Autor', 'Alvo', 'Autorizado', 'Resultado'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.audits.map(a => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(a.at) }), h('td', { 'data-label': 'Ação', text: a.action }), h('td', { 'data-label': 'Autor', class: 'mono', text: a.actor || '—' }),
+            h('td', { 'data-label': 'Alvo', class: 'mono', text: a.target || '—' }), h('td', { 'data-label': 'Autorizado', text: a.authorized ? 'sim' : 'não' }), h('td', { 'data-label': 'Resultado', text: a.result })))))
+          : h('div', { class: 'empty', text: 'Sem registros.' })),
+    ];
+  }
+
+  // ---------- economia (WoK coin) ----------
+  const coin = value => (value == null ? '—' : nf.format(value));
+  async function renderEconomy() {
+    const r = await api('/api/economy');
+    content.replaceChildren(
+      h('div', { class: 'grid stats' },
+        h('div', { class: 'card' }, h('h3', { text: 'WoK coin em circulação' }), h('div', { class: 'big', text: coin(r.totals.supply) }), h('div', { class: 'sub', text: `${num(r.totals.groups)} grupo(s) com carteiras` })),
+        h('div', { class: 'card' }, h('h3', { text: 'Carteiras' }), h('div', { class: 'big', text: num(r.totals.wallets) }), h('div', { class: 'sub', text: 'uma por jogador em cada grupo' }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Por grupo' }),
+        r.groups.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Grupo', 'Carteiras', 'Em circulação', 'Maior saldo', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.groups.map(g => h('tr', {}, h('td', { 'data-label': 'Grupo' }, h('b', { text: g.name })), h('td', { 'data-label': 'Carteiras', text: num(g.wallets) }), h('td', { 'data-label': 'Em circulação', text: coin(g.supply) }), h('td', { 'data-label': 'Maior saldo', text: coin(g.richest) }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => { state.jid = g.jid; state.tab = 'economia'; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); } }, 'Abrir')))))) 
+          : h('div', { class: 'empty', text: 'Nenhum grupo tem carteiras ainda.' }),
+        r.others ? h('div', { class: 'sub', text: `Fora dos grupos registrados: ${num(r.others.wallets)} carteira(s) em ${num(r.others.chats)} conversa(s), ${coin(r.others.supply)} WoK coin.` }) : null),
+      h('div', { class: 'sub', text: 'Os saldos vêm das carteiras do bot (as mesmas dos comandos). Emitir WoK coin exige confirmação com código enviado ao seu WhatsApp.' }));
+  }
+
+  function issueDialog(d, row, refresh) {
+    const amount = input({ type: 'number', min: 1, max: 1000000, step: 1, value: 100, 'aria-label': 'Quantidade de WoK coin' });
+    modal('Emitir WoK coin', [
+      h('div', { class: 'sub', text: `Destinatário: ${row.name ? row.name + ' — ' : ''}${row.who} · saldo atual ${coin(row.balance)}` }),
+      field('Quantidade (1 a 1.000.000)', amount),
+      h('div', { class: 'banner', role: 'alert', text: '⚠️ Operação crítica: o próximo passo mostra o resumo e envia um código de 6 dígitos para o seu WhatsApp privado.' }),
+    ], close => [
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { const value = Number(amount.value); close(); confirmAction({ domain: 'wok', jid: d.jid, action: 'issue', user: row.id, amount: value }, refresh); } }, 'Revisar'),
+    ]);
+  }
+
+  // Saúde da economia: só números do grupo (nenhuma carteira identificada). Sinais pedem atenção, não ação automática.
+  function healthCards(x) {
+    if (!x) return [];
+    const day = v => String(v).slice(5).split('-').reverse().join('/');
+    const top = list => list.length ? list.map(i => `${i.name} ${coin(i.amount)}`).join(' • ') : '—';
+    const f = x.flows, m = x.market;
+    return [
+      h('div', { class: 'grid stats four' },
+        h('div', { class: 'card' }, h('h3', { text: 'Saldo mediano' }), h('div', { class: 'big', text: coin(x.median) }), h('div', { class: 'sub', text: 'metade das carteiras tem até isso' })),
+        h('div', { class: 'card' }, h('h3', { text: 'Concentração' }), h('div', { class: 'big', text: x.topShare + '%' }), h('div', { class: 'sub', text: x.topCount === 1 ? 'com o maior saldo' : `com os ${num(x.topCount)} maiores saldos` })),
+        h('div', { class: 'card' }, h('h3', { text: 'Índice de Gini' }), h('div', { class: 'big', text: x.gini.toFixed(2).replace('.', ',') }), h('div', { class: 'sub', text: '0 = bem distribuído • 1 = concentrado' })),
+        h('div', { class: 'card' }, h('h3', { text: `Variação (${x.days} dias)` }), h('div', { class: 'big', text: x.change ? (x.change.amount >= 0 ? '+' : '') + coin(x.change.amount) : '—' }),
+          h('div', { class: 'sub', text: x.change ? `desde ${day(x.change.since)}${x.change.percent === null ? '' : ` (${x.change.percent >= 0 ? '+' : ''}${x.change.percent}%)`}` : 'a série diária começa quando esta versão roda' }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Saúde da economia' }),
+        x.signals.length ? h('ul', {}, x.signals.map(t => h('li', { text: t }))) : h('div', { class: 'sub', text: 'Nenhum ponto de atenção pelos critérios atuais.' }),
+        h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Fluxo registrado (' + x.days + ' dias)', 'WoK coin', 'Principais'].map(t => h('th', { text: t })))),
+          h('tbody', {},
+            h('tr', {}, h('td', { 'data-label': 'Fluxo', text: 'Criado (sistema → jogadores)' }), h('td', { 'data-label': 'WoK coin', text: coin(f.created) }), h('td', { 'data-label': 'Principais', text: top(f.sources) })),
+            h('tr', {}, h('td', { 'data-label': 'Fluxo', text: 'Retirado (jogadores → sistema)' }), h('td', { 'data-label': 'WoK coin', text: coin(f.destroyed) }), h('td', { 'data-label': 'Principais', text: top(f.sinks) })),
+            h('tr', {}, h('td', { 'data-label': 'Fluxo', text: 'Entre jogadores' }), h('td', { 'data-label': 'WoK coin', text: coin(f.moved) }), h('td', { 'data-label': 'Principais', text: '—' })))),
+        h('div', { class: 'sub', text: `Mercado: ${num(m.listings)} anúncio(s), ${num(m.orders)} encomenda(s) com ${coin(m.escrow)} em custódia, ${num(m.trades)} negócio(s) recentes (${coin(m.volume)}), taxa queimada no total ${coin(m.burned)}.` }),
+        x.series.length > 1 ? h('div', { class: 'sub', text: 'Circulação por dia: ' + x.series.map(p => `${day(p.day)} ${coin(p.supply)}`).join(' • ') }) : null,
+        h('div', { class: 'sub', text: 'Ganhos e gastos internos da Alcateia e da Cidade RP mudam o saldo sem entrar no registro de fluxos.' })),
+    ];
+  }
+
+  async function economyCards(d) {
+    const r = await api('/api/groups/economy?jid=' + encodeURIComponent(d.jid));
+    const refresh = () => renderGroup();
+    const status = p => [p.banned ? 'banido' : null, p.muted ? 'silenciado' : null, p.premium ? 'premium' : null].filter(Boolean).join(', ') || '—';
+    return [
+      h('div', { class: 'grid stats four' },
+        h('div', { class: 'card' }, h('h3', { text: 'Em circulação' }), h('div', { class: 'big', text: coin(r.stats.supply) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Carteiras' }), h('div', { class: 'big', text: num(r.stats.wallets) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Saldo médio' }), h('div', { class: 'big', text: coin(r.stats.average) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Maior saldo' }), h('div', { class: 'big', text: coin(r.stats.richest) }))),
+      ...healthCards(r.health),
+      h('div', { class: 'card' }, h('h3', { text: `Ranking de WoK coin (top ${r.ranking.length})` }),
+        r.ranking.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['#', 'Jogador', 'Saldo', '% do total', 'Nível', 'V / D', 'Situação', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.ranking.map(p => h('tr', {}, h('td', { 'data-label': '#', text: String(p.position) }),
+            h('td', { 'data-label': 'Jogador' }, h('b', { text: p.name || '(sem nome)' }), h('div', { class: 'sub mono', text: p.who })),
+            h('td', { 'data-label': 'Saldo', text: coin(p.balance) }), h('td', { 'data-label': '% do total', text: String(p.sharePercent).replace('.', ',') + '%' }),
+            h('td', { 'data-label': 'Nível', text: p.level == null ? '—' : String(p.level) }), h('td', { 'data-label': 'V / D', text: p.wins == null ? '—' : `${p.wins} / ${p.losses}` }), h('td', { 'data-label': 'Situação', text: status(p) }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', disabled: p.canIssue ? null : true, title: p.canIssue ? '' : 'Sem número verificado ou banido: emita pelo WhatsApp', onclick: () => issueDialog(d, p, refresh) }, 'Emitir WoK'))))))
+          : h('div', { class: 'empty', text: 'Nenhuma carteira neste grupo ainda.' }),
+        h('div', { class: 'sub', text: 'Banir, silenciar e remover jogadores continua pelo WhatsApp (dependem da conexão ao vivo e das permissões do grupo).' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Emissões de WoK coin (últimas)' }),
+        r.issuances.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Por', 'Para', 'Valor', 'Saldo depois'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.issuances.map(x => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(x.at) }), h('td', { 'data-label': 'Por', class: 'mono', text: x.by || '—' }), h('td', { 'data-label': 'Para', class: 'mono', text: x.to || '—' }), h('td', { 'data-label': 'Valor', text: '+' + coin(x.amount) }), h('td', { 'data-label': 'Saldo depois', text: coin(x.after) })))))
+          : h('div', { class: 'empty', text: 'Nenhuma emissão registrada.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Movimentos de carteira (auditoria da moeda)' }),
+        r.movements.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'Tipo', 'Jogador', 'Valor'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.movements.map(m => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(m.at) }), h('td', { 'data-label': 'Tipo', text: m.action }), h('td', { 'data-label': 'Jogador', class: 'mono', text: m.who || '—' }), h('td', { 'data-label': 'Valor', text: (m.amount > 0 ? '+' : '') + coin(m.amount) })))))
+          : h('div', { class: 'empty', text: 'Sem movimentos registrados.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Transações de ouro (últimas)' }),
+        r.transactions.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Quando', 'De', 'Para', 'Valor', 'Motivo'].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.transactions.map(x => h('tr', {}, h('td', { 'data-label': 'Quando', text: when(x.at) }), h('td', { 'data-label': 'De', class: 'mono', text: x.from || '—' }), h('td', { 'data-label': 'Para', class: 'mono', text: x.to || '—' }), h('td', { 'data-label': 'Valor', text: coin(x.amount) }), h('td', { 'data-label': 'Motivo', text: x.reason || '—' })))))
+          : h('div', { class: 'empty', text: 'Sem transações registradas.' })),
+    ];
+  }
+
+  // ---------- alcateias, clãs e territórios ----------
+  const OUTCOME = { attacker: 'atacante venceu', defender: 'defensor venceu', draw: 'empate' };
+  const openGroupTab = (jid, tab) => { state.jid = jid; state.tab = tab; state.detail = null; state.draft = { features: new Map(), options: {}, bot: undefined }; go('group'); };
+
+  async function renderAlcateias() {
+    const r = await api('/api/alcateias');
+    content.replaceChildren(
+      h('div', { class: 'grid stats' },
+        h('div', { class: 'card' }, h('h3', { text: 'Grupos com jogo' }), h('div', { class: 'big', text: num(r.totals.withGame) }), h('div', { class: 'sub', text: `de ${num(r.totals.groups)} grupo(s) conhecidos` })),
+        h('div', { class: 'card' }, h('h3', { text: 'Jogadores' }), h('div', { class: 'big', text: num(r.totals.players) }), h('div', { class: 'sub', text: 'perfis da alcateia em todos os grupos' })),
+        h('div', { class: 'card' }, h('h3', { text: 'Clãs' }), h('div', { class: 'big', text: num(r.totals.clans) }), h('div', { class: 'sub', text: 'alcateias criadas pelos jogadores' }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Por grupo' }),
+        r.groups.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Grupo', 'Jogadores', 'Clãs', 'Banidos', 'Guerra', ''].map(t => h('th', { text: t })))),
+          h('tbody', {}, r.groups.map(g => h('tr', {}, h('td', { 'data-label': 'Grupo' }, h('b', { text: g.name })), h('td', { 'data-label': 'Jogadores', text: num(g.players) }), h('td', { 'data-label': 'Clãs', text: num(g.clans) }), h('td', { 'data-label': 'Banidos', text: num(g.banned) }),
+            h('td', { 'data-label': 'Guerra', text: g.warOpened ? 'aberta' : '—' }), h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => openGroupTab(g.jid, 'alcateias') }, 'Abrir'))))))
+          : h('div', { class: 'empty', text: 'Nenhum grupo conhecido ainda.' })),
+      h('div', { class: 'sub', text: 'Os dados vêm do próprio jogo da alcateia (o mesmo dos comandos). Clãs e territórios são só para consulta: o jogo só deixa o líder e os jogadores alterá-los, dentro do jogo.' }));
+  }
+
+  async function alcateiaCards(d) {
+    const r = await api('/api/groups/alcateia?jid=' + encodeURIComponent(d.jid));
+    if (!r.hasGame) return [h('div', { class: 'card' }, h('h3', { text: 'Alcateias' }), h('div', { class: 'empty', text: 'Ninguém jogou neste grupo ainda. O perfil é criado sozinho no primeiro comando do jogo.' }))];
+    const refresh = () => renderGroup();
+    const act = (action, p) => confirmAction({ domain: 'alcateias', jid: d.jid, action, player: p.id }, refresh);
+    const th = list => h('thead', {}, h('tr', {}, list.map(t => h('th', { text: t }))));
+    const war = r.war;
+    const warCards = [];
+    if (!war.opened) warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Guerra de alcateias' }), h('div', { class: 'empty', text: 'Ainda não aberta neste grupo (abre quando alguém usa !guerra).' })));
+    else if (war.incomplete) warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Guerra de alcateias' }), h('div', { class: 'empty', text: 'O estado da guerra está incompleto e se refaz no próximo !guerra.' })));
+    else {
+      warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Territórios' }),
+        h('div', { class: 'terr-grid' }, war.territories.map(t => h('div', { class: 'terr' }, h('b', { text: `${t.emoji} ${t.name}` }),
+          h('div', { class: 'sub', text: t.owner ? (t.owner.ai ? '🐺 ' : '🏴 ') + t.owner.name : 'Livre' }),
+          h('progress', { max: 100, value: String(t.defense), 'aria-label': `Defesa de ${t.name}` }), h('div', { class: 'sub', text: `Defesa ${t.defense}/100` })))),
+        h('div', { class: 'sub', text: `Semana ${war.weekId}: termina em ${when(war.end)}. Avisos automáticos no grupo: ${war.announce ? 'ligados' : 'desligados'} (mudam pelo WhatsApp com !guerra avisos).` })));
+      warCards.push(h('div', { class: 'card' }, h('h3', { text: 'Placar da semana' }),
+        war.ranking.length ? h('table', { class: 'stack' }, th(['#', 'Alcateia', 'Pontos', 'Conquistas', 'Dano', 'Territórios']),
+          h('tbody', {}, war.ranking.map(e => h('tr', {}, h('td', { 'data-label': '#', text: String(e.position) }), h('td', { 'data-label': 'Alcateia' }, h('b', { text: (e.ai ? '🐺 ' : '') + e.name })), h('td', { 'data-label': 'Pontos', text: num(e.points) }), h('td', { 'data-label': 'Conquistas', text: num(e.conquests) }), h('td', { 'data-label': 'Dano', text: num(e.damage) }), h('td', { 'data-label': 'Territórios', text: num(e.territories) })))))
+          : h('div', { class: 'empty', text: 'Sem pontuação ainda.' }),
+        war.history.length ? h('div', { class: 'sub', text: 'Semanas fechadas: ' + war.history.map(x => `#${x.weekId} — ${x.podium.map(p => `${p.position}º ${p.name} (${num(p.points)} pts)`).join(', ') || 'sem pódio'}`).join(' · ') }) : null));
+    }
+    return [
+      h('div', { class: 'grid stats four' },
+        h('div', { class: 'card' }, h('h3', { text: 'Jogadores' }), h('div', { class: 'big', text: num(r.stats.players) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Clãs' }), h('div', { class: 'big', text: num(r.stats.clans) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Batalhas' }), h('div', { class: 'big', text: num(r.stats.battles) })),
+        h('div', { class: 'card' }, h('h3', { text: 'Banidos do jogo' }), h('div', { class: 'big', text: num(r.stats.banned) }))),
+      h('div', { class: 'card' }, h('h3', { text: 'Alcateias (clãs)' }),
+        r.clans.length ? h('table', { class: 'stack' }, th(['#', 'Alcateia', 'Líder', 'Membros', 'V / D', 'Cofre', 'Títulos de guerra']),
+          h('tbody', {}, r.clans.map(c => h('tr', {}, h('td', { 'data-label': '#', text: String(c.rank) }), h('td', { 'data-label': 'Alcateia' }, h('b', { text: c.name }), h('details', {}, h('summary', { class: 'sub', text: 'ver membros' }), h('div', { class: 'sub' }, c.roster.map(m => h('div', { text: `${m.leader ? '👑 ' : ''}${m.name || '(sem nome)'} — ${m.who}${m.banned ? ' (banido)' : ''}` }))))),
+            h('td', { 'data-label': 'Líder', text: c.leader.name ? `${c.leader.name} — ${c.leader.who}` : (c.leader.who || '—') }), h('td', { 'data-label': 'Membros', text: num(c.members) }), h('td', { 'data-label': 'V / D', text: `${num(c.wins)} / ${num(c.losses)}` }), h('td', { 'data-label': 'Cofre', text: num(c.coins) }), h('td', { 'data-label': 'Títulos de guerra', text: `${num(c.titles)} (pódios ${num(c.podiums)})` })))))
+          : h('div', { class: 'empty', text: 'Nenhuma alcateia criada neste grupo.' })),
+      ...warCards,
+      h('div', { class: 'card' }, h('h3', { text: `Ranking de jogadores (top ${r.ranking.length})` }),
+        r.ranking.length ? h('table', { class: 'stack' }, th(['#', 'Jogador', 'V / D / E', 'HP', 'Lobos', 'WoK', 'Alcateia', '']),
+          h('tbody', {}, r.ranking.map(p => h('tr', {}, h('td', { 'data-label': '#', text: String(p.position) }), h('td', { 'data-label': 'Jogador' }, h('b', { text: p.name || '(sem nome)' }), h('div', { class: 'sub mono', text: p.who })),
+            h('td', { 'data-label': 'V / D / E', text: `${num(p.wins)} / ${num(p.losses)} / ${num(p.draws)}` }), h('td', { 'data-label': 'HP', text: num(p.hp) }), h('td', { 'data-label': 'Lobos', text: num(p.wolves) }), h('td', { 'data-label': 'WoK', text: num(p.coins) }), h('td', { 'data-label': 'Alcateia', text: p.clan || '—' }),
+            h('td', {}, h('div', { class: 'row-actions' }, h('button', { class: 'btn small', type: 'button', onclick: () => act('resetcooldown', p) }, 'Zerar esperas'), h('button', { class: 'btn small danger', type: 'button', onclick: () => act('ban', p) }, 'Banir')))))))
+          : h('div', { class: 'empty', text: 'Nenhum jogador ativo.' }),
+        h('div', { class: 'sub', text: 'Banir, desbanir e zerar esperas usam o mesmo serviço do !admin. Moedas e lobos não mudam por aqui (WoK: aba Economia).' })),
+      r.banned.length ? h('div', { class: 'card' }, h('h3', { text: 'Banidos do jogo' }),
+        h('table', { class: 'stack' }, th(['Jogador', 'V / D / E', 'Alcateia', '']),
+          h('tbody', {}, r.banned.map(p => h('tr', {}, h('td', { 'data-label': 'Jogador' }, h('b', { text: p.name || '(sem nome)' }), h('div', { class: 'sub mono', text: p.who })), h('td', { 'data-label': 'V / D / E', text: `${num(p.wins)} / ${num(p.losses)} / ${num(p.draws)}` }), h('td', { 'data-label': 'Alcateia', text: p.clan || '—' }),
+            h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => act('unban', p) }, 'Desbanir'))))))) : null,
+      h('div', { class: 'card' }, h('h3', { text: 'Últimas batalhas' }),
+        r.battles.length ? h('table', { class: 'stack' }, th(['Quando', 'Atacante', 'Defensor', 'Resultado']),
+          h('tbody', {}, r.battles.map(b => h('tr', {}, h('td', { 'data-label': 'Quando', text: b.at ? when(b.at) : '—' }), h('td', { 'data-label': 'Atacante', text: `${b.attacker.name || '—'} (${b.attacker.who || '—'})` }), h('td', { 'data-label': 'Defensor', text: `${b.defender.name || '—'} (${b.defender.who || '—'})` }), h('td', { 'data-label': 'Resultado', text: OUTCOME[b.outcome] || b.outcome })))))
+          : h('div', { class: 'empty', text: 'Nenhuma batalha registrada.' })),
+    ].filter(Boolean);
+  }
+
+  // ---------- administração (donos, atualização, backups) ----------
+  const ROLE = { criador: 'Criador (dono absoluto)', principal: 'Dono principal', ambiente: 'Dono do ambiente (instalação)', cadastrado: 'Cadastrado' };
+  const size = n => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1).replace('.', ',')} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`);
+
+  function ownersCard(o, refresh) {
+    const add = () => {
+      const number = input({ type: 'tel', inputmode: 'numeric', placeholder: '5511999999999', maxlength: 20, 'aria-label': 'Número do novo dono, com DDI' });
+      modal('Cadastrar dono', [
+        field('Número com DDI, só dígitos', number, 'Ex.: 5511999999999'),
+        h('div', { class: 'banner', role: 'alert', text: '⚠️ Operação crítica: o próximo passo mostra o resumo e envia um código de 6 dígitos para o seu WhatsApp privado.' }),
+      ], close => [
+        h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => { const value = number.value; close(); confirmAction({ domain: 'owners', action: 'add', number: value }, refresh); } }, 'Revisar'),
+      ]);
+    };
+    return h('div', { class: 'card' }, h('h3', { text: `Donos (${o.owners.length})` }),
+      h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Número', 'Função', ''].map(t => h('th', { text: t })))),
+        h('tbody', {}, o.owners.map(x => h('tr', {}, h('td', { 'data-label': 'Número', class: 'mono', text: x.who }), h('td', { 'data-label': 'Função', text: ROLE[x.role] || x.role }),
+          h('td', {}, x.removable ? h('button', { class: 'btn small danger', type: 'button', onclick: () => confirmAction({ domain: 'owners', action: 'remove', owner: x.id }, refresh) }, 'Remover') : null))))),
+      o.canManage
+        ? h('div', { class: 'row-actions' }, h('button', { class: 'btn small primary', type: 'button', disabled: o.registered >= o.limit ? true : null, onclick: add }, 'Cadastrar dono'), h('span', { class: 'sub', text: `${o.registered} de ${o.limit} cadastrados por aqui ou pelo !donos.` }))
+        : h('div', { class: 'sub', text: 'Somente o dono principal ou o criador cadastram e removem donos (igual ao !donos).' }),
+      h('div', { class: 'sub', text: 'Cadastrar e remover exigem o código enviado ao seu WhatsApp. Quem é removido perde o acesso ao painel na hora. Donos do ambiente só saem alterando a lista de donos da instalação (arquivo .env).' }));
+  }
+
+  function backupsCard(b, refresh) {
+    return h('div', { class: 'card' }, h('h3', { text: 'Backups do jogo da alcateia' }),
+      h('div', { class: 'sub', text: `${num(b.total)} cópia(s) • ${size(b.bytes)}${b.everyHours ? ` • automático a cada ${num(b.everyHours)} h` : ''}. Mostrando as 20 mais recentes.` }),
+      b.items.length ? h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Arquivo', 'Tamanho', 'Criado em'].map(t => h('th', { text: t })))),
+        h('tbody', {}, b.items.map(i => h('tr', {}, h('td', { 'data-label': 'Arquivo', class: 'mono', text: i.name }), h('td', { 'data-label': 'Tamanho', text: size(i.size) }), h('td', { 'data-label': 'Criado em', text: i.at ? when(i.at) : '—' })))))
+        : h('div', { class: 'empty', text: 'Nenhuma cópia ainda.' }),
+      h('div', { class: 'row-actions' }, h('button', { class: 'btn small primary', type: 'button', onclick: () => confirmAction({ domain: 'backup', action: 'create' }, refresh) }, 'Criar backup agora')),
+      h('div', { class: 'sub', text: 'Restaurar não é feito pelo painel: o bot não tem restauração, e com o banco SQLite ligado copiar o arquivo de volta não troca o estado oficial do jogo. Os arquivos ficam em storage/alcateia/backups (só o jogo da alcateia; veja os limites em docs/PAINEL-WEB.md).' }));
+  }
+
+  function updateCard(u) {
+    if (!u.available) return h('div', { class: 'card' }, h('h3', { text: 'Atualização' }), h('div', { class: 'empty', text: 'Não consegui ler o diagnóstico de atualização agora. Use !atualizar diagnostico no WhatsApp.' }));
+    const st = u.status; const last = u.last;
+    const items = [];
+    if (st) {
+      items.push(h('div', { class: 'kv' }, h('span', { text: 'Versão / Node / Baileys' }), h('b', { text: `${st.version || '—'} / ${st.node || '—'} / ${st.baileys || '—'}` })));
+      items.push(h('div', { class: 'kv' }, h('span', { text: 'Commit instalado / em execução / no GitHub' }), h('b', { class: 'mono', text: `${st.installed || '—'} / ${st.running || '—'} / ${u.remote || '—'}` })));
+      if (st.commitPending) items.push(h('div', { class: 'banner', text: '⏳ Os arquivos novos já estão no disco, mas o bot ainda roda o código antigo: falta reiniciar.' }));
+      else if (u.remote && st.installed && u.remote !== st.installed) items.push(h('div', { class: 'banner', text: '🆕 Há versão mais nova no GitHub. Atualize pelo WhatsApp: !atualizar bot.' }));
+      else if (u.remote && st.installed && u.remote === st.installed) items.push(h('div', { class: 'sub', text: '✅ Você está na versão mais recente do GitHub.' }));
+      if (st.inHealthPeriod) items.push(h('div', { class: 'sub', text: 'A versão nova está no período de saúde (volta sozinha à anterior se a conexão não ficar estável).' }));
+    }
+    if (last) {
+      items.push(h('div', { class: 'kv' }, h('span', { text: 'Última tentativa' }), h('b', { text: `${last.ok ? '✅ sucesso' : '❌ falhou'} • ${last.at ? when(last.at) : '—'}${last.durationMs != null ? ` • ${Math.round(last.durationMs / 1000)} s` : ''}` })));
+      if (!last.ok) items.push(h('div', { class: 'banner bad', text: `Etapa ${last.stage || '?'} • código ${last.code || '?'}: ${last.reason || ''}${last.detail ? ' Detalhe: ' + last.detail : ''}` }));
+      for (const f of last.failures) items.push(h('div', { class: 'sub', text: `✖ ${f.file || ''}${f.line ? ':' + f.line : ''}${f.name ? ' › ' + f.name : ''} — ${f.message || ''}` }));
+      if (last.unfinished.length) items.push(h('div', { class: 'sub', text: 'Não terminou: ' + last.unfinished.join(', ') }));
+      if (last.tests.length) items.push(h('div', { class: 'sub', text: 'Testes: ' + last.tests.join(', ') }));
+    } else items.push(h('div', { class: 'empty', text: 'Nenhuma tentativa de atualização registrada neste servidor ainda.' }));
+    if (u.error) items.push(h('div', { class: 'sub', text: `Último erro registrado: ${u.error.code || '?'} — ${u.error.reason || ''}` }));
+    if (u.rollback) items.push(h('div', { class: 'banner', text: `↩️ Retorno automático à versão anterior: ${u.rollback.reason || ''}` }));
+    return h('div', { class: 'card' }, h('h3', { text: 'Atualização e diagnóstico (somente leitura)' }), ...items,
+      h('div', { class: 'sub', text: 'Atualizar continua pelo WhatsApp (!atualizar bot): troca arquivos e reinicia o bot, o que derrubaria este painel no meio da operação.' }));
+  }
+
+  async function renderAdmin() {
+    const refresh = () => renderAdmin();
+    const r = await api('/api/admin');
+    const updateSlot = h('div', {}, h('div', { class: 'card' }, h('h3', { text: 'Atualização e diagnóstico (somente leitura)' }), h('div', { class: 'sub', text: 'Consultando…' })));
+    content.replaceChildren(ownersCard(r.owners, refresh), updateSlot, backupsCard(r.backups, refresh),
+      h('div', { class: 'sub', text: 'Desempenho (memória, CPU, conexão) está no Dashboard. Permissões por comando e ativações estão em Grupos e ativações. Estatísticas de uso por comando não existem porque o bot não guarda essa contagem.' }));
+    try { updateSlot.replaceChildren(updateCard(await api('/api/admin/update'))); }
+    catch (error) { if (!error.handled) updateSlot.replaceChildren(h('div', { class: 'card' }, h('h3', { text: 'Atualização' }), h('div', { class: 'empty', text: failText(error) }))); }
+  }
+
+  // ---------- confirmação (preview → aplicar) ----------
+  function modal(title, bodyNodes, actions) {
+    const prev = document.activeElement;
+    const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus(); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    const scrim = h('div', { class: 'modal-scrim', onclick: e => { if (e.target === scrim) close(); } },
+      h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h3', { text: title }), ...bodyNodes, h('div', { class: 'modal-actions' }, ...actions(close))));
+    document.body.append(scrim); document.addEventListener('keydown', onKey);
+    const first = scrim.querySelector('.primary') || scrim.querySelector('button'); if (first) first.focus();
+    return close;
+  }
+
+  async function review(d) {
+    const request = { jid: d.jid, features: [...state.draft.features].map(([id, enabled]) => ({ id, enabled })), options: state.draft.options, ...(state.draft.bot === undefined ? {} : { bot: state.draft.bot }) };
+    let preview;
+    try { preview = await api('/api/groups/preview', { method: 'POST', body: request }); }
+    catch (error) { if (!error.handled) toast(failText(error), true); return; }
+    const sum = preview.summary; const lines = [];
+    if (sum.bot) lines.push(h('li', {}, h('b', { text: 'Bot neste grupo: ' }), `${sum.bot.from ? 'ligado' : 'pausado'} → ${sum.bot.to ? 'ligado' : 'pausado'}`));
+    for (const f of sum.features) lines.push(h('li', {}, h('b', { text: f.name + ': ' }), `${f.from ? 'ligado' : 'desligado'} → ${f.to ? 'ligado' : 'desligado'}`, f.cascade ? h('span', { class: 'chip off', text: 'em cascata' }) : null));
+    const fmt = (key, v) => (key === 'inactivity_days' ? `${v} dias` : (MODE_LABEL[v] || v));
+    for (const o of sum.options) lines.push(h('li', {}, h('b', { text: (o.key === 'inactivity_days' ? 'Prazo de inatividade' : 'Modo de moderação (' + o.key.replace('_mode', '') + ')') + ': ' }), `${fmt(o.key, o.from)} → ${fmt(o.key, o.to)}`));
+    modal('Confirmar alterações em “' + d.name + '”', [
+      h('ul', { class: 'changes' }, lines),
+      ...(sum.warnings.length ? [h('div', { class: 'banner', role: 'alert' }, sum.warnings.map(w => h('div', { text: '⚠️ ' + w })))] : []),
+      h('div', { class: 'sub', text: 'Vale na hora, igual ao comando no WhatsApp, e fica registrado no histórico. Esta revisão expira em 90 segundos.' }),
+    ], close => [
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+      h('button', { class: 'btn primary', type: 'button', onclick: async e => {
+        e.target.disabled = true;
+        try { await api('/api/groups/apply', { method: 'POST', body: { token: preview.token } }); close(); toast('Alterações aplicadas.'); state.draft = { features: new Map(), options: {}, bot: undefined }; renderGroup(); }
+        catch (error) { close(); if (!error.handled) toast(failText(error), true); renderGroup(); }
+      } }, 'Confirmar e aplicar'),
+    ]);
+  }
+
+  // Fluxo genérico de ação: revisão (nada é gravado) → confirmação; operações críticas pedem o código enviado ao WhatsApp.
+  async function confirmAction(body, onDone) {
+    let preview;
+    try { preview = await api('/api/actions/preview', { method: 'POST', body }); }
+    catch (error) { if (!error.handled) toast(failText(error), true); return; }
+    const sum = preview.summary;
+    const code = preview.needsCode ? h('input', { class: 'inp code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, placeholder: 'Código de 6 dígitos', 'aria-label': 'Código enviado ao seu WhatsApp' }) : null;
+    const problem = h('div', { class: 'banner bad hidden', role: 'alert' });
+    modal(sum.title, [
+      h('ul', { class: 'changes' }, sum.lines.map(line => h('li', { text: line }))),
+      ...(sum.warnings.length ? [h('div', { class: 'banner', role: 'alert' }, sum.warnings.map(w => h('div', { text: '⚠️ ' + w })))] : []),
+      ...(code ? [h('div', { class: 'sub', text: 'Operação crítica: enviei um código de 6 dígitos para o seu WhatsApp privado. Digite-o para confirmar.' }), code] : []),
+      problem,
+      h('div', { class: 'sub', text: 'Vale na hora, igual ao comando no WhatsApp, e fica registrado. Esta revisão expira em 90 segundos.' }),
+    ], close => [
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancelar'),
+      h('button', { class: 'btn primary', type: 'button', onclick: async e => {
+        const button = e.currentTarget; button.disabled = true; problem.classList.add('hidden');
+        try { await api('/api/actions/apply', { method: 'POST', body: { token: preview.token, ...(code ? { code: code.value.trim() } : {}) } }); close(); toast('Feito.'); onDone(); }
+        catch (error) {
+          if (error.message === 'codigo_incorreto') { problem.textContent = failText(error); problem.classList.remove('hidden'); button.disabled = false; if (code) code.focus(); return; }
+          close(); if (!error.handled) toast(failText(error), true); onDone();
+        }
+      } }, code ? 'Confirmar com o código' : 'Confirmar e aplicar'),
+    ]);
+  }
+
+  // ---------- ciclo ----------
+  async function render() {
+    try {
+      if (state.view === 'dashboard') { if (!state.data) content.replaceChildren(h('div', { class: 'spinner' })); state.data = await api('/api/dashboard'); renderDashboard(state.data); }
+      else if (state.view === 'groups') await renderGroups();
+      else if (state.view === 'group') await renderGroup();
+      else if (state.view === 'economy') await renderEconomy();
+      else if (state.view === 'alcateias') await renderAlcateias();
+      else if (state.view === 'admin') await renderAdmin();
+      else if (state.view === 'sessions') await renderSessions();
+      else await renderAudit();
+    } catch (error) { if (!error.handled) content.replaceChildren(h('div', { class: 'banner bad', role: 'alert', text: 'Não foi possível carregar os dados agora. ' + failText(error) })); }
+  }
+  function startRefresh() { stopRefresh(); state.timer = setInterval(() => { if (!document.hidden && state.view === 'dashboard') render(); }, 15000); }
+  function stopRefresh() { if (state.timer) clearInterval(state.timer); state.timer = null; }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'dashboard' && state.csrf) render(); });
+
+  async function logout() {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* já encerrada */ }
+    stopRefresh(); gate('expired');
+  }
+
+  async function enter(session) {
+    state.csrf = session.csrf; state.owner = session.owner; state.insecure = !!session.insecure; state.view = 'dashboard'; state.data = null;
+    try { state.data = await api('/api/dashboard'); } catch { /* o shell mostra o erro */ }
+    shell(); renderDashboardSafe(); startRefresh();
+  }
+  const renderDashboardSafe = () => { if (state.data) renderDashboard(state.data); else render(); };
+
+  async function boot() {
+    const match = /^#t=([A-Za-z0-9_-]{40,64})$/.exec(location.hash);
+    // O token sai da barra de endereços na hora, antes de qualquer requisição.
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    try {
+      if (match) {
+        gate('loading');
+        try { await api('/api/auth/exchange', { method: 'POST', body: { token: match[1] } }); }
+        catch (error) { return gate(error.status === 429 ? 'limited' : error.status === 401 ? 'invalid' : 'error'); }
+      }
+      const session = await api('/api/session');
+      if (!session.authenticated) return gate(match ? 'error' : 'locked');
+      await enter(session);
+    } catch (error) { if (!error.handled) gate('error'); }
+  }
+  // Se o link for aberto na mesma aba (só muda o #), entra sem precisar recarregar.
+  window.addEventListener('hashchange', () => { if (location.hash.startsWith('#t=')) boot(); });
+  boot();
+})();

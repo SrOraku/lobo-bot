@@ -70,7 +70,7 @@ const GROUPS = {
   figurinhas: 'sticker stickeranim toimg',
   diversao: 'dado moeda 8ball piada fato sorteio azar escolher ship',
   jogos: 'akinator',
-  dono: 'atualizar addadmin removeadmin broadcast',
+  dono: 'atualizar painel addadmin removeadmin broadcast',
   info: 'ping uptime plugins',
 };
 const ADDON = {
@@ -85,7 +85,8 @@ const ADDON = {
   compraralcateia: ['alcateia', 'ID', 'Comprar cura, boost ou treino'],
   clan: ['alcateia', 'criar Nome | entrar Nome | perfil | sair | expulsar @ | lider @', 'Clãs e liderança'],
   expedicao: ['alcateia', 'criar | entrar | status | escolher', 'Faróis da Matilha • exploração cooperativa para 2 a 5'],
-  oficina: ['rp', 'receitas | fabricar ID', 'Transformar insumos da cidade em suprimentos de expedição'],
+  oficina: ['rp', 'receitas | fabricar ID', 'Transformar insumos da cidade e da Floresta Viva em suprimentos e itens de batalha'],
+  mercado: ['rp', '[ITEM] | vender ITEM QTD PREÇO | comprar ID | pedidos | pedir ITEM QTD PREÇO | entregar ID | meus | cancelar ID', 'Mercado e encomendas entre jogadores; itens e moedas em custódia, taxa queimada'],
   guerra: ['alcateia', 'atacar N | defender N | placar | regras', 'Guerra semanal de alcateias por territórios; prêmio em WoK coin'],
   evento: ['alcateia', '', 'Evento lunar diário'],
   admin: [

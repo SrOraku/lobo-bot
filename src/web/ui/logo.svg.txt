@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Lobo Bot">
+  <defs>
+    <linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d4ffc9"/>
+      <stop offset=".28" stop-color="#39ff14"/>
+      <stop offset=".6" stop-color="#169c0a"/>
+      <stop offset="1" stop-color="#9dff84"/>
+    </linearGradient>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f1a12"/>
+      <stop offset="1" stop-color="#050806"/>
+    </linearGradient>
+    <filter id="g" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="1.4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#050806"/>
+  <path d="M9 5 25 17h14L55 5l4 25-9 17-10 11-8 5-8-5-10-11-9-17Z" fill="url(#f)" stroke="url(#m)" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M13 10l9 8-7 2ZM51 10l-9 8 7 2Z" fill="url(#m)" opacity=".55"/>
+  <path d="M32 24v10M25 40l7-6 7 6-4 11h-6Z" fill="none" stroke="url(#m)" stroke-width="1.6" stroke-linejoin="round" opacity=".8"/>
+  <g filter="url(#g)" fill="#39ff14">
+    <path d="M16 29l11 4-2 4-10-3Z"/>
+    <path d="M48 29l-11 4 2 4 10-3Z"/>
+  </g>
+  <path d="M29.5 50h5l-2.5 3Z" fill="#39ff14"/>
+</svg>

@@ -21,4 +21,9 @@ module.exports=[
  ['centuriao','Centurião','🌟','Jogue o bot em 100 dias diferentes',s=>s.days>=100,300],
  ['alfaeterno','Alfa Eterno','🐺','Vença 200 batalhas ao longo da jornada',s=>s.wins>=200,500],
  ['semana_perfeita','Semana Perfeita','🔥','Mantenha 7 dias consecutivos de atividade',s=>s.streak>=7,200],
+ // Ecossistema integrado — marcos da floresta, da oficina e das expedições (dados reais do chat)
+ ['guardiao_floresta','Guardião da Floresta','🌲','Some 30 de karma ajudando a Floresta Viva',s=>s.forestKarma>=30,100],
+ ['testemunha','Testemunha da Lenda','🦌','Aviste o Cervo Branco',s=>s.sightings>=1,100],
+ ['artesao','Mestre Artesão','⚒️','Fabrique 10 itens na oficina',s=>s.crafted>=10,120],
+ ['faroleiro','Guardião do Farol','🏮','Conclua 3 expedições da matilha',s=>s.expeditions>=3,120],
 ].map(([id,name,emoji,description,test,reward])=>({id,name,emoji,description,test,reward}));

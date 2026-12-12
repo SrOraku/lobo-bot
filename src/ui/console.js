@@ -128,8 +128,14 @@ function createConsoleStyle({ color = false, width = WIDTH } = {}) {
     return [...eventLines(record, '✖', 'red', message), `${blank}${paint('código ' + fit(code, width - INDENT - 7), 'dim')}`];
   }
 
+  // Estado da chave da API Bronxys (nunca o valor): de onde veio ou o que fazer quando falta.
+  function bronxysText({ configured, origin } = {}) {
+    if (configured) return paint(origin === 'ambiente' ? '✔ variável de ambiente' : '✔ arquivo privado', 'green');
+    return paint(origin === 'ilegivel' ? '✖ ilegível (permissão)' : '✖ não configurada', 'yellow');
+  }
+
   // Cabeçalho mostrado uma vez, quando o bot fica no ar.
-  function banner({ name, account, groups, commands, prefix, startedAt } = {}) {
+  function banner({ name, account, groups, commands, prefix, startedAt, bronxys } = {}) {
     // Nome próprio só quando a instalação definiu um; o padrão usa símbolos que o painel não desenha.
     const title = clean(name) ? fit(clean(name), width - 18) : 'LOBO-BOT'; // 7 colunas antes, 11 depois
     const rule = char => paint(char.repeat(width - 6), 'magenta');
@@ -143,6 +149,7 @@ function createConsoleStyle({ color = false, width = WIDTH } = {}) {
       row('📱', 'Conta', maskNumber(account, 4) || '—'),
       row('👥', 'Grupos', count(groups)),
       row('🧩', 'Comandos', `${count(commands)}  ${paint('•', 'magenta')}  prefixo ${paint(clean(prefix, '!').slice(0, 8), 'bold', 'cyan')}`),
+      ...(bronxys ? [row('🔑', 'Bronxys', bronxysText(bronxys))] : []),
       row('🕒', 'Início', `${started.date} ${started.time}`),
       rule('─'),
     ].join('\n');

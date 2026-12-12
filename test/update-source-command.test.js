@@ -457,8 +457,7 @@ test('a falha mostra o motivo e aponta o diagnóstico completo', async () => {
   assert.match(text, /Código: TESTS FAILED/); assert.match(text, /!!atualizar diagnostico/);
 });
 
-// Substitui o antigo scripts/check-expansion-startup.js (sem nenhum uso) e mantém a lista de arquivos gerenciados
-// abaixo do teto de 500 arquivos das versões antigas do atualizador, que já estão instaladas nos servidores.
+// Substitui o antigo scripts/check-expansion-startup.js (sem nenhum uso).
 test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos essenciais, inclusive !atualizarbot', () => {
   require('../src/handlers/commands').loadAllCommands();
   const { registry } = require('../src/core/commandRegistry');
@@ -466,12 +465,47 @@ test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos esse
     assert.equal(typeof registry.get(command)?.handler, 'function', `comando essencial ausente: ${command}`);
 });
 
-test('a lista de arquivos gerenciados continua dentro do teto que os atualizadores já instalados aceitam (500)', () => {
-  const { execFileSync } = require('node:child_process');
-  let listed;
-  try { listed = execFileSync('git', ['ls-files'], { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); }
-  catch (error) { if (error.code === 'ENOENT' || error.status) return; throw error; } // sem git ou sem repositório (pasta instalada pelo atualizador)
-  const count = listed.filter(name => managedPath(name) && require('node:fs').existsSync(path.join(__dirname, '..', name))).length;
-  assert.ok(count > 400, `a lista tem de existir (${count})`);
-  assert.ok(count <= 500, `${count} arquivos gerenciados: o atualizador antigo recusa mais de 500. Remova arquivos sem uso antes de publicar.`);
+// TRAVA DE TRANSIÇÃO. O atualizador atual não tem teto de quantidade de arquivos, mas as instalações que ainda têm o atualizador antigo
+// recusam qualquer versão com mais de 500 arquivos gerenciados ou mais de 15 MiB e falham na "consulta ao GitHub" (UPDATE_FAILED).
+// Elas só aceitam a main assim: o atualizador antigo consulta sempre a main. Quando todas as instalações tiverem rodado `!atualizar bot`
+// uma vez a partir desta versão (o commit instalado aparece em `!atualizar status`), esta trava deixa de fazer sentido: apague estes testes.
+// Detalhes e o passo manual para instalações travadas: docs/ATUALIZACAO-BRONXYS.md.
+//
+// A lista vem do manifest.json, NÃO do git: na hospedagem a instalação é uma cópia git e a pasta de preparo do atualizador (updates/stage-*)
+// fica dentro dela; `git ls-files` ali acha o .git da instalação, devolve 0 arquivos e reprovava os "testes críticos" (foi o que travou a Bronxys).
+function managedFootprint(root) {
+  const fs = require('node:fs');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  const names = Object.keys(manifest.files);
+  for (const extra of ['manifest.json', 'manifest.sig']) if (!names.includes(extra) && fs.existsSync(path.join(root, extra))) names.push(extra);
+  const missing = names.filter(name => !fs.existsSync(path.join(root, name)));
+  const bytes = names.reduce((total, name) => total + (fs.existsSync(path.join(root, name)) ? fs.statSync(path.join(root, name)).size : 0), 0);
+  return { files: names.length, bytes, missing };
+}
+
+test('transição: a main continua dentro do limite do atualizador antigo (500 arquivos e 15 MiB)', () => {
+  const LEGACY_UPDATER_MAX_FILES = 500, LEGACY_UPDATER_MAX_BYTES = 15 * 1024 * 1024;
+  const { files, bytes, missing } = managedFootprint(path.join(__dirname, '..'));
+  assert.deepEqual(missing, [], 'o manifest.json lista arquivos que não existem');
+  assert.ok(files > 400, `a lista tem de existir (${files})`);
+  assert.ok(files <= LEGACY_UPDATER_MAX_FILES, `${files} arquivos gerenciados: acima de ${LEGACY_UPDATER_MAX_FILES}, o limite do atualizador antigo. As instalações antigas deixariam de conseguir atualizar. Junte arquivos de teste pequenos ou, se todas as instalações já têm o atualizador novo, apague este teste.`);
+  assert.ok(bytes <= LEGACY_UPDATER_MAX_BYTES, `${(bytes / 1048576).toFixed(1)} MiB gerenciados: acima do limite de 15 MiB do atualizador antigo.`);
+  // O atualizador atual, ao contrário do antigo, não limita a quantidade.
+  assert.equal(require('../src/updater/source').MAX_FILES, Infinity);
+});
+
+test('transição: a conferência da trava não depende de git (a instalação na hospedagem é uma cópia git)', () => {
+  const fs = require('node:fs'), os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-trava-'));
+  try {
+    const stage = path.join(base, 'updates', 'stage-x');
+    fs.mkdirSync(path.join(stage, 'src'), { recursive: true });
+    const gitParent = spawnSync('git', ['init', '-q', base], { stdio: 'ignore' }).status === 0; // sem git no servidor: só não há cópia git
+    fs.writeFileSync(path.join(stage, 'src/a.js'), '12345');
+    fs.writeFileSync(path.join(stage, 'manifest.json'), JSON.stringify({ files: { 'src/a.js': 'x' } }));
+    const found = managedFootprint(stage);
+    assert.deepEqual({ files: found.files, missing: found.missing }, { files: 2, missing: [] }, `gitParent=${gitParent}`);
+    assert.equal(found.bytes, 5 + fs.statSync(path.join(stage, 'manifest.json')).size);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });

@@ -16,4 +16,13 @@ function setKey(value) {
   try {fs.writeFileSync(temporary,value.trim(),{flag:'wx',mode:0o600});fs.renameSync(temporary,filename);}
   finally{fs.rmSync(temporary,{force:true});}
 }
-module.exports={getKey,setKey};
+// Estado da chave SEM o valor: de onde ela vem e, no arquivo privado, quando foi salva. Nunca lança erro (serve ao console e ao diagnóstico).
+function describe() {
+  if(process.env.BRONXYS_API_KEY?.trim()) return {configured:true,origin:'ambiente',savedAt:null};
+  try {
+    const stat=fs.lstatSync(filename);
+    if(stat.isSymbolicLink()||!stat.isFile()||!fs.readFileSync(filename,'utf8').trim()) return {configured:false,origin:'ausente',savedAt:null};
+    return {configured:true,origin:'arquivo',savedAt:stat.mtime.toISOString()};
+  } catch(error){return {configured:false,origin:error.code==='ENOENT'?'ausente':'ilegivel',savedAt:null};}
+}
+module.exports={getKey,setKey,describe};

@@ -1,13 +1,19 @@
 'use strict';
 const {frameNotice}=require('../menus/render');
 const {mono,command}=require('../ui/text');
+// Quando o arquivo privado foi salvo (horário de Brasília); a chave em si nunca aparece.
+function saved(keys) {
+ const state=keys.describe?.();if(state?.origin!=='arquivo'||!state.savedAt)return '';
+ const when=new Date(state.savedAt);if(Number.isNaN(when.getTime()))return '';
+ return `\n*Salva em:* ${new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(when).replace(',','')} (Brasília)`;
+}
 async function apiBronxys(sock,ctx) {
  const config=require('../config'),reply=text=>sock.sendMessage(ctx.jid,{text:frameNotice('⚙️ API BRONXYS',[text])},{quoted:ctx.msg});
  let owner=false;
  for(const number of require('../utils/owners').ownerNumbers(config))if(await require('./update').verifiedOwner(sock,ctx,number)){owner=true;break;}
  if(!owner)return reply('Somente donos cadastrados podem configurar a API.');
  const keys=require('../integrations/bronxys/key'),args=ctx.args||[],action=String(args[0]||'status').toLowerCase();
- if(action==='status'&&args.length<=1)return reply(`*Chave:* ${keys.getKey()?'configurada':'não configurada'}.\n*Provedor:* api.bronxyshost.com.br\n*Versão instalada:* ${mono(require('../../package.json').version)}\n*Origem:* ${process.env.BRONXYS_API_KEY?.trim()?'variável de ambiente':keys.getKey()?'arquivo privado':'ausente'}\n${keys.getKey()?'O play usará a API Bronxys.':'O play está usando o baixador sem API.'}\nO status local não consulta nem consome a API.\n> Use no privado: ${command(config.get('PREFIX') + 'apibronxys chave SUA_CHAVE')}.`);
+ if(action==='status'&&args.length<=1)return reply(`*Chave:* ${keys.getKey()?'configurada':'não configurada'}.\n*Provedor:* api.bronxyshost.com.br\n*Versão instalada:* ${mono(require('../../package.json').version)}\n*Origem:* ${process.env.BRONXYS_API_KEY?.trim()?'variável de ambiente':keys.getKey()?'arquivo privado':'ausente'}${saved(keys)}\n${keys.getKey()?'O play usará a API Bronxys.':'O play está usando o baixador sem API.'}\nO status local não consulta nem consome a API.\n> Use no privado: ${command(config.get('PREFIX') + 'apibronxys chave SUA_CHAVE')}.`);
  if(action==='testar'&&args.length===1){
   if(!keys.getKey())return reply('A chave não está configurada nesta instalação. Cadastre-a no privado com apibronxys chave SUA_CHAVE.');
   try {

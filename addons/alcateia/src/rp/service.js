@@ -58,7 +58,9 @@ export function dispatchRP(game, request, { now, rng }) {
       }
       page = args[1] || 1;
     } else if (args.length > 1) throw new GameError('Use !rploja [categoria] [página].');
-    const items = category ? RP_ITEMS.filter(item => RP_SHOP_CATEGORIES[category].includes(item.type)) : RP_ITEMS;
+    // Materiais da floresta e itens fabricados ficam fora da vitrine (sale: false): vêm da floresta, da oficina e do !mercado.
+    const forSale = RP_ITEMS.filter(item => item.sale !== false);
+    const items = category ? forSale.filter(item => RP_SHOP_CATEGORIES[category].includes(item.type)) : forSale;
     const paging = paginate(items, page);
     return { type: 'rp-shop', items: paging.selected, category, categories: Object.keys(RP_SHOP_CATEGORIES), page: paging.page, totalPages: paging.totalPages };
   }

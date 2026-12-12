@@ -13,7 +13,7 @@ function statusCode(value) {
 // Error-level messages written by the Baileys version in package-lock.json (fixed strings
 // from its source code). Only these go to the private log files, so an unknown failure can
 // still be identified later; any other text is dropped because it could carry private data.
-// test/whatsapp-diagnostics.test.js compares this list with the installed library.
+// test/conexao.test.js (bloco de diagnóstico) compares this list with the installed library.
 const LIBRARY_MESSAGES = new Map([
   'Failed to check/upload pre-keys during initialization', 'Failed to create own LID session', 'Failed to decode plaintext newsletter message',
   'Failed to encrypt for recipient', 'Failed to send retry', 'Failed to upload pre-keys to server', 'error in handling call', 'error in handling message',

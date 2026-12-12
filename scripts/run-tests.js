@@ -20,7 +20,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const { privatePaths } = require('../src/utils/safe-os');
 
 const ROOT = path.resolve(__dirname, '..');
 const GUARD = './test/support/stdout-guard.js';
@@ -62,9 +63,12 @@ function readCgroup() {
 }
 
 // ── mensagens seguras (sem caminhos da máquina, sem segredos) ──
+// os.homedir() lança erro sem HOME e sem entrada no /etc/passwd (contêiner com uid numérico): por isso o helper seguro. Antes, isso
+// derrubava o reporter antes de registrar a falha e o relatório saía sem o teste que reprovou.
 function clean(text, root = process.cwd()) {
-  return String(text ?? '').split('\n').map(line => line.trim()).filter(Boolean).slice(0, 3).join(' ⏎ ')
-    .split(root).join('<raiz>').split(os.homedir()).join('~').split(os.tmpdir()).join('<tmp>')
+  let line = String(text ?? '').split('\n').map(item => item.trim()).filter(Boolean).slice(0, 3).join(' ⏎ ');
+  for (const [from, to] of privatePaths(root)) line = line.split(from).join(to);
+  return line
     .replace(/((?:key|token|secret|senha|password|authorization)\s*[=:]\s*)\S+/gi, '$1***')
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 300);
 }
@@ -180,9 +184,16 @@ function runSuite({ root = ROOT, env = process.env, files = collectFiles(root), 
 }
 
 // ── execução "como o atualizador": só os arquivos gerenciados, numa pasta nova ──
+// A pasta de preparo fica onde o atualizador a cria: <instalação>/updates/stage-*. Na hospedagem a instalação costuma ser uma cópia
+// git (Git Clone), então há um .git ACIMA da pasta de preparo. O modo preparado imita isso: um teste que chamava `git ls-files`
+// passava no CI (sem .git acima) e reprovava na Bronxys ("testes críticos"), porque o git achava o .git da instalação e devolvia 0 arquivos.
 function stageFromTree(root = ROOT) {
   const { managedPath } = require('../src/updater/source');
-  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-staged-'));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-staged-'));
+  const stage = path.join(base, 'updates', 'stage-ci');
+  fs.mkdirSync(stage, { recursive: true });
+  let gitParent = false;
+  try { gitParent = spawnSync('git', ['init', '-q', base], { stdio: 'ignore' }).status === 0; } catch { /* sem git: segue sem a cópia git */ }
   const skip = new Set(['node_modules', '.git', 'data', 'sessions', 'auth', 'storage', 'logs', 'backups', 'updates']);
   const copied = [];
   (function walk(directory) {
@@ -197,19 +208,19 @@ function stageFromTree(root = ROOT) {
     }
   })('');
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(stage, 'node_modules'), 'dir');
-  return { stage, copied };
+  return { stage, base, copied, gitParent };
 }
 
 function stagedEnvironment(source = process.env) { const env = { ...source }; delete env.CI; return env; }
 
 async function main(argv = process.argv.slice(2)) {
   if (argv.includes('--staged')) {
-    const { stage, copied } = stageFromTree();
-    console.log(`📦 Simulando o atualizador: ${copied.length} arquivos gerenciados copiados para uma pasta nova.`);
+    const { stage, base, copied, gitParent } = stageFromTree();
+    console.log(`📦 Simulando o atualizador: ${copied.length} arquivos gerenciados copiados para updates/stage-ci${gitParent ? ', dentro de uma cópia git (como a instalação na hospedagem)' : ''}.`);
     // O servidor não define CI; sem isso os testes que dependem de arquivos fora do que o atualizador instala (docs/, .github/)
     // têm de se virar sozinhos, que é exatamente o que este modo existe para provar.
     try { return (await runSuite({ root: stage, env: stagedEnvironment() })).exitCode; }
-    finally { fs.rmSync(stage, { recursive: true, force: true }); }
+    finally { fs.rmSync(base, { recursive: true, force: true }); }
   }
   return (await runSuite()).exitCode;
 }

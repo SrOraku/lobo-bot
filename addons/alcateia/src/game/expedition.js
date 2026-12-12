@@ -65,6 +65,8 @@ function finish(e, game, now) {
   }
   e.phase = 'done';
   e.summary = lines;
+  // Quem jogou pelo menos um turno concluiu a expedição (missão semanal), com ou sem vitória.
+  return e.members.filter(m => m.turns && !game.players[m.jid]?.banned).map(m => m.jid);
 }
 // The scouting report and the actual move use the same terrain, role and relic rules.
 function outcome(e, player, m, choice, item) {
@@ -151,7 +153,10 @@ export function expedition(game, player, request, now, rng) {
     if (a !== e.id + '-' + (e.round + 1)) throw new GameError('Esta escolha pertence a outra etapa. Consulte !expedicao status.');
     if (m !== current(e) && now < e.turnAt + TURN) throw new GameError('Aguarde a sua vez.');
     decide(e, player, m, b, c, now);
-    if (!e.vigor || e.round === e.route.length) finish(e, game, now);
+    if (!e.vigor || e.round === e.route.length) {
+      const members = finish(e, game, now);
+      return { ...report(status(e, game, now)), completed: { id: e.id, members } };
+    }
   } else throw new GameError('Ação indisponível. Consulte !expedicao status. Só o líder inicia.');
   return report(status(e, game, now));
 }

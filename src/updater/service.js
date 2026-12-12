@@ -8,6 +8,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const semver = require('semver');
 const { githubSnapshot, remoteHead, managedPath, ROOT_FILES, ROOT_DIRS } = require('./source');
+const { privatePaths } = require('../utils/safe-os');
 const execute = promisify(execFile);
 const MiB = 1024 * 1024;
 const MAX_UPDATE_BYTES = 96 * MiB;      // soma dos arquivos baixados (o limite antigo, 15 MiB, travava o crescimento do projeto)
@@ -26,7 +27,7 @@ const shortSha = sha => /^[a-f0-9]{40}$/.test(sha || '') ? sha.slice(0, 7) : nul
 // Texto de diagnóstico seguro: uma linha, sem caminhos da máquina, sem segredos, sem controle.
 function safeText(value, root = DEFAULT_ROOT) {
   let text = String(value ?? '').split('\n')[0];
-  for (const [from, to] of [[root, '<raiz>'], [os.homedir(), '~'], [os.tmpdir(), '<tmp>']]) if (from && from.length > 1) text = text.split(from).join(to);
+  for (const [from, to] of privatePaths(root)) text = text.split(from).join(to);
   return text.replace(/((?:key|token|secret|senha|password|authorization)\s*[=:]\s*)\S+/gi, '$1***').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 200);
 }
 
@@ -70,7 +71,11 @@ function describeFailure(error, stage, testReport = null) {
   else if (stage === 'instalação de dependências') reason = 'O npm não conseguiu instalar as dependências. Consulte o erro npm no console da hospedagem.';
   else if (stage === 'verificação de inicialização') reason = 'A versão preparada falhou na verificação de inicialização; ela não foi aplicada.';
   const tests = failedTests(stage, error, testReport);
-  return { stage, code: code || (status ? 'HTTP_' + status : testCode || 'UPDATE_FAILED'), reason,
+  const finalCode = code || (status ? 'HTTP_' + status : testCode || 'UPDATE_FAILED');
+  // Erro sem código conhecido: sem isto só sobra "Não consegui concluir esta etapa". Vai a primeira linha da mensagem do erro, já
+  // filtrada (sem caminhos da máquina nem segredos, até 200 caracteres). Nunca stderr/stdout, e nunca nos testes críticos.
+  const detail = finalCode === 'UPDATE_FAILED' && !inTests ? safeText(error.message).trim() : '';
+  return { stage, code: finalCode, reason, ...(detail ? { detail } : {}),
     ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {}),
     ...(managedPath(error.updateFile) ? { file: error.updateFile } : {}),
     ...(tests.length ? { tests } : {}),
@@ -311,7 +316,7 @@ class UpdateService {
       await atomicWrite(path.join(this.directory, 'last-error.json'), JSON.stringify({ ...diagnostic, at: new Date().toISOString() }), 0o600).catch(() => {});
       if (error instanceof UpdateError) throw error;
       const first = diagnostic.testDetails?.[0];
-      throw new UpdateError(`Etapa: ${diagnostic.stage}. Código: ${diagnostic.code}.${diagnostic.file ? ` Arquivo: ${diagnostic.file}.` : ''}${diagnostic.tests ? ` Testes que falharam: ${diagnostic.tests.join(', ')}.` : ''}${first ? ` Primeiro erro: ${first.file}${first.line ? ':' + first.line : ''}${first.name ? ' › ' + first.name : ''} — ${first.message}.` : ''} ${diagnostic.reason} Os arquivos anteriores foram preservados.`, diagnostic.code);
+      throw new UpdateError(`Etapa: ${diagnostic.stage}. Código: ${diagnostic.code}.${diagnostic.detail ? ` Detalhe: ${diagnostic.detail.replace(/[.\s]+$/, '')}.` : ''}${diagnostic.file ? ` Arquivo: ${diagnostic.file}.` : ''}${diagnostic.tests ? ` Testes que falharam: ${diagnostic.tests.join(', ')}.` : ''}${first ? ` Primeiro erro: ${first.file}${first.line ? ':' + first.line : ''}${first.name ? ' › ' + first.name : ''} — ${first.message}.` : ''} ${diagnostic.reason} Os arquivos anteriores foram preservados.`, diagnostic.code);
     } finally {
       if (outcome) await this._report({ action, startedAt, installedBefore, target: sha, files: files?.length ?? null, bytes: totalBytes, timeline, outcome });
       if (stage) await fs.rm(stage, { recursive: true, force: true }).catch(() => {});
@@ -326,16 +331,17 @@ class UpdateService {
     return this.run(command === 'npm' && process.platform === 'win32' ? 'npm.cmd' : command, args,
       { cwd, env: { ...childEnvironment(), ...env }, shell: false, encoding: 'utf8', timeout, maxBuffer });
   }
-  // Relatório persistente da tentativa (última + histórico). Nada aqui contém segredos, caminhos da máquina ou texto bruto de erro.
+  // Relatório persistente da tentativa (última + histórico). Nada aqui contém segredos, caminhos da máquina ou texto bruto de erro
+  // (o `detail` é a primeira linha da mensagem do erro, filtrada por safeText).
   async _report({ action, startedAt, installedBefore, target, files, bytes, timeline, outcome }) {
     try {
-      const { ok, stage, code, reason, tests, testDetails: details, testsUnfinished, testRun, file, httpStatus } = outcome;
+      const { ok, stage, code, reason, detail, tests, testDetails: details, testsUnfinished, testRun, file, httpStatus } = outcome;
       const constrained = (() => { try { const value = process.constrainedMemory?.(); return value > 0 && value < 2 ** 50 ? value : null; } catch { return null; } })();
       const report = { at: new Date().toISOString(), action, ok, durationMs: Date.now() - startedAt, installedBefore: shortSha(installedBefore), target: shortSha(target),
         files, bytes, timeline, node: this.nodeVersion, platform: `${process.platform}-${process.arch}`,
         memoryMb: Math.round(Math.min(os.totalmem(), constrained || Infinity) / MiB),
         ...(ok ? { reuseDependencies: outcome.reuseDependencies, integrity: outcome.integrity, backup: outcome.backup }
-          : { stage, code, reason, ...(file ? { file } : {}), ...(httpStatus ? { httpStatus } : {}), ...(tests ? { tests } : {}), ...(details ? { testDetails: details } : {}), ...(testsUnfinished ? { testsUnfinished } : {}), ...(testRun ? { testRun } : {}) }) };
+          : { stage, code, reason, ...(detail ? { detail } : {}), ...(file ? { file } : {}), ...(httpStatus ? { httpStatus } : {}), ...(tests ? { tests } : {}), ...(details ? { testDetails: details } : {}), ...(testsUnfinished ? { testsUnfinished } : {}), ...(testRun ? { testRun } : {}) }) };
       await atomicWrite(path.join(this.directory, 'last-report.json'), JSON.stringify(report, null, 2) + '\n', 0o600);
       const history = path.join(this.directory, 'history.jsonl');
       const previous = (await fs.readFile(history, 'utf8').catch(() => '')).split('\n').filter(Boolean).slice(-49);

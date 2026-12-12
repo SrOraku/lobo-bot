@@ -99,7 +99,7 @@ test('quem marca outra pessoa continua duelando com ela (o fantasma é só o pad
   assert.equal(f.inChat(CHAT, () => f.db.getUser(f.identity.JID)), undefined, 'sem uso, o fantasma nem precisa existir');
 });
 
-test('prêmio contra o fantasma é pequeno e ele nunca leva moedas de ninguém', async t => {
+test('vencer Grim paga o prêmio pequeno; perder ao atacá-lo desconta no máximo 50 moedas', async t => {
   const f = install(t);
   f.player(ANA, 'Ana', { gold: 1000 });
   f.inChat(CHAT, () => { f.ghost.ensure(); f.db.updateWolvesAlive(f.identity.JID, 1); });
@@ -108,14 +108,15 @@ test('prêmio contra o fantasma é pequeno e ele nunca leva moedas de ninguém',
   assert.ok(gain >= f.identity.PRIZE.min && gain < f.identity.PRIZE.min + f.identity.PRIZE.spread, `prêmio ${gain}`);
   assert.match(f.text(), /Vitória de @5511900000001/);
 
-  // Ana (1 lobo) perde para o fantasma inteiro: nenhuma moeda sai dela e o fantasma não ganha carteira
+  // Com um lobo contra a matilha inteira, Ana perde como atacante.
   f.resetCooldowns(); f.clear();
   f.inChat(CHAT, () => { f.db.updateWolvesAlive(f.identity.JID, 100); f.db.updateWolvesAlive(ANA, 1); });
   const before = f.inChat(CHAT, () => f.db.getUser(ANA).gold);
   await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA)));
   assert.match(f.text(), /Defesa vitoriosa de 👻 Grim/);
-  assert.match(f.text(), /não leva moedas/);
-  assert.equal(f.inChat(CHAT, () => f.db.getUser(ANA).gold), before);
+  assert.equal(f.inChat(CHAT, () => f.db.getUser(ANA).gold), before - 50);
+  const loss = f.inChat(CHAT, () => f.db.db.prepare('SELECT amount FROM gold_transactions WHERE from_jid=?').all(ANA));
+  assert.deepEqual(loss, [{ amount: 50 }]);
   assert.equal(f.inChat(CHAT, () => f.db.getUser(f.identity.JID).gold), 0);
   const paid = f.inChat(CHAT, () => f.db.db.prepare("SELECT COUNT(*) n FROM gold_transactions WHERE to_jid=?").get(f.identity.JID).n);
   assert.equal(paid, 0);
@@ -226,15 +227,60 @@ test('incursão respeita escudo, grupo desligado e falta de alvo', async t => {
   assert.equal((await f.ghost.raid(f.sock, CHAT, { now: 5_000_000 })).ok, true);
 });
 
-test('o ataque do fantasma nunca tira moedas do jogador', async t => {
+test('perder ao defender uma incursão de Grim desconta 5% do saldo neste grupo', async t => {
   const f = install(t);
-  f.player(ANA, 'Ana', { gold: 800, wolves: f.ghost.MIN_TARGET_WOLVES });   // fraca: o fantasma vence quase sempre
+  f.player(ANA, 'Ana', { gold: 801, wolves: f.ghost.MIN_TARGET_WOLVES });
+  f.player(ANA, 'Ana', { gold: 100, chat: OTHER_CHAT });
   f.active(ANA);
   f.inChat(CHAT, () => { f.ghost.ensure(); f.db.updateWolvesAlive(f.identity.JID, 100); });
   const result = await f.ghost.raid(f.sock, CHAT, { now: 9_000_000 });
   assert.equal(result.ok, true);
-  assert.ok(f.inChat(CHAT, () => f.db.getUser(ANA).gold) >= 800, 'nunca perde moedas para o fantasma');
+  assert.equal(f.inChat(CHAT, () => f.db.getUser(ANA).gold), 760);
+  assert.equal(f.inChat(OTHER_CHAT, () => f.db.getUser(ANA).gold), 100);
   assert.equal(f.inChat(CHAT, () => f.db.getUser(f.identity.JID).gold), 0, 'o fantasma não acumula carteira');
+});
+
+test('em duelos PvP quem perde como atacante ou defensor paga metade do prêmio uma vez', async t => {
+  const f = install(t);
+  for (const attackerWins of [true, false]) {
+    f.resetCooldowns();
+    f.player(ANA, 'Ana', { wolves: attackerWins ? 100 : 1, gold: 500 });
+    f.player(BETO, 'Beto', { wolves: attackerWins ? 1 : 100, gold: 500 });
+    const winner = attackerWins ? ANA : BETO, loser = attackerWins ? BETO : ANA;
+    const msg = f.msg('!atacar');
+    const battle = () => f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA, [BETO.split('@')[0]], { msg })));
+    const wallet = jid => f.inChat(CHAT, () => f.db.getUser(jid).gold);
+    const historyCount = () => f.inChat(CHAT, () => f.db.db.prepare('SELECT COUNT(*) AS n FROM battle_log').get().n);
+    const before = historyCount();
+    await battle();
+    const prize = wallet(winner) - 500;
+    assert.ok(attackerWins ? prize >= 50 && prize < 100 : prize >= 30 && prize < 60);
+    const afterLoss = 500 - Math.floor(prize / 2);
+    assert.equal(wallet(loser), afterLoss);
+    assert.equal(historyCount(), before + 1);
+
+    // Reentrega mesmo após expirar o cooldown e recuperar os lobos.
+    f.resetCooldowns();
+    f.inChat(CHAT, () => f.db.updateWolvesAlive(loser, 1));
+    await battle();
+    assert.equal(wallet(winner), 500 + prize);
+    assert.equal(wallet(loser), afterLoss);
+    assert.equal(historyCount(), before + 1);
+  }
+});
+
+test('derrotas contra Grim respeitam carteira vazia e escudo econômico ativo', async t => {
+  const f = install(t);
+  f.active(ANA);
+  for (const gold of [0, 400]) {
+    f.player(ANA, 'Ana', { wolves: f.ghost.MIN_TARGET_WOLVES, gold });
+    if (gold) f.db.db.prepare('INSERT INTO user_effects VALUES(?,?,?,?,?,?)').run(CHAT, ANA, 'economicShield', 1, Date.now(), Date.now() + 60_000);
+    f.resetCooldowns();
+    f.inChat(CHAT, () => { f.ghost.ensure(); f.db.updateWolvesAlive(f.identity.JID, 100); });
+    assert.equal((await f.ghost.raid(f.sock, CHAT, { now: 10_000_000 + gold * 1000 })).ok, true);
+    assert.equal(f.inChat(CHAT, () => f.db.getUser(ANA).gold), gold);
+    assert.deepEqual(f.inChat(CHAT, () => f.db.db.prepare('SELECT amount FROM gold_transactions WHERE from_jid=?').all(ANA)), []);
+  }
 });
 
 test('cada grupo tem o seu próprio fantasma (isolamento por grupo)', async t => {
@@ -242,8 +288,11 @@ test('cada grupo tem o seu próprio fantasma (isolamento por grupo)', async t =>
   f.player(ANA, 'Ana');
   f.player(BETO, 'Beto', { chat: OTHER_CHAT });
   await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA)));
-  const a = f.inChat(CHAT, () => f.db.getStrategy(f.identity.JID));
-  assert.equal(a.total_attacks + f.inChat(CHAT, () => f.db.getUser(f.identity.JID).battles) > 0, true);
+  // A batalha pode terminar em empate (sem vencedor): então nenhum contador do fantasma sobe. O que vale em
+  // qualquer desfecho é o registro da batalha e a existência do fantasma neste grupo.
+  const fought = f.inChat(CHAT, () => f.db.db.prepare('SELECT COUNT(*) n FROM battle_log WHERE defender=? AND group_id=?').get(f.identity.JID, CHAT).n);
+  assert.equal(fought, 1, 'a batalha foi registrada neste grupo');
+  assert.ok(f.inChat(CHAT, () => f.db.getUser(f.identity.JID)), 'o fantasma existe neste grupo');
   assert.equal(f.inChat(OTHER_CHAT, () => f.db.getUser(f.identity.JID)), undefined, 'o outro grupo não foi tocado');
   await f.inChat(OTHER_CHAT, () => f.stats.perfil(f.sock, f.ctx(BETO, ['grim'], { jid: OTHER_CHAT })));
   const b = f.inChat(OTHER_CHAT, () => f.db.getStrategy(f.identity.JID));

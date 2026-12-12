@@ -196,8 +196,11 @@ test('executor: teste travado é encerrado no prazo e apontado pelo nome', { tim
 });
 
 test('executor: a pasta de preparo só tem os arquivos que o atualizador instala', () => {
-  const { stage, copied } = runner.stageFromTree();
+  const { stage, base, copied, gitParent } = runner.stageFromTree();
   try {
+    // mesmo desenho do atualizador (<instalação>/updates/stage-*), dentro de uma cópia git como na hospedagem
+    assert.equal(path.relative(base, stage), path.join('updates', 'stage-ci'));
+    if (gitParent) assert.ok(fs.existsSync(path.join(base, '.git')), 'a instalação na hospedagem é uma cópia git');
     assert.ok(copied.includes('package.json') && copied.includes('scripts/run-tests.js') && copied.includes('src/updater/service.js'));
     assert.ok(!fs.existsSync(path.join(stage, 'docs')), 'docs/ não é instalado pelo atualizador');
     assert.ok(!fs.existsSync(path.join(stage, '.github')));
@@ -207,5 +210,45 @@ test('executor: a pasta de preparo só tem os arquivos que o atualizador instala
     const env = runner.stagedEnvironment({ CI: 'true', PATH: '/bin' });
     assert.deepEqual(env, { PATH: '/bin' }, 'o servidor não define CI: o modo preparado também não');
     assert.equal(runner.testEnvironment(env).CI, undefined);
-  } finally { fs.rmSync(stage, { recursive: true, force: true }); }
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+// Regressão da falha na hospedagem: em contêiner com uid numérico não há HOME nem entrada no /etc/passwd e os.homedir() LANÇA
+// erro (uv_os_homedir ENOENT). O reporter chamava os.homedir() ao limpar a mensagem e morria antes de gravar a falha: o relatório
+// saía sem o teste que reprovou ("Cannot read properties of undefined (reading 'name')" no teste acima, só no servidor).
+const NO_HOMEDIR = "require('node:os').homedir = () => { const e = new Error('A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)'); e.code = 'ERR_SYSTEM_ERROR'; throw e; };";
+
+test('executor: sem HOME e sem usuário no passwd (os.homedir lança erro), a falha continua apontada no relatório', async () => {
+  const root = sandbox({
+    'a.test.js': "const t = require('node:test'); const assert = require('node:assert'); t('conta errada', () => assert.equal(1 + 1, 3)); t('conta certa', () => {});",
+    'b.test.js': "require('node:fs').readFileSync('/nao/existe/docs.md');",
+  });
+  const preload = path.join(root, 'test', 'no-homedir.preload.js');
+  fs.writeFileSync(preload, NO_HOMEDIR);
+  const out = capture();
+  const { report, exitCode } = await runner.runSuite({ root, env: { PATH: process.env.PATH, NODE_OPTIONS: `--require ${preload}` }, files: ['test/a.test.js', 'test/b.test.js'], concurrency: 2, reportFile: null, out: out.stream, stdio: 'ignore' });
+  assert.notEqual(exitCode, 0); assert.equal(report.ok, false);
+  const byFile = Object.fromEntries(report.failed.map(item => [item.file, item]));
+  assert.ok(byFile['test/a.test.js'], `o teste que reprovou tem de aparecer no relatório (veio: ${Object.keys(byFile).join(', ') || 'nada'})`);
+  assert.equal(byFile['test/a.test.js'].name, 'conta errada');
+  assert.match(byFile['test/b.test.js'].message, /ENOENT/);
+  assert.match(out.text(), /✖ test\/a\.test\.js:\d+ › conta errada/);
+});
+
+test('executor e atualizador: esconder caminhos nunca falha, nem sem diretório casa nem com "/" como diretório casa', () => {
+  const os = require('node:os'), original = os.homedir;
+  const { privatePaths, homeDir } = require('../src/utils/safe-os');
+  const { safeText } = require('../src/updater/service');
+  try {
+    os.homedir = () => { throw Object.assign(new Error('uv_os_homedir returned ENOENT'), { code: 'ERR_SYSTEM_ERROR' }); };
+    assert.equal(homeDir(), '');
+    assert.deepEqual(privatePaths('/srv/bot').map(([from]) => from).filter(from => from === '/srv/bot'), ['/srv/bot']);
+    assert.equal(runner.clean('falhou em /srv/bot/x', '/srv/bot'), 'falhou em <raiz>/x');
+    assert.equal(safeText('falhou em /srv/bot/x token=abc', '/srv/bot'), 'falhou em <raiz>/x token=***');
+    os.homedir = () => '/';
+    assert.equal(runner.clean('a/b/c', '/srv/bot'), 'a/b/c', 'um "/" sozinho não pode virar "~" no texto inteiro');
+    assert.equal(safeText('a/b/c', '/srv/bot'), 'a/b/c');
+    os.homedir = () => { throw new Error('qualquer coisa'); };
+    assert.ok(privatePaths('').every(([from]) => from.length > 1), 'caminho vazio é ignorado');
+  } finally { os.homedir = original; }
 });
