@@ -146,7 +146,8 @@ function categoryOf(command) {
   if (command.minLevel === 3) return 'dono';
   for (const [category, names] of Object.entries(GROUPS))
     if (names.split(' ').includes(command.name)) return category;
-  if (command.minLevel > 0) return 'adm';
+  // Comandos de administrador ficam no !menu adm; os que declaram LOBO SECURITY ficam no !menu seguranca.
+  if (command.minLevel > 0) return String(command.category || '').toLowerCase() === 'seguranca' ? 'seguranca' : 'adm';
   const declared = String(command.category || '').toLowerCase();
   const category = CATEGORY_ALIASES[declared] || declared;
   return CATEGORIES[category] ? category : 'util';

@@ -15,7 +15,7 @@ const CONFIRM_TTL_MS = 90_000;
 const MAX_PENDING = 20;
 const MAX_FEATURES_PER_CHANGE = 20;
 const LIST_LIMIT = 500;
-const MODE_OPTIONS = { antilink: 'antilink_mode', antilinkgrupo: 'antilinkgrupo_mode', antilinkexterno: 'antilinkexterno_mode' };
+const MODE_OPTIONS = { antilink: 'antilink_mode', antilinkgrupo: 'antilinkgrupo_mode', antilinkexterno: 'antilinkexterno_mode', antipalavrao: 'antipalavrao_mode' };
 const MODES = ['delete', 'warn', 'kick'];
 const VIA = '#painel';   // marca o registro de auditoria das ações feitas pelo painel (o WhatsApp grava só o número)
 

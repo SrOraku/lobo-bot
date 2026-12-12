@@ -33,7 +33,7 @@ function createManager(store, {security} = {}) {
     groupId(jid);
     if (typeof enabled !== 'boolean') throw Error('Estado de ativação inválido.');
     for (const [key, value] of Object.entries(options)) {
-      if (['antilink_mode', 'antilinkgrupo_mode', 'antilinkexterno_mode'].includes(key)) {
+      if (['antilink_mode', 'antilinkgrupo_mode', 'antilinkexterno_mode', 'antipalavrao_mode'].includes(key)) {
         if (!['delete', 'warn', 'kick'].includes(value)) throw Error('Modo de moderação inválido.');
       } else if (key !== 'inactivity_days') throw Error('Opção de ativação desconhecida.');
     }

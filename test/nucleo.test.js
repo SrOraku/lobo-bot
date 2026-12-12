@@ -85,3 +85,250 @@ test('setores lista todas as categorias como informação sem controles on/off',
   assert.ok(texts[0].includes('não possuem botão de desligar'));
 });
 }
+
+// ── test/license-hub-client.test.js ──
+{
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const CLIENT_PATH = require.resolve('../src/licensing/licenseClient');
+
+function loadFreshClient() {
+  delete require.cache[CLIENT_PATH];
+  return require('../src/licensing/licenseClient');
+}
+
+test('license client requires HTTPS when configured', () => {
+  const oldUrl = process.env.LOBO_API_URL;
+  const oldKey = process.env.LOBO_LICENSE_KEY;
+  try {
+    process.env.LOBO_API_URL = 'http://example.com/api';
+    process.env.LOBO_LICENSE_KEY = 'LOBO-TEST';
+    const client = loadFreshClient();
+    assert.throws(() => client.validateConfig(), { code: 'LOBO_LICENSE_HTTPS_REQUIRED' });
+  } finally {
+    if (oldUrl === undefined) delete process.env.LOBO_API_URL; else process.env.LOBO_API_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.LOBO_LICENSE_KEY; else process.env.LOBO_LICENSE_KEY = oldKey;
+    delete require.cache[CLIENT_PATH];
+  }
+});
+
+test('licensing remains opt-in when environment variables are absent', () => {
+  const oldUrl = process.env.LOBO_API_URL;
+  const oldKey = process.env.LOBO_LICENSE_KEY;
+  try {
+    delete process.env.LOBO_API_URL;
+    delete process.env.LOBO_LICENSE_KEY;
+    const client = loadFreshClient();
+    assert.equal(client.configured(), false);
+    assert.deepEqual(client.validateConfig(), false);
+  } finally {
+    if (oldUrl !== undefined) process.env.LOBO_API_URL = oldUrl;
+    if (oldKey !== undefined) process.env.LOBO_LICENSE_KEY = oldKey;
+    delete require.cache[CLIENT_PATH];
+  }
+});
+}
+
+// ── test/update-start-script.test.js ──
+{
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {boot}=require('../scripts/update-and-start');
+const logger={log(){},warn(){}};
+function options(extra={}) {const calls=[];return {calls,args:{recover:()=>calls.push('recover'),prepare:()=>{calls.push('prepare');return true;},check:async()=>({sha:'test'}),update:async()=>calls.push('update'),start:()=>calls.push('start'),log:logger,nodeVersion:'22.23.3',...extra}};}
+test('launcher recovers, prepares, updates and starts supervisor in order',async()=>{const f=options();assert.deepEqual(await boot(f.args),{updated:true,started:true});assert.deepEqual(f.calls,['recover','prepare','update','start']);});
+test('up-to-date code does not download again',async()=>{const f=options({check:async()=>null});await boot(f.args);assert.deepEqual(f.calls,['recover','prepare','start']);});
+test('network failure starts preserved local version after recovery',async()=>{const f=options({check:async()=>{throw Error('network');}});assert.equal((await boot(f.args)).updated,false);assert.deepEqual(f.calls,['recover','prepare','recover','start']);});
+test('unsafe updater state never starts runtime',async()=>{for(const code of ['BUSY','STALE_LOCK','ROLLBACK_FAILED','LOCK_INVALID','LOCK_UNSAFE','LOCK_LOST']){const f=options({update:async()=>{throw Object.assign(Error('failed'),{code});}});await assert.rejects(boot(f.args),error=>error.code===code);assert.ok(!f.calls.includes('start'));}});
+
+test('launcher automatically recovers an abandoned lock even when GitHub is unavailable', async t => {
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'lobo-launch-stale-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(root,'updates'));fs.mkdirSync(path.join(root,'sessions'));fs.mkdirSync(path.join(root,'data'));
+ fs.writeFileSync(path.join(root,'sessions/creds.json'),'private-session');fs.writeFileSync(path.join(root,'data/lobo.db'),'private-db');
+ const child=require('node:child_process').spawnSync(process.execPath,['-e','']);assert.equal(child.status,0);
+ fs.writeFileSync(path.join(root,'updates/update.lock'),JSON.stringify({pid:child.pid,at:1}));
+ const f=options({recover:()=>require('../src/updater/recovery').recover(root),check:async()=>{throw Error('offline');}});
+ assert.deepEqual(await boot(f.args),{updated:false,started:true});assert.ok(f.calls.includes('start'));
+ assert.equal(fs.readFileSync(path.join(root,'sessions/creds.json'),'utf8'),'private-session');
+ assert.equal(fs.readFileSync(path.join(root,'data/lobo.db'),'utf8'),'private-db');
+ assert.equal(fs.existsSync(path.join(root,'updates/update.lock')),false);
+});
+test('failed recovery, dependencies or incompatible Node prevents startup',async()=>{for(const extra of [{recover:()=>{throw Error('RECOVERY_HASH_MISMATCH');}},{prepare:()=>false},{nodeVersion:'20.0.0'}]){const f=options(extra);await assert.rejects(boot(f.args));assert.ok(!f.calls.includes('start'));}});
+test('partial protected backup is reported before starting preserved session',async()=>{
+ const warnings=[];const f=options({update:async()=>({protectedBackup:{complete:false,links:1}}),log:{log(){},warn:message=>warnings.push(message)}});
+ assert.equal((await boot(f.args)).updated,true);assert.ok(f.calls.includes('start'));
+ assert.equal(warnings.length,1);assert.match(warnings[0],/Backup parcial/);
+});
+
+for (const sameCommit of [false, true]) test(`fixed version startup ${sameCommit ? 'skips identical commit' : 'detects new commit with the same version'}`, async t => {
+ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+ const releaseRoot=await fs.mkdtemp(path.join(os.tmpdir(),'lobo-fixed-version-'));
+ t.after(()=>fs.rm(releaseRoot,{recursive:true,force:true}));
+ await fs.mkdir(path.join(releaseRoot,'updates'));
+ const available={sha:'a'.repeat(40),version:'1.0.0',files:[]};
+ await fs.writeFile(path.join(releaseRoot,'package.json'),JSON.stringify({version:'1.0.0'}));
+ await fs.writeFile(path.join(releaseRoot,'updates/state.json'),JSON.stringify({version:'1.0.0',sha:sameCommit?available.sha:'b'.repeat(40)}));
+ const snapshot=await require('../scripts/update-and-start').checkRelease({releaseRoot,snapshotSource:async()=>available});
+ assert.equal(snapshot,sameCommit?null:available);
+});
+
+test('o aviso de atualização indisponível diz o motivo, inclusive o limite do GitHub com a hora de liberação', async () => {
+  const run = async extra => { const warnings = []; const f = options({ ...extra, log: { log() {}, warn: message => warnings.push(message) } }); const result = await boot(f.args); return { warnings, calls: f.calls, result }; };
+  const limited = await run({ check: async () => { throw Object.assign(new Error('Limite de consultas do GitHub atingido.'), { code: 'GITHUB_RATE_LIMIT', response: { status: 403 }, resetAt: Date.parse('2026-11-19T19:05:00Z') }); } });
+  assert.equal(limited.result.started, true);
+  assert.match(limited.warnings[0], /^⚠️ Atualização indisponível \(GITHUB_RATE_LIMIT\)\. O GitHub limitou as consultas deste servidor .*depois das 16:05 \(Brasília\)\. Iniciando a versão local preservada\./);
+  const offline = await run({ check: async () => { throw Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' }); } });
+  assert.match(offline.warnings[0], /\(ENOTFOUND\)\. Falha de rede/);
+  assert.deepEqual(offline.calls, ['recover', 'prepare', 'recover', 'start']);
+});
+}
+
+// ── test/update-recovery.test.js ──
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { recover, write } = require('../src/updater/recovery');
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-recovery-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const old = 'old code';
+  write(path.join(root, 'updates/backup-test/src/example.js'), old);
+  write(path.join(root, 'src/example.js'), 'partial new code');
+  write(path.join(root, '.env'), 'private');
+  const journal = { backup: 'backup-test', reuseDependencies: true, previous: { version: '1.0.0' }, saved: [{ name: 'src/example.js', present: true, mode: 0o644, sha256: createHash('sha256').update(old).digest('hex') }] };
+  write(path.join(root, 'updates/apply-journal.json'), JSON.stringify(journal));
+  return { root, journal };
+}
+test('interrupted multi-file apply recovers before boot, preserves user data and is idempotent', t => {
+  const { root } = fixture(t);
+  assert.equal(recover(root), true);
+  assert.equal(fs.readFileSync(path.join(root, 'src/example.js'), 'utf8'), 'old code');
+  assert.equal(fs.readFileSync(path.join(root, '.env'), 'utf8'), 'private');
+  assert.equal(recover(root), false);
+});
+test('corrupt backup fails closed before changing live code', t => {
+  const { root } = fixture(t);
+  write(path.join(root, 'updates/backup-test/src/example.js'), 'corrupt');
+  assert.throws(() => recover(root), /HASH_MISMATCH/);
+  assert.equal(fs.readFileSync(path.join(root, 'src/example.js'), 'utf8'), 'partial new code');
+});
+test('journal cannot overwrite protected data', t => {
+  const { root, journal } = fixture(t);
+  journal.saved[0].name = '.env';
+  write(path.join(root, 'updates/apply-journal.json'), JSON.stringify(journal));
+  assert.throws(() => recover(root), /PROTECTED_PATH/);
+});
+
+test('active updater prevents journal restoration and keeps live code untouched', t => {
+  const { root } = fixture(t);
+  const lease = require('../src/updater/lock').acquireLock(root);
+  try {
+    assert.throws(() => recover(root), { code: 'BUSY' });
+    assert.equal(fs.readFileSync(path.join(root, 'src/example.js'), 'utf8'), 'partial new code');
+    lease.assertOwned();
+  } finally { lease.release(); }
+});
+
+test('orphan legacy lock with a journal restores code, clears interrupted trial, and preserves private data', t => {
+  const { root } = fixture(t);
+  const child = require('node:child_process').spawnSync(process.execPath, ['-e', '']);
+  assert.equal(child.status, 0);
+  write(path.join(root, 'updates/update.lock'), JSON.stringify({ pid: child.pid, at: 1 }));
+  write(path.join(root, 'updates/pending-release.json'), JSON.stringify({ backup: 'backup-test', toVersion: 'bad' }));
+  assert.equal(recover(root), true);
+  assert.equal(fs.readFileSync(path.join(root, 'src/example.js'), 'utf8'), 'old code');
+  assert.equal(fs.readFileSync(path.join(root, '.env'), 'utf8'), 'private');
+  assert.equal(fs.existsSync(path.join(root, 'updates/pending-release.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'updates/update.lock')), false);
+  assert.equal(recover(root), false);
+});
+
+test('unrelated pending release or corrupt backup fails closed without changing code', t => {
+  const { root } = fixture(t);
+  write(path.join(root, 'updates/pending-release.json'), JSON.stringify({ backup: 'backup-other' }));
+  assert.throws(() => recover(root), /RECOVERY_PENDING_MISMATCH/);
+  assert.equal(fs.readFileSync(path.join(root, 'src/example.js'), 'utf8'), 'partial new code');
+});
+}
+
+// ── test/local-media.test.js ──
+{
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const sharp=require('sharp'),fs=require('node:fs');
+const {createLocalMedia,quoteSVG,FILTERS}=require('../src/commands/local-media');
+const context=(args=[])=>({jid:'120000@g.us',args,msg:{key:{id:'local'},message:{extendedTextMessage:{contextInfo:{participant:'5511999@s.whatsapp.net',quotedMessage:{conversation:'Olá <matilha> & lua'}}}}}});
+function socket(){const sent=[];return {sent,sock:{sendMessage:async(_,value)=>sent.push(value),profilePictureUrl:async()=>{throw Error('private');}}};}
+test('toimg emits actual PNG from WebP and completes processing reactions',async()=>{const input=await sharp({create:{width:16,height:16,channels:4,background:'#00ff0080'}}).webp().toBuffer();const f=socket();await createLocalMedia({read:async()=>input})('toimg')(f.sock,context());const image=f.sent.find(v=>v.image);assert.equal((await sharp(image.image).metadata()).format,'png');assert.equal(f.sent.at(-1).react.text,'✅');});
+test('toimg flattens sticker transparency on white instead of the black WhatsApp paints',async()=>{
+ const input=await sharp({create:{width:16,height:16,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite([{input:{create:{width:4,height:4,channels:4,background:{r:255,g:0,b:0,alpha:1}}},left:6,top:6}]).webp({lossless:true}).toBuffer();
+ const f=socket();await createLocalMedia({read:async()=>input})('toimg')(f.sock,context());
+ const {data,info}=await sharp(f.sent.find(v=>v.image).image).raw().toBuffer({resolveWithObject:true});
+ assert.deepEqual([...data.subarray(0,3)],[255,255,255]);const center=(8*info.width+8)*info.channels;assert.ok(data[center]>200&&data[center+1]<60);
+});
+test('sfundo validates its option before downloading the photo',async()=>{
+ let downloads=0;const f=socket();
+ await createLocalMedia({read:async()=>{downloads++;return Buffer.alloc(0);},remove:async()=>assert.fail('Invalid options never reach inference')})('sfundo')(f.sock,context(['arco-iris']));
+ assert.equal(downloads,0);assert.ok(f.sent.some(v=>v.text?.includes('Use !sfundo')));assert.ok(!f.sent.some(v=>v.react?.text==='⏳'));
+ await createLocalMedia({read:async()=>{downloads++;return Buffer.alloc(0);}})('sfundo')(f.sock,context(['png','azul']));
+ assert.equal(downloads,0);
+});
+test('sfundo preserves transparent output and removes temporary directory after sending',async()=>{const input=await sharp({create:{width:16,height:16,channels:4,background:'#00ff0080'}}).png().toBuffer();let folder;const f=socket();await createLocalMedia({read:async()=>input,remove:async(i,o)=>{folder=require('node:path').dirname(i);fs.copyFileSync(i,o);}})('sfundo')(f.sock,context(['sticker']));const sticker=f.sent.find(v=>v.sticker);assert.equal((await sharp(sticker.sticker).metadata()).format,'webp');assert.equal((await sharp(sticker.sticker).metadata()).hasAlpha,true);assert.equal(fs.existsSync(folder),false);assert.equal(f.sent.filter(v=>v.sticker||v.document||v.image).length,1,'sticker sends only the sticker');});
+test('sfundo figurinha accepts the Portuguese option and preserves transparent pixels',async()=>{
+ const input=await sharp({create:{width:20,height:20,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:10,height:10,channels:4,background:'#e00000ff'}}).png().toBuffer(),left:5,top:5}]).png().toBuffer();
+ const f=socket();await createLocalMedia({read:async()=>input,remove:async(i,o)=>fs.copyFileSync(i,o)})('sfundo')(f.sock,context(['FIGURINHA']));
+ const sticker=f.sent.find(v=>v.sticker);assert.ok(sticker);const {data}=await sharp(sticker.sticker).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ assert.equal(data[3],0);assert.ok(data[(256*512+256)*4+3]>127);
+});
+test('sfundo corrects phone EXIF orientation before inference',async()=>{
+ const photo=await sharp({create:{width:40,height:20,channels:3,background:'red'}}).jpeg().withMetadata({orientation:6}).toBuffer();let received;
+ const f=socket();await createLocalMedia({read:async()=>photo,remove:async(i,o)=>{received=await sharp(i).metadata();fs.copyFileSync(i,o);}})('sfundo')(f.sock,context());
+ assert.equal(received.width,20);assert.equal(received.height,40);assert.equal(received.orientation,undefined);
+ // Sem opção: figurinha + PNG transparente em documento (mensagens de imagem pintariam a transparência de preto).
+ assert.ok(f.sent.find(v=>v.sticker));const document=f.sent.find(v=>v.document);assert.equal(document.mimetype,'image/png');assert.equal(document.fileName,'sem-fundo.png');
+ const meta=await sharp(document.document).metadata();assert.equal(meta.format,'png');assert.ok(meta.height>meta.width,'O PNG mantém a orientação corrigida');assert.ok(!f.sent.some(v=>v.image));
+});
+test('failed segmentation cleans input and does not report successful media',async()=>{const input=await sharp({create:{width:8,height:8,channels:3,background:'red'}}).png().toBuffer();let folder;const f=socket();await createLocalMedia({read:async()=>input,remove:async(i)=>{folder=require('node:path').dirname(i);throw Error('failed');}})('sfundo')(f.sock,context());assert.equal(fs.existsSync(folder),false);assert.ok(!f.sent.some(v=>v.image||v.sticker));assert.ok(!f.sent.some(v=>v.react?.text==='✅'));});
+test('quote escapes XML and produces a valid WebP when profile photo is unavailable',async()=>{assert.ok(quoteSVG('<nome>','a & b').toString().includes('&lt;nome&gt;'));const f=socket();await createLocalMedia()('qc')(f.sock,context());assert.equal((await sharp(f.sent.find(v=>v.sticker).sticker).metadata()).format,'webp');});
+test('audio effects are fixed filters and reject arbitrary filter input',async()=>{assert.deepEqual(Object.keys(FILTERS),['estourado','esquilo','grave','lento']);const f=socket();await createLocalMedia()('efeito')(f.sock,context(['unknown;sh']));assert.ok(f.sent.some(v=>v.text?.includes('Use !efeito')));assert.ok(!f.sent.some(v=>v.audio));});
+test('real FFmpeg extracts MP3 and returns Opus voice notes for every supported effect',async t=>{
+ const os=require('node:os'),path=require('node:path'),exec=require('node:util').promisify(require('node:child_process').execFile);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lobo-convert-test-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const video=path.join(dir,'input.mp4');await exec(require('@ffmpeg-installer/ffmpeg').path,['-y','-f','lavfi','-i','color=c=black:s=32x32:d=0.3','-f','lavfi','-i','sine=frequency=440:duration=0.3','-c:v','mpeg4','-c:a','aac','-shortest',video]);
+ const bytes=fs.readFileSync(video);
+ const mp3=socket();await createLocalMedia({read:async()=>bytes})('tomp3')(mp3.sock,context());
+ assert.ok(mp3.sent.find(v=>v.audio)?.audio.length>100);assert.equal(mp3.sent.find(v=>v.audio).mimetype,'audio/mpeg');
+ for(const effect of Object.keys(FILTERS)){
+  const f=socket();await createLocalMedia({read:async()=>bytes})('efeito')(f.sock,context([effect]));
+  const voice=f.sent.find(v=>v.audio);assert.ok(voice,effect);assert.equal(voice.audio.subarray(0,4).toString(),'OggS');assert.equal(voice.ptt,true);
+ }
+});
+test('hidetag is registered with group/admin requirements and existing toimg aliases survive',()=>{
+ const defs=new Map([['toimg',{aliases:['stickertoimg']}]]);
+ require('../src/commands/local-media').register(def=>defs.set(def.name,def),defs);
+ assert.equal(defs.get('hidetag').groupOnly,true);assert.equal(defs.get('hidetag').minLevel,1);assert.equal(defs.get('hidetag').adminOnly,true);
+ assert.deepEqual(defs.get('toimg').aliases,['stickertoimg']);
+});
+
+test('image captions still select the direct image when replying to plain text',()=>{const image={caption:'!sfundo',contextInfo:{quotedMessage:{conversation:'Mensagem anterior'}}};const ctx={msg:{message:{imageMessage:image}}};assert.equal(require('../src/commands/local-media').mediaNode(ctx,'image'),image);});
+test('sfundo finds the quoted photo past unrelated message metadata and wrappers',()=>{
+ const image={mimetype:'image/jpeg'};
+ const ctx={msg:{message:{ephemeralMessage:{message:{messageContextInfo:{contextInfo:{mentionedJid:[]}},extendedTextMessage:{text:'!sfundo',contextInfo:{quotedMessage:{ephemeralMessage:{message:{imageMessage:image}}}}}}}}}};
+ assert.equal(require('../src/commands/local-media').mediaNode(ctx,'image'),image);
+});
+test('hidetag sends hidden mentions for a real group admin and rejects forged member role flags',async()=>{
+ const group='1515151515@g.us',admin='5511976543210@s.whatsapp.net',member='5511965432109@s.whatsapp.net',bot='5511900000000@s.whatsapp.net';
+ const defs=new Map();require('../src/commands/local-media').register(def=>defs.set(def.name,def),defs);
+ const sent=[],sock={user:{id:bot},groupMetadata:async()=>({id:group,owner:admin,participants:[{id:admin,admin:'superadmin'},{id:member},{id:bot,admin:'admin'}]}),sendMessage:async(_,payload)=>sent.push(payload)};
+ const ctx={jid:group,isGroup:true,sender:admin,senderNumber:admin.split('@')[0],args:['Aviso','da','matilha'],msg:{key:{id:'hide'}}};
+ await defs.get('hidetag').handler(sock,ctx);
+ assert.equal(sent.at(-1).text,'Aviso da matilha');assert.deepEqual(sent.at(-1).mentions,[admin,member,bot]);
+ sent.length=0;await defs.get('hidetag').handler(sock,{...ctx,sender:member,senderNumber:member.split('@')[0],senderLevel:3,isOwner:true});
+ assert.ok(sent.length);assert.ok(!sent.some(payload=>payload.mentions));
+});
+}
