@@ -2,7 +2,8 @@
 const { logger, isBrazilianFake } = require('../utils/helpers');
 const { manager } = require('../activations/manager');
 const { mono } = require('../ui/text');
-const { inspect, matchingFeatures, createMessageTracker } = require('../activations/message-rules');
+const { inspect, matchingFeatures, createMessageTracker, MODE_FEATURES } = require('../activations/message-rules');
+const { warnLimit } = require('../moderation/rules');
 const track = createMessageTracker();
 async function handleProtection(sock, msg, { jid, sender, body, isGroup }) {
   if (!isGroup) return false;
@@ -20,7 +21,11 @@ async function handleProtection(sock, msg, { jid, sender, body, isGroup }) {
   try {
     const enabled = (id) => manager.isEnabled(jid, id),
       data = inspect(msg.message);
-    const candidate = matchingFeatures(data, body || data.body, enabled);
+    const policy = require('../activations/store').getStore().get(jid);
+    const options = policy.options || {};
+    const candidate = matchingFeatures(data, body || data.body, enabled, {
+      allow: options.link_allow, words: options.badwords,
+    });
     if (!candidate.length && !['antifake', 'antispam', 'antiflood'].some(enabled)) return false;
     const actor = await require('../activations/access').resolveActor(sock, { jid, msg });
     if (msg.key.fromMe || actor.owner || actor.admin || (actor.securityLevel||0)>=2) return false;
@@ -40,33 +45,36 @@ async function handleProtection(sock, msg, { jid, sender, body, isGroup }) {
     const feature = candidate[0];
     await sock.sendMessage(jid, { delete: msg.key });
     deleted = true;
-    const policy = require('../activations/store').getStore().get(jid);
-    const linkFeatures = candidate.filter(id => ['antilink', 'antilinkgrupo', 'antilinkexterno'].includes(id));
+    // Links e palavrões seguem o modo do grupo (apagar, advertir ou remover).
+    const modeFeatures = candidate.filter(id => MODE_FEATURES.includes(id));
     // Regras sobrepostas produzem uma única advertência por mensagem.
-    const modes = linkFeatures.map(id => policy.options[id + '_mode'] || 'delete');
+    const modes = modeFeatures.map(id => options[id + '_mode'] || 'delete');
     const mode = modes.includes('kick') ? 'kick' : modes.includes('warn') ? 'warn' : 'delete';
-    if (feature === 'antifake' || (linkFeatures.length && mode === 'kick')) {
+    if (feature === 'antifake' || (modeFeatures.length && mode === 'kick')) {
       await remove(actor.jid || sender);
-    } else if (linkFeatures.length && mode === 'warn') {
+    } else if (modeFeatures.length && mode === 'warn') {
       if (!actor.phone) {
-        logger.warn({ group: jid }, 'Link apagado sem advertência: número não resolvido.');
+        logger.warn({ group: jid }, 'Mensagem apagada sem advertência: número não resolvido.');
         return true;
       }
+      const limit = warnLimit(policy);
       const result = require('../moderation/warnings').getWarningStore().add(
-        jid, actor.phone, 'automatico', linkFeatures.join(','), msg.key.id,
+        jid, actor.phone, 'automatico', modeFeatures.join(','), msg.key.id,
       );
       if (!result.duplicate) {
         let removed = false;
-        if (result.count >= 5) {
+        if (result.count >= limit) {
           await remove(actor.jid || sender);
           removed = true;
         }
-        await sock.sendMessage(jid, { text: require('../menus/render').frameNotice('⚠️ ADVERTÊNCIA POR LINK', [
-          `*Advertências:* ${mono(result.count)}/${mono(5)}.`,
-          removed ? 'Participante removido ao atingir o limite.' : 'Na quinta advertência, o participante será removido.',
+        const title = modeFeatures.some(id => id !== 'antipalavrao')
+          ? '⚠️ ADVERTÊNCIA POR LINK' : '⚠️ ADVERTÊNCIA POR PALAVRÃO';
+        await sock.sendMessage(jid, { text: require('../menus/render').frameNotice(title, [
+          `*Advertências:* ${mono(result.count)}/${mono(limit)}.`,
+          removed ? 'Participante removido ao atingir o limite.' : `Na advertência ${mono(limit)}, o participante será removido.`,
         ]) });
       }
-    } else if (!linkFeatures.length && !['antiflood', 'antispam'].includes(feature)) {
+    } else if (!modeFeatures.length && !['antiflood', 'antispam'].includes(feature)) {
       await sock.sendMessage(jid, { text: require('../menus/render').frameNotice('🛡️ MENSAGEM BLOQUEADA', [
         require('../activations/registry').feature(feature).name,
       ]) });

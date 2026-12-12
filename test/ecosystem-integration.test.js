@@ -501,3 +501,57 @@ test('!jornada mostra o festival da floresta e o indica como próximo passo, sem
   assert.deepEqual(f.raw.prepare('SELECT state,updated_at FROM forest_state WHERE chat_jid=?').get(CHAT), before, 'consultar não avança nem grava a floresta');
   assert.equal(f.forest.peek(OTHER_CHAT), null);
 });
+
+// ── Fase 4: festivais e materiais no painel de saúde (!saudewok) ──
+test('saúde econômica: materiais colhidos, ritmo dentro e fora do festival e preço dos materiais no mercado', async t => {
+  const f = await fixture(t);
+  const health = createEconomyHealth(f.api.db, { now: f.now });
+  const empty = health.report(CHAT, { days: 7 });
+  assert.deepEqual(empty.materials, { items: [], total: 0, festival: null, prices: [] });
+  const flat = value => value.replace(/`/g, '');
+  assert.match(flat(ecosystemCommands.renderHealth(empty, '#')), /Nenhum material colhido na floresta em 7 dias/);
+  f.advance(10 * DAY);
+  const now = f.now(), harvest = f.raw.prepare('INSERT INTO forest_harvest(chat_jid,event_id,user_jid,item,qty,day_key,at) VALUES(?,?,?,?,?,?,?)');
+  let n = 0;
+  const reap = (chat, item, qty, at) => harvest.run(chat, 'h' + ++n, USER, item, qty, '2026-12-01', at);
+  // Festival (48 h) que começou há 3 dias e já acabou: está na crônica.
+  const from = now - 3 * DAY;
+  f.raw.prepare("INSERT INTO forest_chronicle(chat_jid,kind,detail,at) VALUES(?,?,?,?)").run(CHAT, 'festival', 'revoada', from);
+  for (let i = 0; i < 12; i++) reap(CHAT, 'couro', 4, from + i * 3 * HOUR); // 48 na festa
+  for (let i = 0; i < 6; i++) reap(CHAT, 'fibra', 2, now - 6 * DAY + i * HOUR); // 12 fora, ao longo de 5 dias
+  reap(CHAT, 'galhada', 1, from + HOUR); // única por aparição: lista, mas não entra no ritmo
+  reap(CHAT, 'couro', 9, now - 9 * DAY); // fora do período de 7 dias
+  reap(OTHER_CHAT, 'prisma', 7, now - HOUR);
+  // Mercado: couro caiu de 50 para 20 WoK coin, com negócios suficientes nos dois períodos.
+  const trade = (unit, ago) => ({ item: 'couro', qty: 1, unit, fee: 1, at: now - ago, kind: 'venda' });
+  f.raw.prepare('INSERT INTO universal_game_states VALUES(?,?)').run(CHAT, JSON.stringify({ players: {}, rp: { market: {
+    seq: 1, burned: 0, listings: {}, orders: {},
+    log: [trade(50, 9 * DAY), trade(50, 10 * DAY), trade(50, 11 * DAY), trade(20, DAY), trade(20, 2 * DAY), trade(20, 2 * DAY), { item: 'tala', qty: 1, unit: 5, fee: 0, at: now - DAY, kind: 'venda' }],
+  } } }));
+  const report = health.report(CHAT, { days: 7 });
+  assert.deepEqual(report.materials.items.map(item => [item.item, item.qty]), [['couro', 48], ['fibra', 12], ['galhada', 1]]);
+  assert.equal(report.materials.total, 61);
+  const festival = report.materials.festival;
+  assert.deepEqual(festival.names, ['Revoada Dourada']);
+  assert.equal(festival.hours, 48);
+  assert.equal(festival.rate, 24, '48 materiais em 2 dias de festa');
+  assert.equal(festival.normal, 2.4, '12 materiais em 5 dias fora da festa');
+  assert.equal(festival.ratio, 10);
+  assert.deepEqual(report.materials.prices, [{ item: 'couro', price: 20, before: 50, trades: 3, earlier: 3, change: -60 }], 'só materiais da floresta; tala fica de fora');
+  assert.ok(report.signals.some(text => /no festival a colheita foi 10× a normal/.test(text)), report.signals.join(' | '));
+  assert.ok(report.signals.some(text => /preço médio de couro caiu 60%/.test(text)), report.signals.join(' | '));
+  const text = flat(ecosystemCommands.renderHealth(report, '#'));
+  assert.match(text, /Materiais colhidos em 7 dias:\* 61/);
+  assert.match(text, /Revoada Dourada\* \(48 h no período\): 24\/dia na festa × 2,4\/dia fora \(10×\)/);
+  assert.match(text, /Preço médio no mercado:\* couro 20 \(-60%\)/);
+  assert.ok(!text.includes(USER.split('@')[0]), 'nenhum jogador identificado');
+  // Festival em andamento vem do estado da floresta; outro grupo só vê o que é dele.
+  f.raw.prepare('INSERT INTO forest_state(chat_jid,state,rain,updated_at,created_at) VALUES(?,?,0,?,?)').run(OTHER_CHAT, JSON.stringify({ festival: { id: 'aurora', from: now - 2 * HOUR, until: now + 46 * HOUR } }), now, now);
+  const other = health.report(OTHER_CHAT, { days: 7 });
+  assert.deepEqual(other.materials.items.map(item => [item.item, item.qty]), [['prisma', 7]]);
+  assert.deepEqual(other.materials.festival.names, ['Aurora Gélida']);
+  assert.equal(other.materials.festival.hours, 2);
+  assert.equal(other.materials.prices.length, 0);
+  // Sem volume real o sinal do festival não aparece (2 materiais em 2 h não dizem nada sobre a economia).
+  assert.ok(!other.signals.some(text => /festival/.test(text)));
+});

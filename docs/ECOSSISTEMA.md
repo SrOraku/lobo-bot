@@ -281,7 +281,7 @@ Cada estação tem um festival, que acontece **uma vez por estação a cada ano*
 Feito na Fase 2: encomendas entre profissões, painel de saúde econômica, conquistas do ecossistema e a tela do ecossistema (`!jornada`). Feito na Fase 3: alianças entre alcateias, a floresta na guerra e os festivais da estação.
 
 1. **Grim (fantasma) com itens de batalha:** não feito, de propósito. O Grim vive no combate clássico (`!atacar`), separado da Alcateia, onde os itens de batalha valem. Ligar os dois seria uma conexão artificial. Os itens já contam na guerra de territórios da Alcateia.
-2. **Acompanhar os festivais pelo painel de saúde:** a primeira temporada de festivais deve ser acompanhada no `!saudewok` (emissões e mercado de materiais). Se a resina ou o couro inflarem no mercado, o bônus pode ser reduzido sem mudar mais nada.
+2. **Acompanhar os festivais pelo painel de saúde:** feito na Fase 4. O `!saudewok` agora mostra os materiais colhidos no período, o ritmo de colheita dentro e fora dos festivais (por dia) e o preço médio de cada material no mercado comparado ao período anterior. Dois sinais novos: colheita do festival acima de 3× a normal (com volume real) e preço de um material caindo 40% ou mais (com pelo menos 3 negócios em cada período). Se a resina ou o couro inflarem, o bônus do festival pode ser reduzido em `src/forest/model.js` sem mudar mais nada. Os números da primeira temporada ainda não existem: só aparecem quando os grupos jogarem.
 
 ## 13. Testes
 
@@ -293,5 +293,8 @@ Feito na Fase 2: encomendas entre profissões, painel de saúde econômica, conq
 * Fase 2, em `test/web-economy.test.js`: o painel web traz a saúde de cada grupo sem números completos.
 * Fase 3, em `addons/alcateia/test/game-clans.test.js`: só o líder propõe e aceita; pacto recíproco; uma aliança por vez; proposta que expira, recusa, substituição e proposta mútua; aliados não se atacam e se reforçam (pontos para quem reforçou); romper dá trégua e espera; aliança some quando o clã é desfeito; `!clan alianca` pelo serviço e pelas mensagens; nenhuma moeda muda.
 * Fase 3, em `test/ecosystem-integration.test.js`: festival (7º dia, ponto ecológico, uma vez por estação, 48 h, verão que atravessa o ano, estado inválido); bônus só no material festejado e teto de chance; presente na primeira ação de cada lobo dentro do teto diário; painel, crônica e `!jornada` (sem gravar nada); a floresta do chat chega à guerra e muda a força da Alcateia Sombria sem ser gravada no jogo.
+
+* Fase 4, em `test/ecosystem-integration.test.js`: materiais colhidos por item, festival da crônica e o atual do estado da floresta, ritmo por dia dentro e fora da festa (a galhada não conta), preço médio dos materiais no período e no anterior, sinais, nenhum jogador identificado e isolamento por grupo.
+* Fase 4, em `test/moderation-phase4.test.js`: links liberados (subdomínio, domínio parecido, vários links), AntiPalavrão (acentos, números, letras esticadas e separadas, sem falso positivo), `!linkpermitido`/`!palavrao`/`!limiteadv` só para administradores e com o Anti-Roubo, histórico e isolamento; advertência por palavrão e link no limite do grupo; `!desadvertir`; Anti-Raid (limite, adicionados por admin, calma, bot sem cargo, falha ao avisar) e o fluxo real pelo `handleMessage` e pelas entradas no grupo.
 
 Os testes simulam o banco e o jogo localmente; **não** foram feitos no WhatsApp real nem na hospedagem Bronxys.

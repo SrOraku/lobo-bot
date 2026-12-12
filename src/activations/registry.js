@@ -67,8 +67,17 @@ for (const [id, name, aka] of [
   ['antiimagem', 'AntiImagem', []],
   ['antisticker', 'AntiFigurinha', ['antifigurinha']],
   ['antiviewonce', 'AntiViewOnce', []],
+  ['antipalavrao', 'AntiPalavrão', ['antipalavra', 'antipalavroes']],
 ])
-  add(id, name, 'moderação', protection, { aliases: aka, botAdminRequired: true });
+  add(id, name, 'moderação', protection, { aliases: aka, botAdminRequired: true, ...(id === 'antipalavrao' ? { menu: 'seguranca' } : {}) });
+add(
+  'antiraid',
+  'Anti-Raid',
+  'moderação',
+  (...a) => require('../handlers/groupEvents').handleGroupParticipantsUpdate(...a),
+  { aliases: ['anti-raid'], botAdminRequired: true, menu: 'seguranca',
+    description: 'Muitas entradas em pouco tempo fecham o grupo para só administradores falarem e avisam os admins.' },
+);
 add(
   'antiinatividade',
   'Limpeza manual de inativos',

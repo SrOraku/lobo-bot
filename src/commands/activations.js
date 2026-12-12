@@ -75,11 +75,11 @@ function createActivationHandler({
         else if (!args.length) value = !manager.isEnabled(ctx.jid, name);
         else if (['on', '1', 'off', '0', '2'].includes(args[0]?.toLowerCase()))
           value = ['on', '1'].includes(args.shift().toLowerCase());
-        else if (['antilink', 'antilinkgrupo', 'antilinkexterno'].includes(registry.feature(name)?.id) && ['delete', 'warn', 'kick'].includes(args[0])) value = true;
+        else if (require('../activations/message-rules').MODE_FEATURES.includes(registry.feature(name)?.id) && ['delete', 'warn', 'kick'].includes(args[0])) value = true;
         else if (name === 'antiinatividade' && /^\d+$/.test(args[0])) value = true;
         else throw Error('Use on/off, 1 para SIM ou 2 para NÃO (0 continua compatível).');
         const options = {};
-        if (['antilink', 'antilinkgrupo', 'antilinkexterno'].includes(registry.feature(name)?.id) && ['delete', 'warn', 'kick'].includes(args[0]))
+        if (require('../activations/message-rules').MODE_FEATURES.includes(registry.feature(name)?.id) && ['delete', 'warn', 'kick'].includes(args[0]))
           options[(registry.feature(name)?.id || name) + '_mode'] = args.shift();
         if (name === 'antiinatividade' && /^\d+$/.test(args[0])) {
           options.inactivity_days = Number(args.shift());
@@ -102,7 +102,7 @@ function createActivationHandler({
           );
         return reply(
           frameMenu('🐺 ATIVAÇÃO', [
-            `${value ? '🟢 Função ativada' : '🔴 Função desativada'}\n⚙️ *Recurso:* ${[...result.changed, ...result.unchanged].map((f) => f.name).join(', ')}${['antilink', 'antilinkgrupo', 'antilinkexterno'].some(id => registry.feature(name)?.id === id) ? `\n🛡️ Ação: ${mono(result.policy.options[registry.feature(name).id + '_mode'] || 'delete')} (warn: ${mono(5)} advertências; delete: somente apagar)` : ''}\n👥 *Grupo:* ${group}\n> Configuração salva somente neste grupo.`,
+            `${value ? '🟢 Função ativada' : '🔴 Função desativada'}\n⚙️ *Recurso:* ${[...result.changed, ...result.unchanged].map((f) => f.name).join(', ')}${require('../activations/message-rules').MODE_FEATURES.some(id => registry.feature(name)?.id === id) ? `\n🛡️ Ação: ${mono(result.policy.options[registry.feature(name).id + '_mode'] || 'delete')} (warn: ${mono(require('../moderation/rules').warnLimit(result.policy))} advertências; delete: somente apagar)` : ''}\n👥 *Grupo:* ${group}\n> Configuração salva somente neste grupo.`,
           ]),
         );
       }

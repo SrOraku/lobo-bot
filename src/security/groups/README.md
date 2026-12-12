@@ -55,6 +55,12 @@ JIDs são resolvidos por metadata recente e mapeamentos PN/LID do WhatsApp. Nome
 - Só administradores autorizados. Dono do bot, criador do grupo, o próprio bot e quem tem autorização igual ou maior que a de quem pede não podem entrar na lista. Se alguém da lista virar protegido depois, o bot não o remove e avisa para revisar.
 - Cada grupo tem a sua lista (até 500 números), na tabela `group_blacklist` (migration 33). Inclusão, retirada e cada remoção automática ficam no `!audit` (`BLACKLIST_ADD`, `BLACKLIST_REMOVE`, `BLACKLIST_ENFORCE`).
 
+## Anti-Raid (`!antiraid on`)
+
+- Desligado por padrão; exige o bot administrador. Conta entradas por link ou feitas por membros comuns na janela persistente `security_action_windows` (a mesma dos limites administrativos). Pessoas adicionadas por um administrador não contam.
+- 6 entradas em menos de 60 s: fecha o grupo pelo caminho oficial (`engine.operation` com `SETTINGS_CHANGE`/`announce`, marcado como ação do próprio bot, então o Anti-Roubo não reverte), menciona até 20 de quem entrou e pede para os admins conferirem e reabrirem com `!abrirgrupo`. Ninguém é removido automaticamente. Sem o cargo de administrador, o bot só avisa.
+- Por 10 minutos: sem boas-vindas, sem bônus de entrada e sem novo alarme. Registro no `!audit`: `RAID_DETECTED` com `GROUP_CLOSED`, `BOT_NOT_ADMIN` ou `CLOSE_FAILED`.
+
 O submenu `!menu seguranca` reúne os comandos sem tornar o menu administrativo antigo gigantesco. Não houve inclusão nem alteração de catálogo de jogos.
 
 ## Políticas e independência dos flags

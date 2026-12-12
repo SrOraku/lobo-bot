@@ -18,6 +18,8 @@ async function processGroupParticipantsUpdate(sock, update) {
       try { listed = await require('../security/blacklist').enforce(sock, update, { service: guard, database: db }); }
       catch (error) { logger.error({ component: 'blacklist', code: error.code || 'ENFORCE_FAILED' }, 'Não foi possível aplicar a lista negra.'); }
     }
+    // Anti-Raid: muitas entradas em pouco tempo fecham o grupo e pausam as boas-vindas (e o bônus) na janela de calma.
+    const raid = action === 'add' ? await require('../moderation/anti-raid').antiRaid().observe(sock, update) : { quiet: false };
 
     for (const participant of participants) {
       const jid = cleanJid(typeof participant === 'string' ? participant : participant?.id || participant?.phoneNumber || '');
@@ -30,7 +32,7 @@ async function processGroupParticipantsUpdate(sock, update) {
 
       if (action === 'add') {
         // Boas-vindas
-        if (require('../activations/manager').manager.isEnabled(id,'bemvindo')) {
+        if (!raid.quiet && require('../activations/manager').manager.isEnabled(id,'bemvindo')) {
           db.upsertUser(jid, number);
 
           // WoK coin de boas-vindas: uma vez por pessoa neste grupo. Quem sai e

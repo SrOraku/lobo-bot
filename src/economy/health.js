@@ -7,6 +7,8 @@
 //   batalha clássica, floresta, missões, conquistas, transferências…); ganhos e gastos internos do jogo da Alcateia
 //   e da Cidade RP mudam o saldo sem passar por esse registro. Por isso o relatório diz "fluxos registrados".
 // • Mercado: custódia de encomendas, anúncios e taxa queimada, do estado do jogo do chat.
+// • Materiais da floresta: o que foi colhido (forest_harvest), quanto rendeu dentro e fora dos festivais (janelas da
+//   crônica e do estado da floresta) e o preço médio dos materiais no mercado comparado ao período anterior.
 const context = require('../isolation/context');
 
 const PLAYER = /^\d{5,20}@(?:s\.whatsapp\.net|lid)$/;
@@ -85,6 +87,68 @@ function createEconomyHealth(database, { now = Date.now } = {}) {
     };
   }
 
+  // Janelas de festival que tocam o período: as que já acabaram estão na crônica; a atual, no estado da floresta.
+  function festivalWindows(id, since) {
+    const { FESTIVAL, FESTIVAL_BY_ID } = require('../forest/model');
+    const windows = new Map();
+    const keep = (festivalId, from, until) => {
+      if (!FESTIVAL_BY_ID[festivalId] || !Number.isSafeInteger(from) || !Number.isSafeInteger(until) || until <= since) return;
+      windows.set(from, { id: festivalId, from, until: Math.min(until, now()) });
+    };
+    if (has('forest_chronicle')) {
+      for (const row of raw.prepare("SELECT detail,at FROM forest_chronicle WHERE chat_jid=? AND kind='festival' AND at >= ?").all(id, since - FESTIVAL.duration))
+        keep(row.detail, row.at, row.at + FESTIVAL.duration);
+    }
+    if (has('forest_state')) {
+      try {
+        const current = JSON.parse(raw.prepare('SELECT state FROM forest_state WHERE chat_jid=?').get(id)?.state || 'null')?.festival;
+        if (current) keep(current.id, current.from, current.until);
+      } catch { /* estado ilegível: sem janela atual */ }
+    }
+    return [...windows.values()].filter(window => window.until > window.from);
+  }
+
+  function materials(id, days) {
+    const { MATERIALS, FESTIVAL_BY_ID } = require('../forest/model');
+    const since = now() - days * DAY, hours = days * 24;
+    const rows = has('forest_harvest') ? raw.prepare('SELECT item,qty,at FROM forest_harvest WHERE chat_jid=? AND at >= ?').all(id, since) : [];
+    const windows = festivalWindows(id, since);
+    const inFestival = at => windows.some(window => at >= window.from && at < window.until);
+    const totals = new Map();
+    let festive = 0, regular = 0;
+    for (const row of rows) {
+      const qty = Number.isSafeInteger(row.qty) && row.qty > 0 ? row.qty : 0;
+      totals.set(row.item, (totals.get(row.item) || 0) + qty);
+      if (row.item === 'galhada') continue; // única por aparição do Cervo Branco, não mede ritmo de colheita
+      if (inFestival(row.at)) festive += qty; else regular += qty;
+    }
+    const festivalHours = Math.min(hours, windows.reduce((sum, window) => sum + (Math.min(window.until, now()) - Math.max(window.from, since)) / 3_600_000, 0));
+    const perDay = (qty, span) => (span > 0 ? Math.round((qty / span) * 24 * 10) / 10 : null);
+    const festival = festivalHours >= 1 ? {
+      names: [...new Set(windows.map(window => FESTIVAL_BY_ID[window.id].name))],
+      hours: Math.round(festivalHours),
+      rate: perDay(festive, festivalHours),
+      normal: perDay(regular, hours - festivalHours),
+    } : null;
+    if (festival) festival.ratio = festival.normal ? Math.round((festival.rate / festival.normal) * 10) / 10 : null;
+    // Preço médio dos materiais no mercado do chat: período atual × período anterior do mesmo tamanho.
+    const row = has('universal_game_states') ? raw.prepare('SELECT state FROM universal_game_states WHERE chat_jid=?').get(id) : null;
+    let log = [];
+    try { log = row ? JSON.parse(row.state)?.rp?.market?.log : []; } catch { log = []; }
+    const trades = (Array.isArray(log) ? log : []).filter(entry => MATERIALS[entry?.item] && Number.isSafeInteger(entry.qty) && entry.qty > 0 && Number.isSafeInteger(entry.unit) && entry.unit > 0);
+    const average = list => (list.length ? Math.round(list.reduce((sum, entry) => sum + entry.qty * entry.unit, 0) / list.reduce((sum, entry) => sum + entry.qty, 0)) : null);
+    const prices = Object.keys(MATERIALS).map(item => {
+      const own = trades.filter(entry => entry.item === item);
+      const current = own.filter(entry => entry.at >= since), before = own.filter(entry => entry.at >= since - days * DAY && entry.at < since);
+      const price = average(current), prior = average(before);
+      return price === null ? null : { item, price, before: prior, trades: current.length, earlier: before.length,
+        change: prior ? Math.round(((price - prior) / prior) * 100) : null };
+    }).filter(Boolean);
+    const items = [...totals].filter(([item]) => MATERIALS[item]).sort((a, b) => b[1] - a[1])
+      .map(([item, qty]) => ({ item, qty, name: MATERIALS[item].name, emoji: MATERIALS[item].emoji }));
+    return { items, total: items.reduce((sum, entry) => sum + entry.qty, 0), festival, prices };
+  }
+
   function issued(id, days) {
     if (!has('security_audit')) return 0;
     return raw.prepare("SELECT details FROM security_audit WHERE chat_jid=? AND action='wok.issue' AND created_at >= ?").all(id, sqlTime(now() - days * DAY))
@@ -105,16 +169,20 @@ function createEconomyHealth(database, { now = Date.now } = {}) {
     const series = has('economy_daily') ? raw.prepare('SELECT day,supply,wallets FROM economy_daily WHERE chat_jid=? ORDER BY day DESC LIMIT 14').all(id).reverse() : [];
     const base = [...series].reverse().find(point => point.day <= dayOf(now() - days * DAY)) || null;
     const change = base ? { since: base.day, amount: supply - base.supply, percent: base.supply ? Math.round(((supply - base.supply) / base.supply) * 100) : null } : null;
-    const flow = flows(id, days), trade = market(id, days), issues = issued(id, days);
+    const flow = flows(id, days), trade = market(id, days), issues = issued(id, days), forest = materials(id, days);
     // Sinais, não certezas: servem para o dono olhar com atenção, não para agir sozinhos.
     const signals = [];
     if (wallets >= 5 && topShare >= 60) signals.push(`concentração alta: ${topCount === 1 ? 'o maior saldo tem' : `os ${topCount} maiores saldos têm`} ${topShare}% das moedas`);
     if (change && change.percent !== null && change.percent >= 25) signals.push(`circulação subiu ${change.percent}% desde ${short(change.since)}`);
     if (flow.created >= 500 && flow.destroyed < flow.created * 0.2) signals.push('poucos gastos registrados perto do que foi criado');
     if (issues > 0) signals.push(`${issues} WoK coin emitidos pelo dono no período`);
+    // Festival: a colheita sobe de propósito; o sinal aparece só quando ela passa do triplo do normal com volume real.
+    if (forest.festival?.ratio >= 3 && forest.festival.rate >= 10) signals.push(`no festival a colheita foi ${String(forest.festival.ratio).replace('.', ',')}× a normal; vale olhar o preço dos materiais`);
+    for (const price of forest.prices) if (price.change !== null && price.change <= -40 && price.trades >= 3 && price.earlier >= 3)
+      signals.push(`preço médio de ${price.item} caiu ${-price.change}% no mercado (sobra de material?)`);
     return {
       chat: id, days, at: now(), supply, wallets, average: wallets ? Math.round(supply / wallets) : 0, median, topShare, topCount, gini: gini(balances),
-      series, change, flows: flow, market: trade, issued: issues, signals,
+      series, change, flows: flow, market: trade, issued: issues, materials: forest, signals,
     };
   }
 

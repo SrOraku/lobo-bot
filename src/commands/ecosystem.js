@@ -170,6 +170,16 @@ function renderHealth(data, p) {
   ].join('\n'));
   const m = data.market;
   sections.push(`🛒 *Mercado:* ${mono(m.listings)} anúncio(s) • ${mono(m.orders)} encomenda(s) com ${coins(m.escrow)} em custódia\n🔥 Taxa queimada (total) ${coins(m.burned)} • ${mono(m.trades)} negócio(s) recentes, ${coins(m.volume)} movimentados`);
+  const forest = data.materials;
+  if (forest) {
+    const lines = [forest.items.length
+      ? `🌲 *Materiais colhidos em ${data.days} dias:* ${mono(forest.total)}\n` + forest.items.map(entry => `${entry.emoji} ${entry.name} ${mono(entry.qty)}`).join(' • ')
+      : `🌲 _Nenhum material colhido na floresta em ${data.days} dias._`];
+    const decimal = value => mono(String(value).replace('.', ','));
+    if (forest.festival) lines.push(`🎉 *${forest.festival.names.join(' e ')}* (${mono(forest.festival.hours + ' h')} no período): ${decimal(forest.festival.rate)}/dia na festa × ${forest.festival.normal === null ? '—' : decimal(forest.festival.normal)}/dia fora${forest.festival.ratio ? ` (${decimal(forest.festival.ratio + '×')})` : ''}`);
+    if (forest.prices.length) lines.push('💱 *Preço médio no mercado:* ' + forest.prices.map(price => `${price.item} ${coins(price.price)}${price.change === null ? '' : ` (${price.change >= 0 ? '+' : ''}${price.change}%)`}`).join(' • '));
+    sections.push(lines.join('\n'));
+  }
   if (data.issued) sections.push(`👑 Emitido pelo dono no período: ${coins(data.issued)} WoK coin`);
   sections.push(data.signals.length ? '🚨 *Pontos de atenção*\n' + data.signals.map(item => '• ' + item).join('\n') : '✅ *Nenhum ponto de atenção* pelos critérios atuais.');
   sections.push(`> 🔒 _Só números do grupo; nenhuma carteira é identificada. Sinais pedem atenção, não ação automática._\n> ${command(p + 'saudewok 30')} para olhar 30 dias.`);

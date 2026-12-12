@@ -141,11 +141,13 @@ function loadAllCommands() {
   r({name:'uptime',                             description:'Tempo online',        category:'admin',  usage:'!uptime',                               example:'!uptime',                     handler:admin.uptime});
   r({name:'plugins',                            description:'Listar plugins',      category:'admin',  usage:'!plugins',                              example:'!plugins',                    handler:admin.plugins});
   const warningCommands = require('../commands/warnings');
-  for (const [name, aliases, action, description] of [
-    ['advertir',['adv','warn'],'add','Advertir participante; remove na quinta advertência'],
+  // !desadvertir fica no !menu seguranca, junto do !limiteadv: o !menu adm já está no limite de tamanho.
+  for (const [name, aliases, action, description, category = 'adm'] of [
+    ['advertir',['adv','warn'],'add','Advertir participante; remove no limite do grupo'],
     ['advertencias',['avisos'],'status','Consultar advertências do participante neste grupo'],
+    ['desadvertir',['unwarn','tiraradv'],'remove','Tirar uma advertência do participante','seguranca'],
     ['resetadvertencias',['resetadv'],'reset','Zerar advertências do participante neste grupo'],
-  ]) r({name,aliases,description,category:'adm',groupOnly:true,minLevel:LEVELS.USER,usage:'!'+name+' @usuário',handler:warningCommands.createWarningCommand(action)});
+  ]) r({name,aliases,description,category,groupOnly:true,minLevel:LEVELS.USER,usage:'!'+name+' @usuário',handler:warningCommands.createWarningCommand(action)});
   r({name:'setores',description:'Catálogo informativo dos setores e permissões',category:'info',menuShortcut:true,handler:require('../commands/sectors').sectors});
   r({name:'criador',aliases:['desenvolvedor','criadorbot'],description:'Quem criou o bot, contato e código-fonte',category:'info',usage:'!criador',handler:require('../commands/creator').creator});
   r({name:'donos',description:'Cadastrar e consultar donos autorizados',category:'dono',minLevel:LEVELS.OWNER,usage:'!donos [lista|adicionar número|remover número]',handler:require('../commands/owners').owners});
@@ -162,7 +164,7 @@ function loadAllCommands() {
     if (feature.source==='sector') continue;
     const existing=commands.get(feature.id);
     if (existing && !['antilink','antifake','anticontato','antimarcacao','antiinatividade'].includes(feature.id)) continue;
-    r({...existing,replace:true,name:feature.id,activationControl:true,aliases:[...new Set([...(existing?.aliases||[]),...feature.aliases.filter(alias=>!commands.has(alias))])],description:feature.description,category:FEATURE_CATEGORY[feature.id]||'adm',groupOnly:true,minLevel:LEVELS.USER,usage:'!'+feature.id+(['antilink','antilinkgrupo','antilinkexterno'].includes(feature.id)?' on/off/delete/warn/kick':' on/off'),handler:activation.createActivationHandler({featureId:feature.id})});
+    r({...existing,replace:true,name:feature.id,activationControl:true,aliases:[...new Set([...(existing?.aliases||[]),...feature.aliases.filter(alias=>!commands.has(alias))])],description:feature.description,category:FEATURE_CATEGORY[feature.id]||feature.menu||'adm',groupOnly:true,minLevel:LEVELS.USER,usage:'!'+feature.id+(require('../activations/message-rules').MODE_FEATURES.includes(feature.id)?' on/off/delete/warn/kick':' on/off'),handler:activation.createActivationHandler({featureId:feature.id})});
   }
   require('../integrations/bronxys/register').registerBronxys(r,commands);
   require('../commands/expansion').register(r);
@@ -177,6 +179,7 @@ function loadAllCommands() {
   require('../commands/lineage').register(r);
   require('../commands/ecosystem').register(r);
   require('../security/blacklist').register(r);
+  require('../moderation/rules').register(r);
   require('../commands/sticker-studio').register(r);
   require('../fun/catalog').register(r);
   commandsLoaded=true;
