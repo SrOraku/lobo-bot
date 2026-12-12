@@ -28,6 +28,7 @@ Utilidades, sorteios e configuração das brincadeiras. Interruptor: `!brincadei
 | `!sortearmembro` | `!sortearpessoa` | Sortear um participante elegível do grupo | referência |
 | `!detector` | `!detectorverdade` | Detector de verdades de brincadeira (texto ou resposta) | referência |
 | `!voto` | `!enquete` `!votacao` | Criar uma votação: !voto Pergunta \| opção 1 \| opção 2 | referência |
+| `!apelidofun` | `!meuapelido` `!apelido` | Escolher (ou sortear) o seu apelido divertido no grupo | Fase B |
 | `!conselhobiblico` | `!conselho` `!versiculo` | Receber um conselho bíblico (paráfrase com referência) | referência |
 | `!ceu` | `!ceudehoje` | Brincadeira temática: o céu de hoje | referência |
 | `!inferno` | `!infernodehoje` | Brincadeira temática: pequenos pecados fictícios | referência |
@@ -100,6 +101,8 @@ Beijo, abraço, namoro, amizade, duelo e mais. Interruptor: `!interacoes on/off`
 | `!encarar` | `!olhardesafio` | Duelo de olhares cômico | expansão 2 |
 | `!pegapega` | `!pique` `!tacomvoce` | Brincar de pega-pega: tá com você! | expansão 2 |
 | `!cartinha` | `!bilhete` | Deixar uma cartinha carinhosa | expansão 2 |
+| `!zoar` | `!zoeirinha` `!zoarcom` | Zoeira leve de situação, nunca pessoal (zoeira consensual) | Fase B |
+| `!trollagem` | `!trollar` `!pegadinha` | Pegadinha inofensiva e virtual (zoeira consensual) | Fase B |
 | `!aceitar` | — | Aceitar o pedido mais recente que você recebeu | expansão |
 | `!recusar` | — | Recusar o pedido mais recente que você recebeu | expansão |
 | `!relacionamento` | `!vinculos` | Ver namoro, casamento e amizades de alguém | expansão |
@@ -108,6 +111,7 @@ Beijo, abraço, namoro, amizade, duelo e mais. Interruptor: `!interacoes on/off`
 ### Expansão 2 das interações
 
 - **Zoeira caricata consensual** (`chute`, `bater`, `tapinha`, `empurrar`, `travesseirada`, `jogartorta`, `jogaragua`, `bolaneve`, `abracoforte`, `cosquinha`): tudo de desenho animado, sem violência gráfica. Acontece na hora só com quem entrou nas brincadeiras (`!permitirinteracoes`); para os demais vira um pedido que a pessoa aceita com `!aceitar`. A mesma pessoa recebe no máximo 3 zoeiras do mesmo autor a cada 10 minutos.
+- **Zoeira de situação (Fase B)** (`zoar`, `trollagem`): brinca com situações do dia a dia ("mandar kkk sem rir", um patinho de borracha na mochila), nunca com aparência, corpo, origem, crença ou outra característica da pessoa. Segue a mesma regra da zoeira caricata: na hora só com quem entrou nas brincadeiras; para os outros vira pedido de `!aceitar`/`!recusar`.
 - **Batalhas em rodadas** (`guerradetravesseiros`, `guerradeneve`): sempre com aceitação, placar fictício.
 - **Nomes com espaço e acento** funcionam: `!abraço forte`, `!jogar torta`, `!guerra de travesseiros`, `!apertar mão`, `!oferecer rosa`, `!dançar`, `!cafuné`.
 - **Mídia, sem custo**: primeiro a mídia própria do comando (`src/assets/social/<comando>/` ou `!midiasocial adicionar <comando> URL`), depois um GIF dos provedores públicos gratuitos nekos.best/waifu.pics (estante de 1 h, no máximo 20 consultas por minuto, pausa automática em falha; desligue com `FUN_ANIME_GIFS=off`), depois as fotos de lobo licenciadas e, por fim, só o texto. Nenhuma interação gasta WoK Coins nem usa IA.
@@ -250,6 +254,8 @@ Memes, GIFs de lobo, fofura, curiosidades e mais. Interruptor: `!multimidia on/o
 | `!artealeatoria` | `!arte` | Uma obra de arte de domínio público | expansão |
 | `!figurinhaaleatoria` | `!figaleatoria` | Uma figurinha aleatória feita de uma imagem licenciada | expansão |
 | `!midiasocial` | `!midiasfun` | Dono: listar, adicionar e remover links de mídia | expansão |
+| `!narrar` | `!narrador` `!narracao` | O narrador dramatiza a frase ou a mensagem respondida | Fase B |
+| `!memecontexto` | `!memedocontexto` `!memeassunto` | Meme em texto sobre o assunto da mensagem respondida | Fase B |
 
 ## 🃏 CARTAS & COLEÇÕES — `!menucolecoes`
 
@@ -346,7 +352,7 @@ Jogos para o grupo todo: verdade, lobisomem, bingo.... Interruptor: `!coletivas 
 
 ## 🏆 EVENTOS DA ALCATEIA — `!menueventos`
 
-Desafios, temporada, hall da fama e calendário. Interruptor: `!eventosalcateia on/off` • categoria do menu: `liga`.
+Desafios, temporada, hall da fama, calendário e aniversários. Interruptor: `!eventosalcateia on/off` • categoria do menu: `liga`.
 
 | Comando | Apelidos | O que faz | Origem |
 |---|---|---|---|
@@ -362,7 +368,11 @@ Desafios, temporada, hall da fama e calendário. Interruptor: `!eventosalcateia 
 | `!halldafama` | `!salaodafama` | Campeões de eventos, temporadas e torneios | expansão |
 | `!recordesalcateia` | `!recordesdaalcateia` | Recordes reais da alcateia em jogos e eventos | expansão |
 | `!premiacao` | — | Últimos campeões e premiações virtuais (admins entregam) | expansão |
-| `!calendarioeventos` | `!agendaeventos` | Eventos ativos, agendados e os que acontecem sempre | expansão |
+| `!calendarioeventos` | `!agendaeventos` | Eventos ativos, agendados e os que acontecem sempre (e os aniversários dos próximos 7 dias) | expansão |
+| `!aniversario` | `!niver` `!meuaniversario` | Cadastrar o seu aniversário (só dia e mês) e ganhar parabéns no dia | Fase B |
+| `!aniversariantes` | `!aniversarios` `!nivers` | Aniversariantes de hoje, dos próximos 30 dias ou de um mês | Fase B |
+| `!aniversariogrupo` | `!nivergrupo` `!idadegrupo` | Quando o grupo nasceu, a idade e o próximo aniversário | Fase B |
+| `!cartaoaniversario` | `!cartaoniver` `!cartaoparabens` | Cartão de aniversário em imagem, feito na hora | Fase B |
 
 ## Como funcionam as brincadeiras coletivas
 
@@ -382,6 +392,21 @@ Desafios, temporada, hall da fama e calendário. Interruptor: `!eventosalcateia 
 - **Recompensas só virtuais**: troféus exclusivos (Campeão do Dia/Semana/Evento/Festival/Campeonato/Temporada, Missão Cumprida, Campeão Lendário), fichas de carta e vaga no hall da fama. Nada mexe em moedas, economia, RPG ou Guerra entre Alcateias.
 - **Temporada**: pódio com mínimo de 10 pontos; ao virar o mês, abre outra e a anterior fica em `!temporada anterior` e no `!halldafama`.
 - **Premiação manual** (`!premiacao dar ficha|trofeu @pessoa`): só admins, no máximo 3 fichas por vez e apenas troféus de evento; tudo fica registrado no histórico.
+
+## Como funcionam os aniversários (Fase B)
+
+- **Cadastro voluntário**: cada pessoa cadastra só o próprio aniversário (`!aniversario 25/12` ou `!aniversario 25 de dezembro`). O ano nunca é guardado; se alguém digitar, ele é ignorado. Vale só no grupo onde foi feito.
+- **Apagar**: `!aniversario remover` apaga o seu. Admins podem apagar o de outra pessoa (`!aniversario remover @pessoa`), mas ninguém cadastra a data de outro.
+- **Parabéns automáticos**: uma rotina diária do agendador central, às 9h de Brasília. Sai uma mensagem por grupo, marcando quem faz aniversário e ainda está no grupo. Cada pessoa recebe no máximo uma vez por ano, mesmo com reinícios. Se o bot estava desligado ou sem conexão às 9h, a mensagem sai quando ele conectar (até as 22h do mesmo dia). Se o envio falhar, nada fica marcado e a próxima tentativa manda.
+- **Chaves**: os parabéns automáticos vêm ligados e os admins desligam com `!aniversario auto off`. O aviso do aniversário do grupo (data de criação informada pelo WhatsApp) vem desligado e liga com `!aniversariogrupo auto on`. Nada sai com `!eventosalcateia off`, com as brincadeiras desligadas ou com o bot pausado no grupo.
+- **29 de fevereiro**: comemorado em 28/02 nos anos que não são bissextos.
+- **Cartão**: `!cartaoaniversario [@pessoa]` desenha a imagem no próprio servidor (sharp), sem API. O nome vem do apelido escolhido pela pessoa (`!apelidofun`) ou do nome de quem pediu. A legenda leva o texto completo. Não foi conferido na Bronxys: se o servidor não tiver fontes instaladas, a imagem pode sair sem as letras, mas o texto da legenda continua.
+
+## Apelido, narrador e meme do contexto (Fase B)
+
+- **`!apelidofun`**: só a própria pessoa escolhe o seu (2 a 24 caracteres). Ficam de fora links, marcações, números de telefone e palavrões, tanto os de uma lista básica quanto os que os admins cadastraram no `!palavrao`. `sortear` gera um apelido de lobo; `lista` mostra os do grupo; `remover` apaga. O apelido aparece no cartão, nos parabéns e no narrador.
+- **`!narrar`** e **`!memecontexto`**: trabalham só com o texto escrito no comando ou com a mensagem respondida. Nenhum texto de conversa fica guardado. Se a mensagem respondida for de alguém que saiu das brincadeiras (`!bloquearinteracoes`), o comando recusa. O meme do contexto reconhece assuntos comuns (sono, fome, trabalho, estudo, dinheiro, futebol, amor, internet, jogos, clima, grupo quieto, segunda-feira). Fora deles, usa formatos clássicos com a frase.
+- **`!piada`** e **`!parabenizar`** já existiam e continuam iguais.
 
 ## Mídias
 

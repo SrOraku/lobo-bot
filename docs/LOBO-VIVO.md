@@ -38,14 +38,17 @@ O Lobo responde quando:
 Ele entende:
 - **guia de comandos**:
   - "lobo, como faço uma figurinha?" ou "lobo, quais jogos posso jogar?" mostram até três comandos reais do bot;
-  - nunca executa nada e nunca mostra comandos do dono;
+  - entende mais jeitos de pedir (Fase B): aniversário/niver, apelido, zoar, pegadinha, meme, link, palavrão, advertência, lembrete, cartas, loja, perfil, clã, boas-vindas, enquete e sorteio;
+  - quando a pergunta cita um setor ("lobo, o que tem de jogos?", "menu de economia"), também aponta o menu certo, como `!menu jogos`. O setor do dono nunca aparece;
+  - comandos de moderação vêm marcados com 🛡️ _(ação de admin)_. Quem decide se a pessoa pode usar é a checagem de permissão do próprio comando;
+  - nunca executa nada e nunca mostra comandos do dono. Executar ações de admin a partir de uma frase, com confirmação, ficou para a Fase H (veja [EVOLUCAO-ROADMAP.md](EVOLUCAO-ROADMAP.md));
 - **conversa**: piada, história, curiosidade, conselho quando alguém está triste, "tudo bem?", "quem é você?", perguntas de sim ou não;
 - **elogio e xingamento**: responde no bom humor;
 - **segurança**: frases de crise sempre recebem acolhimento e o CVV **188**, em qualquer personalidade.
 
 ### Fala sozinho, com limite
 - **Bom dia, boa tarde e boa noite**: uma resposta por pessoa em cada período do dia, com teto por hora no grupo.
-- **Aniversário**: quem diz "hoje é meu aniversário" recebe parabéns uma vez por dia.
+- **Aniversário**: quem diz "hoje é meu aniversário" recebe parabéns uma vez por dia. Quando a pessoa conversa com o Lobo sobre o aniversário, ele lembra que dá para cadastrar a data com `!aniversario DD/MM` (Fase B, guia em [ENTRETENIMENTO.md](ENTRETENIMENTO.md)). Os parabéns automáticos do dia vêm desse cadastro, não do Lobo Vivo.
 - **Tiradas sobre o assunto**: comida, sono, calor, frio, segunda, sexta, chuva, prova, trabalho, café, futebol e risadas. Nunca citam ninguém.
 - **Fala espontânea**: depois de bastante conversa e um intervalo mínimo, o Lobo manda uma curiosidade, uma pergunta pro grupo, uma sugestão de brincadeira real, uma história ou uma piada.
 - **Figurinhas**: às vezes reage com um emoji, sem mandar mensagem nova.

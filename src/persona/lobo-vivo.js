@@ -109,7 +109,34 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
   const SYNONYMS = { figurinha: ['figurinha', 'figurinhas', 'sticker'], figurinhas: ['figurinha', 'sticker'], sticker: ['figurinha'], jogos: ['jogo', 'jogos', 'minijogo', 'jogar'],
     jogo: ['jogo', 'jogos', 'jogar', 'minijogo'], jogar: ['jogo', 'jogar', 'minijogo'], dinheiro: ['wok', 'coin', 'economia', 'banco'], moedas: ['wok', 'coin'], musica: ['musica', 'audio', 'youtube', 'play'],
     baixar: ['baixar', 'download', 'downloads'], video: ['video', 'youtube', 'baixar'], recuperar: ['recuperar', 'reviver', 'curar', 'regenerar'], lobos: ['lobos', 'matilha', 'lobo'],
-    brincadeira: ['brincadeira', 'brincadeiras', 'jogo', 'coletiva'], admin: ['administrador', 'admin', 'moderacao'], regras: ['regras', 'regra'], fundo: ['fundo', 'recorte'] };
+    brincadeira: ['brincadeira', 'brincadeiras', 'jogo', 'coletiva'], admin: ['administrador', 'admin', 'moderacao'], regras: ['regras', 'regra'], fundo: ['fundo', 'recorte'],
+    // Fase B: mais jeitos de pedir a mesma coisa.
+    aniversario: ['aniversario', 'aniversariantes', 'niver', 'cartaoaniversario'], niver: ['aniversario', 'niver'], parabens: ['parabenizar', 'aniversario', 'cartaoaniversario'],
+    apelido: ['apelidofun', 'apelido'], zoar: ['zoar', 'zoeira', 'trollagem'], zoeira: ['zoar', 'zoeira', 'trollagem'], pegadinha: ['trollagem', 'pegadinha'], narrar: ['narrar', 'narrador'],
+    meme: ['meme', 'memecontexto', 'memes'], piada: ['piada', 'piadas'], link: ['antilink', 'linkpermitido', 'link'], links: ['antilink', 'linkpermitido'], palavrao: ['antipalavrao', 'palavrao', 'palavra'],
+    advertencia: ['advertir', 'advertencia', 'advertencias', 'desadvertir'], advertir: ['advertir', 'advertencia'], lembrete: ['lembrete', 'agendar', 'lembrar'], lembrar: ['lembrete', 'lembrar'],
+    agendar: ['agendar', 'agendamentos', 'lembrete'], cartas: ['carta', 'cartas', 'colecao', 'album'], carta: ['carta', 'cartas', 'album'], loja: ['loja', 'comprar', 'mercado'], comprar: ['comprar', 'loja', 'mercado'],
+    perfil: ['perfil', 'nivel', 'level'], nivel: ['level', 'nivel', 'perfil', 'xp'], cla: ['clan', 'cla', 'alianca'], clan: ['clan', 'cla'], boasvindas: ['bemvindo', 'boasvindas', 'welcome'],
+    bemvindo: ['bemvindo', 'boasvindas'], enquete: ['enquete', 'voto', 'votacao'], votacao: ['voto', 'votacao', 'enquete'], sorteio: ['sorteio', 'sortear', 'sortearmembro'], beijo: ['beijo', 'beijar'], abraco: ['abraco', 'abracar'] };
+  // Setores do menu: "lobo, o que tem de jogos?" responde com o !menu certo, além dos comandos.
+  const SECTOR_WORDS = { figurinha: 'figurinhas', figurinhas: 'figurinhas', sticker: 'figurinhas', stickers: 'figurinhas', download: 'midia', downloads: 'midia', baixar: 'midia', musica: 'midia',
+    video: 'midia', dinheiro: 'economia', moedas: 'economia', banco: 'economia', emprego: 'trabalho', profissao: 'trabalho', jogo: 'jogos', minijogos: 'jogos', administracao: 'adm', admin: 'adm',
+    protecao: 'seguranca', lobisomem: 'alcateia', lobisomens: 'alcateia', utilidades: 'util', pesquisar: 'pesquisa', inteligencia: 'ia', aniversario: 'liga', aniversarios: 'liga', aniversariantes: 'liga', niver: 'liga', eventos: 'liga', apelido: 'lazer',
+    roleplay: 'rp', informacoes: 'info', interacao: 'social', zoeira: 'social', zoar: 'social', pegadinha: 'social', trollagem: 'social', sorte: 'fortuna', medidor: 'medidor' };
+  // Comandos de moderação: alguns têm a checagem de admin dentro do próprio comando (ex.: !antilink on), não no nível.
+  const ADMIN_CATEGORIES = new Set(['adm', 'mod', 'seguranca']);
+  // Palavras comuns demais para apontar um setor ("lobo" é o nome do bot; "grupo" aparece em quase toda pergunta).
+  const SECTOR_SKIP = new Set(['lobo', 'grupo', 'geral', 'media', 'fun', 'stats']);
+  function sectorOf(text) {
+    let menus;
+    try { menus = require('../menus/catalog'); } catch { return null; }
+    for (const word of fold(text).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)) {
+      if (SECTOR_SKIP.has(word)) continue;
+      const id = SECTOR_WORDS[word] || menus.CATEGORY_ALIASES[word] || (Object.hasOwn(menus.CATEGORIES, word) ? word : null);
+      if (id && id !== 'dono' && menus.CATEGORIES[id]) return { id, title: menus.CATEGORIES[id] };
+    }
+    return null;
+  }
   function concierge(text) {
     const tokens = [...new Set(fold(text).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(word => word.length >= 3 && !STOP.has(word)))];
     if (!tokens.length) return [];
@@ -133,7 +160,7 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
   const INTENTS = [
     ['crisis', /\b(me matar|suicid|quero morrer|nao quero mais viver|tirar minha vida|me machucar)/],
     ['quiet', /\b(cala a boca|fica quieto|para de falar|silencio lobo)/],
-    ['help', /\b(como (eu )?(faco|faz|crio|cria|uso|usa|jogo|joga|vejo|ve|recupero|ganho|ativo|baixo|mudo|coloco|tiro)|qual (e o )?comando|quais (jogos|comandos|brincadeiras)|onde (vejo|fica|acho)|quero (fazer|criar|jogar|recuperar|ver|baixar)|tem como|me ajuda a)\b/],
+    ['help', /\b(como (eu )?(faco|faz|crio|cria|uso|usa|jogo|joga|vejo|ve|recupero|ganho|ativo|baixo|mudo|coloco|tiro|cadastro|libero|bloqueio|desativo|desligo|ligo|removo|apago|mando|envio|zoo)|qual (e o )?comando|quais (jogos|comandos|brincadeiras)|onde (vejo|fica|acho)|quero (fazer|criar|jogar|recuperar|ver|baixar|cadastrar)|tem como|me ajuda a|o que (tem|existe|da pra fazer|voce tem)|(menu|comandos|setor) d[aeo]s?)\b/],
     ['birthday', /\b(meu aniversario|meu niver|faco anos|fazendo anos|sou aniversariante)/],
     ['greet', /^(bom dia|boa tarde|boa noite|oi+|ola|eai|e ai|salve|opa)\b/],
     ['thanks', /\b(obrigad|valeu|vlw|brigad|tmj|agradeco)/],
@@ -168,14 +195,16 @@ function createLoboVivo({ store, enabled, commandExists = () => true, commands =
     switch (intent) {
       case 'crisis': return { text: line(settings, 'crisis', vars), intent };
       case 'help': {
-        const found = concierge(text);
-        if (!found.length) { reply = line(settings, 'conciergeNone', vars); break; }
-        reply = [line(settings, 'conciergeIntro', vars), ...found.map(cmd => `▸ *${prefix()}${cmd.name}* — _${cmd.description}_${cmd.usage && cmd.usage !== '!' + cmd.name ? `\n   uso: ${cmd.usage.replace(/^!/, prefix())}` : ''}`),
-          `_Eu só mostro o caminho: quem executa é você._ 🐾`].join('\n');
+        const found = concierge(text), sector = sectorOf(text);
+        const sectorLine = sector ? `📂 *Setor ${sector.title}:* *${prefix()}menu ${sector.id}*` : null;
+        if (!found.length && !sectorLine) { reply = line(settings, 'conciergeNone', vars); break; }
+        // Comando de administração aparece com o aviso: quem decide se a pessoa pode é a checagem de permissão do próprio comando.
+        reply = [line(settings, 'conciergeIntro', vars), ...found.map(cmd => `▸ *${prefix()}${cmd.name}* — _${cmd.description}_${(cmd.minLevel || 0) >= 1 || ADMIN_CATEGORIES.has(cmd.category) ? ' 🛡️ _(ação de admin)_' : ''}${cmd.usage && cmd.usage !== '!' + cmd.name ? `\n   uso: ${cmd.usage.replace(/^!/, prefix())}` : ''}`),
+          ...(sectorLine ? [sectorLine] : []), `_Eu só mostro o caminho: quem executa é você._ 🐾`].join('\n');
         break;
       }
       case 'greet': reply = line(settings, period(), vars); break;
-      case 'birthday': reply = line(settings, 'birthday', vars); break;
+      case 'birthday': reply = line(settings, 'birthday', vars) + (commandExists('aniversario') ? `\n_Quer que a matilha lembre todo ano? *${prefix()}aniversario DD/MM* (só dia e mês)._` : ''); break;
       case 'question': reply = line(settings, pick(['yes', 'no', 'maybe']), vars); break;
       case 'bored': reply = line(settings, 'suggestion', { ...vars, cmd: suggestion() }); break;
       case 'tease': reply = canTease ? line(settings, 'tease', vars) : '🐾 Zoeira desligada pra você (ou no grupo). Use *' + prefix() + 'zoeira on* se quiser liberar.'; break;

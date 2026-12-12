@@ -545,4 +545,46 @@ test('registro real: comandos sem colisão, sugestões existem e a ativação na
   assert.equal(feature.default, false);
   assert.equal(feature.bulkSafe, false);
 });
+
+test('concierge (Fase B): sinônimos novos, setor do menu e aviso de comando de admin, sem executar nada', async () => {
+  let ran = 0;
+  const handler = () => { ran++; };
+  const commands = [
+    { name: 'aniversario', aliases: ['niver'], description: 'Cadastrar o seu aniversário (só dia e mês)', usage: '!aniversario DD/MM', handler },
+    { name: 'apelidofun', aliases: [], description: 'Escolher o seu apelido divertido', usage: '!apelidofun', handler },
+    { name: 'trollagem', aliases: ['pegadinha'], description: 'Pegadinha inofensiva', usage: '!trollagem @usuário', handler },
+    { name: 'antilink', aliases: [], description: 'AntiLink geral', usage: '!antilink on/off', category: 'adm', handler },
+    { name: 'linkpermitido', aliases: [], description: 'Domínios que o AntiLink deixa passar', usage: '!linkpermitido add dominio', category: 'seguranca', minLevel: 1, handler },
+    { name: 'jogar', aliases: [], description: 'Escolher um minijogo', usage: '!jogar', handler },
+  ];
+  const f = fixture({ commands });
+  await f.say('lobo, como cadastro meu niver?');
+  assert.match(f.last(), /\*!aniversario\*/);
+  assert.match(f.last(), /Setor .*EVENTOS DA ALCATEIA.*!menu liga/);
+  f.clock.at += MIN;
+  await f.say('lobo, como eu coloco um apelido?');
+  assert.match(f.last(), /\*!apelidofun\*/);
+  f.clock.at += MIN;
+  await f.say('lobo, quero fazer uma pegadinha');
+  assert.match(f.last(), /\*!trollagem\*/);
+  f.clock.at += MIN;
+  await f.say('lobo, como libero um link?');
+  assert.match(f.last(), /\*!antilink\* — _AntiLink geral_ 🛡️ _\(ação de admin\)_/);
+  assert.match(f.last(), /\*!linkpermitido\*.*🛡️/);
+  assert.doesNotMatch(f.last().split('\n').find(line => line.includes('!jogar')) || '', /🛡️/);
+  f.clock.at += MIN;
+  await f.say('lobo, o que tem de jogos?');
+  assert.match(f.last(), /\*!jogar\*/);
+  assert.match(f.last(), /Setor 🎮 JOGOS:\* \*!menu jogos\*/);
+  f.clock.at += MIN;
+  await f.say('lobo, menu do dono');
+  assert.doesNotMatch(f.last(), /!menu dono/, 'o setor do dono nunca é sugerido');
+  assert.equal(ran, 0, 'o concierge nunca executa o comando sugerido');
+  // "meu aniversário" ganha a dica do cadastro quando o comando existe
+  const g = fixture({ commands });
+  const lobo = createLoboVivo({ store: g.store, enabled: () => true, now: () => g.clock.at, random: () => 0, commandExists: name => name === 'aniversario', commands: () => commands });
+  const answer = lobo.converse({ chat: CHAT, key: ANA, pushName: 'Ana', text: 'hoje é meu aniversário', settings: g.store.get(CHAT) });
+  assert.equal(answer.intent, 'birthday');
+  assert.match(answer.text, /!aniversario DD\/MM/);
+});
 }

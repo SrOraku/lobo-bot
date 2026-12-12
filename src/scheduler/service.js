@@ -20,6 +20,7 @@ const LIMITS = Object.freeze({
   minCronGap: 10 * 60_000, // mensagem repetida: no máximo uma a cada 10 minutos
   lateGrace: 24 * 3_600_000, // lembrete atrasado (bot desligado) ainda sai em até 24 h
   retry: 60_000, // sem conexão: tenta de novo em 1 minuto
+  routineRetry: 10 * 60_000, // rotina que pediu nova tentativa (ex.: envio falhou) roda de novo em 10 minutos
 });
 
 function failure(message, code = 'SCHEDULE_INVALID') {
@@ -46,6 +47,7 @@ function brt(ms, { year = false } = {}) {
 function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
   allowed = () => true, log = () => {}, render = defaultRender } = {}) {
   const timers = new Map();
+  const routines = new Map();
   let socket = null, started = false;
   const sql = text => db.prepare(text);
 
@@ -160,6 +162,47 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
     return item;
   }
 
+  // ── Rotinas do próprio bot (ex.: parabéns de aniversário) ──
+  // Não ficam na tabela `schedules`: não contam no limite de 30 por chat nem aparecem no !agendamentos. Cada rotina
+  // guarda o próprio estado e precisa ser idempotente, porque também roda ao conectar (recupera o horário perdido
+  // com o bot desligado ou sem conexão) — rodar de novo nunca pode repetir uma mensagem.
+  function armRoutine(item, at = nextCron(item.cron, now())) {
+    if (item.timer) clearTimer(item.timer);
+    item.timer = setTimer(() => { item.timer = null; return runRoutine(item, at); }, Math.max(0, Math.min(at - now(), MAX_TIMER)));
+    item.timer?.unref?.();
+    return at;
+  }
+  async function runRoutine(item, at = now()) {
+    if (now() < at) { armRoutine(item, at); return 'aguardando'; } // temporizador longo dividido
+    // Um disparo que chega durante outra execução não se perde: roda logo depois, uma vez.
+    if (item.running) { item.again = true; return 'em andamento'; }
+    let result = 'sem conexão', outcome = null;
+    if (socket) {
+      item.running = true;
+      try {
+        do { item.again = false; outcome = await item.run({ sock: socket, now: now(), allowed }); } while (item.again && socket);
+        result = 'ok';
+      } catch (error) { log({ code: error?.code || 'SCHEDULE_ROUTINE_FAILED', routine: item.name }); result = 'falhou'; }
+      finally { item.running = false; item.again = false; }
+    }
+    if (!started || routines.get(item.name) !== item) return result;
+    // A rotina pode pedir outra tentativa logo (`{ retry: true }`); depois dela, volta ao horário normal.
+    if (outcome?.retry) { armRoutine(item, now() + LIMITS.routineRetry); return 'repetir'; }
+    if (!item.timer) armRoutine(item);
+    return result;
+  }
+  /** Registra (ou atualiza) uma rotina diária. Registrar de novo com o mesmo nome não duplica nada. */
+  function routine(name, { cron, run }) {
+    cronTime(cron); // expressão inválida falha aqui, não na hora de disparar
+    const previous = routines.get(name);
+    if (previous) { Object.assign(previous, { cron, run }); if (started) armRoutine(previous); return previous; }
+    const item = { name, cron, run, timer: null, running: false, again: false };
+    routines.set(name, item);
+    if (started) { armRoutine(item); runRoutine(item); }
+    return item;
+  }
+  const catchUp = () => Promise.all([...routines.values()].map(item => runRoutine(item)));
+
   /** Carrega tudo o que está ativo. Chamadas repetidas não duplicam nada. */
   function start() {
     if (started) return timers.size;
@@ -169,19 +212,27 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
       if (item.kind === 'lembrete' && current - Number(item.run_at) > LIMITS.lateGrace) { close(item.id, current, 'perdido'); continue; }
       arm(item);
     }
+    for (const item of routines.values()) armRoutine(item);
+    if (socket) catchUp();
     return timers.size;
   }
 
-  function attach(sock) { socket = sock || null; }
+  /** Troca o socket (reconexão). Com o agendador já rodando, as rotinas recuperam o que ficou para trás. */
+  function attach(sock) {
+    socket = sock || null;
+    if (started && socket) catchUp();
+  }
 
   function stop() {
     for (const timer of timers.values()) clearTimer(timer);
     timers.clear();
+    for (const item of routines.values()) { if (item.timer) clearTimer(item.timer); item.timer = null; }
     started = false;
     socket = null;
   }
 
-  return { add, list, cancel, start, attach, stop, fire, pending: () => timers.size };
+  return { add, list, cancel, start, attach, stop, fire, routine, runRoutine: name => (routines.has(name) ? runRoutine(routines.get(name)) : Promise.resolve('desconhecida')),
+    routines: () => [...routines.keys()], pending: () => timers.size };
 }
 
 function defaultRender(item, { late = false } = {}) {

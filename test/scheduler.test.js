@@ -217,3 +217,58 @@ test('comandos !lembrete, !agendamentos e !desagendar', async t => {
   await commands.agendamentos(sock, ctx([]));
   assert.match(replies.at(-1), /Nenhum agendamento ativo/);
 });
+
+test('rotinas diárias: disparam no horário, recuperam ao conectar e nunca rodam duas vezes ao mesmo tempo', async t => {
+  const w = world(t), calls = [];
+  let release = null;
+  const scheduler = w.make();
+  const run = async ({ sock, now }) => { calls.push({ sock, now }); if (release === 'hold') await new Promise(resolve => { release = resolve; }); };
+  scheduler.routine('teste', { cron: '0 9 * * *', run });
+  assert.throws(() => scheduler.routine('ruim', { cron: 'isso não é cron', run }), error => error.code === 'SCHEDULE_CRON');
+  scheduler.start(); // sem socket: arma o horário, mas não tem como rodar agora
+  assert.equal(calls.length, 0);
+  scheduler.attach(w.sock); // conectou: recupera o que ficou para trás
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].sock, w.sock);
+  // registrar de novo (nova conexão) só atualiza; não duplica o temporizador
+  scheduler.routine('teste', { cron: '0 9 * * *', run });
+  assert.deepEqual(scheduler.routines(), ['teste']);
+  assert.equal([...w.timers.values()].length, 1);
+  // T0 é 10h de Brasília: o próximo disparo é amanhã às 9h
+  await w.advance(22 * HOUR);
+  assert.equal(calls.length, 1);
+  await w.advance(1 * HOUR);
+  assert.equal(calls.length, 2);
+  assert.equal(brt(calls[1].now), '19/11 09:00');
+  assert.equal([...w.timers.values()].length, 1, 'rearmada para o dia seguinte');
+  // um disparo durante outra execução não se perde nem roda junto: roda uma vez, logo depois
+  release = 'hold';
+  const first = scheduler.runRoutine('teste');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(await scheduler.runRoutine('teste'), 'em andamento');
+  const hold = release; release = null; hold();
+  assert.equal(await first, 'ok');
+  assert.equal(calls.length, 4);
+  // falha na rotina é registrada e não derruba o agendador
+  const logs = [];
+  const fragile = w.make({ log: entry => logs.push(entry) });
+  fragile.routine('quebra', { cron: '0 9 * * *', run: async () => { throw Object.assign(Error('x'), { code: 'BOOM' }); } });
+  fragile.attach(w.sock); fragile.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(logs, [{ code: 'BOOM', routine: 'quebra' }]);
+  scheduler.stop(); fragile.stop();
+  assert.equal(w.timers.size, 0);
+  // Rotina que pede nova tentativa roda de novo em 10 minutos e depois volta ao horário normal.
+  const retries = [];
+  const retrying = w.make();
+  retrying.routine('tentar', { cron: '0 9 * * *', run: async ({ now }) => { retries.push(brt(now)); return retries.length === 1 ? { retry: true } : {}; } });
+  retrying.attach(w.sock); retrying.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(retries.length, 1);
+  await w.advance(10 * MIN);
+  assert.equal(retries.length, 2);
+  assert.deepEqual([...w.timers.values()].map(timer => brt(timer.at)), ['20/11 09:00'], 'voltou para o horário diário (o dia 19 já rodou)');
+  retrying.stop();
+  assert.equal(await scheduler.runRoutine('desconhecida'), 'desconhecida');
+});

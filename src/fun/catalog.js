@@ -19,7 +19,7 @@ const GROUPS = Object.freeze({
   arena: { category: 'arenas', feature: 'multiplayer', emoji: '⚔️', title: 'ARENA MULTIPLAYER', menu: 'menuarena', about: 'Partidas entre membros com convite, turnos e placar' },
   coletivas: { category: 'festa', feature: 'coletivas', emoji: '🎉', title: 'BRINCADEIRAS COLETIVAS', menu: 'menucoletivas', about: 'Jogos para o grupo todo: verdade, lobisomem, bingo...',
     existing: ['gartic'] },
-  eventos: { category: 'liga', feature: 'eventosalcateia', emoji: '🏆', title: 'EVENTOS DA ALCATEIA', menu: 'menueventos', about: 'Desafios, temporada, hall da fama e calendário' },
+  eventos: { category: 'liga', feature: 'eventosalcateia', emoji: '🏆', title: 'EVENTOS DA ALCATEIA', menu: 'menueventos', about: 'Desafios, temporada, hall da fama, calendário e aniversários' },
 });
 const HUB = Object.freeze({ name: 'menusocial', category: 'lazer' });
 const SECTION_TITLES = () => require('./texts/interactions').SECTIONS;
@@ -38,6 +38,7 @@ const DOMAINS = [
   require('./domains/arena'),
   require('./domains/collective'),
   require('./domains/events'),
+  require('./domains/community'),
 ];
 
 let cache = null;

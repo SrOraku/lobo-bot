@@ -142,7 +142,7 @@ for (const [id, name, description] of [
   ['coletivas', 'Brincadeiras coletivas', 'Jogos para o grupo todo: verdade, lobisomem, bingo, torneio e mais.'],
   ['multimidia', 'Entretenimento multimídia', 'Memes, GIFs de lobo, fofura, curiosidades e figurinhas aleatórias.'],
   ['colecoes', 'Coleções de cartas', 'Cartas de 10 raridades, álbuns, trocas e medalhas conquistadas jogando.'],
-  ['eventosalcateia', 'Eventos da alcateia', 'Desafios do dia, temporadas, hall da fama e calendário de eventos.'],
+  ['eventosalcateia', 'Eventos da alcateia', 'Desafios do dia, temporadas, hall da fama, calendário de eventos e aniversários.'],
 ]) add(id, name, 'sistemas', async () => false, { default: true, bulkSafe: true, description });
 add('lobovivo', 'Lobo Vivo (personalidade)', 'sistemas', async () => false, {
   default: false, bulkSafe: false, aliases: ['personalidadelobo', 'lobo-vivo'],

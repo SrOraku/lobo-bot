@@ -275,10 +275,14 @@ async function calendario(fun, sock, ctx) {
   const chat = ctx.jid, events = fun.events;
   events.touch(chat);
   const list = events.calendar(chat), prefix = fun.prefix();
+  let birthdays = [];
+  try { birthdays = require('./community').upcoming(fun, chat, 7); } catch { /* o calendário de eventos não depende dos aniversários */ }
   const line = event => event.status === 'ativo' ? `${KINDS[event.kind].emoji} *${event.title}* — termina ${when(event.endsAt)} (em ${duration(event.endsAt - fun.now())})` : `🗓️ *${event.title}* — começa ${when(event.startsAt)} • dura ${duration(event.endsAt - event.startsAt)}`;
   return fun.say(sock, ctx, {
     title: '🗓️ CALENDÁRIO DE EVENTOS',
-    sections: [list.length ? list.map(line).join('\n') : '_Nenhum evento ativo ou agendado agora._', `📌 *Sempre acontecendo:* desafio do dia (todo dia), desafio semanal e missão coletiva (toda segunda), temporada (todo mês).`],
+    sections: [list.length ? list.map(line).join('\n') : '_Nenhum evento ativo ou agendado agora._', `📌 *Sempre acontecendo:* desafio do dia (todo dia), desafio semanal e missão coletiva (toda segunda), temporada (todo mês).`,
+      ...(birthdays.length ? [`🎂 *Aniversários (7 dias):* ${birthdays.slice(0, 6).map(item => `${item.name} ${item.left === 0 ? '— *hoje!*' : `(${item.when})`}`).join(' • ')}`] : [])],
+    mentions: birthdays.slice(0, 6).map(item => item.jid),
     tip: `_${prefix}eventolobo regras • ${prefix}festivalalcateia • ${prefix}campeonatolobo • ${prefix}torneiolendario_`,
   });
 }

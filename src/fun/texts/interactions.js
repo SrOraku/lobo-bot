@@ -378,6 +378,30 @@ const EXPANSION = {
     done: ['{a} encarou {b} sem piscar por 10 segundos... e riu primeiro! 😂👁️', 'Duelo de olhares: {a} × {b}! Quem piscou foi a coruja! 🦉', '{a} lançou o olhar de lobo-alfa para {b}. {b} respondeu com olhar de filhote. Empate! 🐺', '{a} ficou encarando {b} até {b} mandar um emoji. Vitória de {a}! 👀'],
     self: ['{a} encarou o próprio reflexo e piscou primeiro. Derrota interna! 🪞'],
   },
+  // Fase B: zoeira de situação e pegadinha do bem. Sempre sobre situações do dia a dia, nunca sobre aparência,
+  // corpo, origem, crença ou qualquer característica da pessoa; e, como as outras de zoeira, só com quem topa.
+  zoar: {
+    emoji: '🤪', title: 'ZOEIRA LEVE', mode: 'playful', pools: ['olhar', 'filhotes'], aliases: ['zoeirinha', 'zoarcom'],
+    items: ['mandar "kkk" sem rir', 'dizer "tô chegando" ainda de pijama', 'deixar o grupo no visualizado', 'ouvir a mesma música 40 vezes seguidas', 'pedir "só mais 5 minutinhos" ao despertador',
+      'mandar áudio de 6 minutos', 'esquecer a senha do Wi-Fi da própria casa', 'jogar partida às 3h da manhã', 'perder no jogo e culpar o lag', 'abrir a geladeira esperando comida nova aparecer'],
+    sfx: ['🥁 *TUM-TSS!*', '📣 *UHHH!*', '😂 *KKKKK!*', '🎺 *FOM-FOM!*'],
+    ask: ['{a} quer fazer uma zoeira leve com {b}. Topa? 🤪', '{a} preparou uma piadinha de situação para {b}! Liberado? 😏', '{a} está com uma zoeira do bem engatilhada para {b}. Aceita? 🎯'],
+    done: ['{a} zoou {b}: "flagrado(a) tentando {item}!" 🥁😂', 'Plantão da zoeira: {b} foi visto(a) {item}. Fonte: {a}. 📰🤣', '{a} contou para a matilha que {b} é campeão(ã) mundial em {item}! 🏆😂',
+      '{a} criou o troféu "{item}" e entregou para {b}. Discurso, discurso! 🎤', 'Investigação de {a} concluída: {b} foi pego(a) {item}. Caso encerrado! 🕵️😆'],
+    declined: ['{b} passou a vez na zoeira de {a}. Fica para a próxima! 🍃', '{b} preferiu ficar fora da zoeira agora. Respeito é lei da matilha! 🐺'],
+    self: ['{a} se zoou sozinho(a): "eu sou o(a) rei/rainha de mandar kkk sem rir". Autoconhecimento! 🤪'],
+  },
+  trollagem: {
+    emoji: '🃏', title: 'TROLLAGEM DO BEM', mode: 'playful', pools: ['olhar', 'filhotes'], aliases: ['trollar', 'pegadinha'],
+    items: ['um uivo de lobo no lugar do despertador ⏰🐺', 'um patinho de borracha dentro da mochila 🦆', 'uma almofada de pum de mentirinha 💨', 'adesivos de estrelinha na capinha do celular ⭐',
+      'uma caixa de presente cheia de confete 🎁🎊', 'o controle remoto escondido dentro da geladeira (de mentira) 🧊📺', 'um bilhete "você foi trollado(a)" dentro do sapato 👟'],
+    sfx: ['🃏 *PEGADINHA!*', '🎊 *POF!*', '😈 *HEHEHE!*'],
+    ask: ['{a} quer aplicar uma trollagem do bem em {b}. Topa a pegadinha? 🃏', '{a} está planejando uma pegadinha inofensiva para {b}! Liberado? 😈'],
+    done: ['🃏 Pegadinha! {a} deixou {item} para {b}. A matilha não aguentou de rir! 😂', '{b} caiu na trollagem de {a}: {item}! Depois todo mundo se abraçou. 🤗',
+      'Trollagem do bem: {a} preparou {item}, e {b} entrou na brincadeira com estilo! 🎬', 'Câmera escondida! {a} armou {item} e {b} deu a melhor reação do ano! 📹😆'],
+    declined: ['{b} percebeu a pegadinha de longe e recusou. Esperto(a)! 🦊', '{b} passou a vez na trollagem de {a}. Sem pegadinha hoje! 🐺'],
+    self: ['{a} tentou trollar a si mesmo(a) e caiu na própria pegadinha. Clássico! 🤡'],
+  },
   pegapega: {
     emoji: '🏃', title: 'PEGA-PEGA', mode: 'instant', pools: ['corrida', 'filhotes'], aliases: ['pique', 'tacomvoce'],
     done: ['{a} tocou {b}: "TÁ COM VOCÊ!" e saiu correndo! 🏃💨', 'Pega-pega na floresta! {a} pegou {b}, agora {b} que corre atrás! 🌲🏃', '{a} pegou {b} de surpresa e sumiu na neblina. Tá com você! 🌫️', '{b}, você foi pego(a) por {a}! Conta até 10 e corre! 🔟🐺'],
@@ -418,6 +442,7 @@ const META = Object.freeze({
   brindar: { section: 'festa', anime: 'happy' }, serenata: { section: 'lobo', anime: 'blush' }, uivarjunto: { section: 'lobo' }, dedicarlua: { section: 'lobo' },
   confete: { section: 'festa', anime: 'happy' }, piscar: { section: 'zoeira', anime: 'wink' }, encarar: { section: 'zoeira', anime: 'stare' },
   pegapega: { section: 'festa', anime: 'run' }, cartinha: { section: 'carinho', anime: 'blush' },
+  zoar: { section: 'zoeira', anime: 'laugh' }, trollagem: { section: 'zoeira', anime: 'smug' },
 });
 
 const INTERACTIONS = Object.freeze(Object.fromEntries(Object.entries({ ...BASE, ...EXPANSION })

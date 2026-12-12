@@ -37,6 +37,7 @@ const ABOUT = Object.freeze({
   ninar: 'Cantar uma canção de ninar', animar: 'Dar ânimo e incentivo', surpreender: 'Preparar uma surpresa', brindar: 'Fazer um brinde',
   serenata: 'Fazer uma serenata', uivarjunto: 'Uivar em dueto para a lua', dedicarlua: 'Dedicar a lua cheia a alguém', confete: 'Jogar confete em alguém',
   piscar: 'Dar uma piscadinha', encarar: 'Duelo de olhares cômico', pegapega: 'Brincar de pega-pega: tá com você!', cartinha: 'Deixar uma cartinha carinhosa',
+  zoar: 'Zoeira leve de situação, nunca pessoal (zoeira consensual)', trollagem: 'Pegadinha inofensiva e virtual (zoeira consensual)',
 });
 
 // Avoids the same sentence twice in a row for the same command in the same group.

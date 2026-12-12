@@ -165,7 +165,8 @@ async function startBot() {
     if (process.connected) process.send({ type: 'lobo:ready' });
     require('./utils/file-log').record('bot', { result: 'runtime_ready' });
     // Agendamentos usam sempre o socket atual; a carga do banco acontece uma vez por processo.
-    try { const scheduler = require('./scheduler/service').scheduler(); scheduler.attach(currentSocket); scheduler.start(); }
+    // A rotina diária de aniversários entra no mesmo agendador (registrar de novo a cada conexão não duplica nada).
+    try { const scheduler = require('./scheduler/service').scheduler(); require('./fun/domains/community').schedule(scheduler); scheduler.attach(currentSocket); scheduler.start(); }
     catch (error) { logger.error({ component: 'scheduler', code: error.code || 'SCHEDULER_START_FAILED' }, 'Falha ao carregar os agendamentos.'); }
     // Se acabamos de reiniciar por uma atualização, quem pediu recebe a confirmação do commit que está de fato rodando.
     try { await require('./updater/service').deliverRestartNotice(currentSocket); }
