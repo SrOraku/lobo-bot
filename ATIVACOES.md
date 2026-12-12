@@ -19,9 +19,9 @@
 
 Os controles anteriores de setores continuam: `!ativacoes rp adm`, `!ativacoes jogos membros`, `!ativacoes midia off`, `!ativacoes bot on/off`, `!ativacoes delegar midia on/off`. Administradores podem alterar os recursos administrativos, salvo restrição do dono; para setores do bot, continua necessária a delegação explícita. Só donos podem delegar, pausar o bot ou reservar setores aos donos. Habilitar um setor nunca substitui as permissões originais dos comandos. Conta conectada não recebe autoridade de dono automaticamente.
 
-## Registro funcional — 32 recursos
+## Registro funcional — 34 recursos
 
-**Moderação (16):** AntiLink, AntiLink de grupos/convites, AntiLink externo, AntiFake brasileiro, AntiContato, AntiMarcação excessiva, AntiSpam por repetição, AntiFlood de mensagens, AntiLocalização, AntiDocumento, AntiÁudio, AntiVídeo, AntiImagem, AntiSticker/AntiFigurinha, AntiViewOnce e habilitação da limpeza manual de inativos. Filtros usam remoção da mensagem; AntiFake mantém a remoção do participante e AntiLink mantém modos delete/warn/kick. O bot precisa ser administrador para ativar esses recursos. A limpeza de inativos continua sendo um comando explícito, sem expulsões automáticas em segundo plano.
+**Moderação (18):** AntiLink, AntiLink de grupos/convites, AntiLink externo, AntiFake brasileiro, AntiContato, AntiMarcação excessiva, AntiSpam por repetição, AntiFlood de mensagens, AntiLocalização, AntiDocumento, AntiÁudio, AntiVídeo, AntiImagem, AntiSticker/AntiFigurinha, AntiViewOnce, AntiPalavrão, Anti-Raid e habilitação da limpeza manual de inativos. Filtros usam remoção da mensagem; AntiFake mantém a remoção do participante e AntiLink e AntiPalavrão têm os modos delete/warn/kick. O bot precisa ser administrador para ativar esses recursos. A limpeza de inativos continua sendo um comando explícito, sem expulsões automáticas em segundo plano.
 
 **Grupo (3):** bem-vindo com a imagem existente, despedida e autorespostas cadastradas. AutoResposta habilitada não cria gatilhos: use o comando existente para cadastrá-los.
 
@@ -35,7 +35,17 @@ Novos filtros ficam OFF por padrão. Configurações já existentes são preserv
 
 **Entretenimento (11):** `brincadeiras`, `interacoes`, `medidores`, `rankings`, `previsoes`, `minijogos`, `multiplayer`, `coletivas`, `multimidia`, `colecoes` e `eventosalcateia` (todas ligadas por padrão, `!<nome> on/off`). Cada uma liga ou desliga só a sua parte; `brincadeiras` é a chave geral. Quem não quer participar usa `!bloquearinteracoes`, e `!cooldownsocial` ajusta o intervalo do grupo. Detalhes e lista de comandos em [docs/ENTRETENIMENTO.md](docs/ENTRETENIMENTO.md).
 
-AntiDelete, AutoReact e AntiPalavrão não são anunciados como implementados. Eles não tinham handlers/configurações completos no projeto e não foram preenchidos com funções vazias. AutoSticker e AutoDownload já têm handlers próprios (veja acima e o recurso `autodownload`).
+### Regras de moderação configuráveis (Fase 4)
+
+- **Links liberados:** `!linkpermitido add youtube.com` deixa passar links desse domínio e dos subdomínios dele (`m.youtube.com`) no AntiLink geral e no externo. `!linkpermitido remover youtube.com` volta a bloquear; `!linkpermitido lista` mostra a lista (até 30 domínios). Um link liberado não libera os outros da mesma mensagem, e `youtube.com.golpe.com` continua bloqueado. Convites de grupo seguem com o AntiLink de grupos.
+- **AntiPalavrão** (`!antipalavrao on`, desligado por padrão, exige o bot administrador): apaga mensagens com palavras da lista do grupo. `!palavrao add palavra` / `!palavrao remover palavra` / `!palavrao lista` (até 100 palavras ou expressões; a lista aparece parcialmente oculta, `p•••a`). Compara a palavra inteira, sem diferença de acento ou maiúscula, e reconhece letras esticadas (`poooorra`), trocadas por números (`p0rr4`) e separadas por espaço (`p o r r a`). Não pega pedaços de outras palavras (`caro` não pega `carro`) nem o plural, que é outra palavra. `!antipalavrao on warn` também adverte e `!antipalavrao on kick` remove, como no AntiLink.
+- **Limite de advertências:** `!limiteadv 3` (de 2 a 10; padrão 5) vale para o `!advertir` e para o AntiLink/AntiPalavrão no modo warn. Quem já passou do novo limite só sai na próxima advertência.
+- **Retirar advertência:** `!desadvertir @pessoa` (ou `!unwarn`) tira uma advertência; `!resetadvertencias` continua zerando todas. Fica no histórico de advertências.
+- **Anti-Raid** (`!antiraid on`, desligado por padrão, exige o bot administrador): 6 entradas em menos de 60 s (por link ou adicionadas por membros comuns) fecham o grupo para só administradores falarem, mencionam quem entrou e pedem que os admins confiram e reabram com `!abrirgrupo`. Ninguém é removido automaticamente. Pessoas adicionadas por um administrador não contam. Por 10 minutos o bot não manda boas-vindas nem dá o bônus de entrada (quem entrar de novo depois recebe normalmente) e não repete o alarme. Fica no `!audit` como `RAID_DETECTED`.
+
+Esses comandos, o `!antipalavrao`, o `!antiraid` e o `!desadvertir` aparecem no `!menu seguranca` (o `!menu adm` já está no limite de tamanho de mensagem). Só administradores mudam essas regras, com a mesma conferência da LOBO SECURITY dos outros comandos administrativos (com o Anti-Roubo ligado, só administradores autorizados). Tudo fica nas opções de ativação do próprio grupo, com histórico em `activation_audit`; nenhum grupo herda a regra de outro.
+
+**Não implementados, de propósito:** AntiDelete reenviaria no grupo o que a pessoa escolheu apagar; isso vai contra a privacidade de quem apagou e não foi feito. AutoReact (reagir sozinho às mensagens) não tem uso de moderação e geraria ruído; também não foi feito. Nenhum dos dois aparece como ativação. AutoSticker e AutoDownload já têm handlers próprios (veja acima e o recurso `autodownload`).
 
 ## Arquitetura, persistência e auditoria
 

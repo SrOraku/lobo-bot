@@ -18,6 +18,8 @@
 
 > **Lista negra (`!ln`):** `!ln @pessoa`, `!ln 55DDDNÚMERO` ou `!ln` respondendo a uma mensagem bane a pessoa dos comandos, remove do grupo e remove de novo, sozinho, se ela voltar (sem boas-vindas nem bônus). `!ln lista` mostra os números parcialmente ocultos; `!ln remover N` libera. Só administradores; dono do bot, criador do grupo e o próprio bot são protegidos. Cada grupo tem a sua lista. Detalhes: [LOBO SECURITY](src/security/groups/README.md#lista-negra-ln).
 
+> **Moderação (Fase 4):** `!linkpermitido add youtube.com` libera um domínio no AntiLink; `!antipalavrao on` + `!palavrao add palavra` apaga palavrões da lista do grupo (também `on warn` / `on kick`); `!limiteadv 3` muda quantas advertências removem (padrão 5); `!desadvertir @pessoa` tira uma; `!antiraid on` fecha o grupo quando entram 6 pessoas em menos de 1 minuto e avisa os admins, sem remover ninguém. Detalhes: [ATIVACOES.md](ATIVACOES.md#regras-de-moderação-configuráveis-fase-4).
+
 > **Correção v1.8.2:** `!ban` remove o participante do grupo e mantém o bloqueio interno somente após confirmação do WhatsApp. `!kick` continua removendo sem bloquear comandos.
 
 > **Correção v1.8.1:** recuperação automática de travas de atualização abandonadas, sem apagar sessão ou banco.

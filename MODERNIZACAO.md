@@ -50,7 +50,7 @@ Criados: `eslint.config.js`, `src/services/economy.js`, `src/core/keyed-queue.js
 
 ## Limites e próximos trabalhos necessários
 
-- Anti-raid, whitelist de links, limite configurável/unwarn, modlog paginado e expansão de moderação não foram implementados nesta versão; proteções e advertências existentes foram preservadas.
+- Anti-raid, whitelist de links (`!linkpermitido`), AntiPalavrão, limite configurável (`!limiteadv`) e unwarn (`!desadvertir`) foram feitos depois, na Fase 4 (veja ATIVACOES.md). O `!audit` mostra até 50 registros; paginação além disso não foi feita. AntiDelete não foi feito por privacidade.
 - Updater preservado com recuperação de aplicação interrompida da versão anterior. Não existe ainda health-check de três minutos, rollback automático pós-boot, manifesto Ed25519 ou bloqueio de releases ruins. O journal protege recuperação de aplicação; não comprova saúde da versão nova.
 - Reconexão completa com geração/cleanup de todos os listeners, backoff exponencial, tratamento fatal supervisionado e ciclo formal de runtime continuam pendentes. Apenas registro de comandos e recarga de plugins receberam proteção nesta etapa.
 - O serviço WolfService secundário ainda precisa de uma consolidação transacional completa da batalha; o comando antigo e o jogo estratégico do addon têm caminhos próprios. Cooldowns de treino/eventos/profissões do addon já persistem nele; não houve migração geral de todos os caches legados.
