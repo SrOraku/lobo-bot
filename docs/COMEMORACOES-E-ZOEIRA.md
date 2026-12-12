@@ -56,6 +56,8 @@ Esta fase cobre as seções 06 (Zoeira inteligente) e 07 (Aniversários e comemo
 
 Quando alguém diz que é aniversário, o Lobo também sugere o cadastro.
 
+Se a pergunta cita um setor ("lobo, o que tem de jogos?"), o Lobo também aponta o menu certo, como `!menu jogos`. Comandos de moderação vêm marcados com 🛡️ _(ação de admin)_. Detalhes em [LOBO-VIVO.md](LOBO-VIVO.md).
+
 ## Técnico
 - **Código:**
   - `src/persona/comunidade.js`: banco, parabéns automáticos, cartão e comandos;
