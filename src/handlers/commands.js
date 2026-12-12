@@ -146,6 +146,7 @@ function loadAllCommands() {
     ['advertencias',['avisos'],'status','Consultar advertências do participante neste grupo'],
     ['resetadvertencias',['resetadv'],'reset','Zerar advertências do participante neste grupo'],
   ]) r({name,aliases,description,category:'adm',groupOnly:true,minLevel:LEVELS.USER,usage:'!'+name+' @usuário',handler:warningCommands.createWarningCommand(action)});
+  require('../persona/lobo-vivo').registerCommands(r);
   r({name:'setores',description:'Catálogo informativo dos setores e permissões',category:'info',menuShortcut:true,handler:require('../commands/sectors').sectors});
   r({name:'criador',aliases:['desenvolvedor','criadorbot'],description:'Quem criou o bot, contato e código-fonte',category:'info',usage:'!criador',handler:require('../commands/creator').creator});
   r({name:'donos',description:'Cadastrar e consultar donos autorizados',category:'dono',minLevel:LEVELS.OWNER,usage:'!donos [lista|adicionar número|remover número]',handler:require('../commands/owners').owners});

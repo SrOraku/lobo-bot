@@ -49,7 +49,7 @@ async function handleXP(sock, msg, { jid, sender }) {
             `🆙 *Novo nível:* ${mono(result.newLevel)}`,
             `🏆 *Rank atual:* ${result.rank}`,
             `${features.isEnabled(jid,'economia') ? '💰 *Presente:* '+mono('+50')+' WoK coin pelo level up!' : '💰 Economia pausada neste grupo.'}`,
-          ], { tip: '_Uuuuuuwooooo! 🐺_' }),
+          ], { tip: require('../persona/lobo-vivo').loboVivo().celebration(jid, msg?.pushName) || '_Uuuuuuwooooo! 🐺_' }),
           mentions: [sender]
         });
 
