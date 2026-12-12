@@ -212,3 +212,106 @@ test('comandos novos registram sem colidir e ficam no menu de grupo, sem crescer
   assert.equal(new Set(names).size, names.length);
   for (const name of ['regras', 'historicoadm', 'emergencia', 'agendargrupo', 'moderacao', 'revisarpunicao', 'listabranca']) assert.ok(names.includes(name));
 });
+
+// ── Fase D: inteligência do grupo (estatísticas agregadas) ──
+{
+const stats = require('../src/stats/grupo');
+const statsMigration = require('../src/config/migrations/037-estatisticas-grupo');
+function statsFixture(start = Date.UTC(2026, 11, 10, 15, 0)) { // quarta, 12h em Brasília
+  const db = new Database(':memory:');
+  db.exec(statsMigration.up); db.exec(statsMigration.up);
+  const clock = { t: start }, now = () => clock.t;
+  const store = stats.createStatsStore(db);
+  const enabledChats = new Set([CHAT]);
+  const engine = stats.createGroupStats({ store, now, enabled: chat => enabledChats.has(chat) });
+  const sent = [];
+  const sock = { sendMessage: async (jid, data) => { sent.push({ jid, ...data }); }, groupMetadata: async () => ({ participants: Array.from({ length: 10 }, (_, i) => ({ id: i + '@s.whatsapp.net' })) }) };
+  const commands = stats.createStatsCommands({ store: () => store, engine: () => engine, now, enabled: chat => enabledChats.has(chat) });
+  const ctx = (args = [], level = 0) => ({ jid: CHAT, sender: level ? ADMIN : ANA, senderLevel: level, args, PREFIX: '!', msg: { key: { id: 'k' } } });
+  return { db, clock, store, engine, sent, sock, commands, ctx, enabledChats, last: () => sent.at(-1).text };
+}
+
+test('037 é aditiva e as estatísticas não guardam texto nem quem falou', () => {
+  assert.equal(statsMigration.version, 37);
+  assert.doesNotMatch(statsMigration.up, /DROP|ALTER|DELETE/i);
+  const f = statsFixture();
+  f.engine.message({ jid: CHAT, sender: ANA, isGroup: true, body: 'segredo muito pessoal' });
+  f.engine.message({ jid: CHAT, sender: ANA, isGroup: true, body: 'outra' });
+  f.engine.message({ jid: CHAT, sender: BIA, isGroup: true, body: 'oi' });
+  f.engine.message({ jid: '999@g.us', sender: BIA, isGroup: true, body: 'grupo desligado' });
+  f.engine.message({ jid: ANA, sender: ANA, isGroup: false, body: 'privado' });
+  f.engine.command({ jid: CHAT, name: 'menu' });
+  f.engine.flush();
+  const dump = JSON.stringify(f.db.prepare("SELECT * FROM group_stats_active").all()) + JSON.stringify(f.db.prepare('SELECT * FROM group_stats_hourly').all());
+  assert.doesNotMatch(dump, /segredo|5511900000002|5511900000003/);
+  assert.deepEqual(f.db.prepare('SELECT hour,messages,commands FROM group_stats_hourly').all(), [{ hour: 12, messages: 3, commands: 1 }]);
+  assert.equal(f.store.actives(CHAT, '2026-12-10', '2026-12-10'), 2);
+  assert.equal(f.db.prepare("SELECT count(*) n FROM group_stats_hourly WHERE chat_jid<>?").get(CHAT).n, 0, 'grupo com estatística desligada não conta');
+  assert.equal(f.engine.flush(), 0, 'nada pendente depois de gravar');
+});
+
+test('statsgrupo compara períodos; horários, top comandos, resumos e crescimento usam só agregados', async () => {
+  const f = statsFixture(Date.UTC(2026, 11, 3, 23, 0)); // quinta anterior, 20h
+  for (let i = 0; i < 4; i++) f.engine.message({ jid: CHAT, sender: ANA, isGroup: true });
+  f.engine.flush();
+  f.clock.t = Date.UTC(2026, 11, 10, 23, 0); // 20h
+  for (let i = 0; i < 6; i++) f.engine.message({ jid: CHAT, sender: i % 2 ? ANA : BIA, isGroup: true });
+  f.clock.t = Date.UTC(2026, 11, 10, 12, 0); // 09h
+  f.engine.message({ jid: CHAT, sender: ANA, isGroup: true });
+  for (const name of ['menu', 'menu', 'perfil']) f.engine.command({ jid: CHAT, name });
+  f.engine.participants({ id: CHAT, participants: ['a', 'b'], action: 'add' });
+  f.engine.participants({ id: CHAT, participants: ['c'], action: 'remove' });
+  f.engine.participants({ id: CHAT, participants: ['d'], action: 'promote' });
+  await f.commands.statsgrupo(f.sock, f.ctx(['7']));
+  assert.match(f.last(), /Mensagens:\* 7 \(▲ 75%\)/);
+  assert.match(f.last(), /Membros ativos:\* 2 de 10 \(20%\)/);
+  assert.match(f.last(), /Horário mais movimentado:\* 20h/);
+  assert.match(f.last(), /Entradas:\* 2 • \*Saídas:\* 1/);
+  await f.commands.horariosgrupo(f.sock, f.ctx());
+  assert.match(f.last(), /Pico:\* 20h/); assert.match(f.last(), /DIAS DA SEMANA/);
+  await f.commands.topcomandos(f.sock, f.ctx());
+  assert.match(f.last(), /🥇 .*menu.* — 2×/); assert.match(f.last(), /🥈 .*perfil.* — 1×/);
+  await f.commands.resumodia(f.sock, f.ctx());
+  assert.match(f.last(), /RESUMO DE HOJE/); assert.match(f.last(), /Mensagens:\* 7 \(novo\)/);
+  await f.commands.resumosemana(f.sock, f.ctx());
+  assert.match(f.last(), /mais animada/);
+  await f.commands.crescimento(f.sock, f.ctx(['30']));
+  assert.match(f.last(), /Saldo:\* \+1/); assert.match(f.last(), /\+2 \/ −1/);
+  f.enabledChats.delete(CHAT);
+  await f.commands.statsgrupo(f.sock, f.ctx());
+  assert.match(f.last(), /estatísticas estão desligadas/);
+});
+
+test('metas: só admins definem; aviso uma vez por semana; a semana começa na segunda', async () => {
+  assert.equal(stats.weekStart('2026-12-13'), '2026-12-07'); // domingo → segunda anterior
+  assert.equal(stats.weekStart('2026-12-07'), '2026-12-07');
+  const f = statsFixture();
+  await f.commands.metasgrupo(f.sock, f.ctx(['mensagens', '3']));
+  assert.match(f.last(), /Só administradores/);
+  await f.commands.metasgrupo(f.sock, f.ctx(['mensagens', '3'], 1));
+  await f.commands.metasgrupo(f.sock, f.ctx(['ativos', 'x'], 1)); assert.match(f.last(), /❌/);
+  f.engine.attach(f.sock);
+  for (let i = 0; i < 3; i++) f.engine.message({ jid: CHAT, sender: ANA, isGroup: true });
+  await f.engine.tick(); await f.engine.tick();
+  assert.equal(f.sent.filter(m => /META DA SEMANA BATIDA/.test(m.text)).length, 1);
+  await f.commands.metasgrupo(f.sock, f.ctx());
+  assert.match(f.last(), /✅/); assert.match(f.last(), /3\/3/);
+  f.clock.t += 7 * 86_400_000; // semana seguinte: zera
+  await f.engine.tick();
+  assert.equal(f.sent.filter(m => /META DA SEMANA BATIDA/.test(m.text)).length, 1);
+  await f.commands.metasgrupo(f.sock, f.ctx(['off'], 1)); assert.match(f.last(), /removidas/);
+  assert.deepEqual(f.store.goals(CHAT), []);
+});
+
+test('limpeza respeita a retenção e os comandos registram no menu stats sem colidir', () => {
+  const f = statsFixture();
+  f.store.write({ hourly: [{ chat: CHAT, day: '2026-01-01', hour: 1, messages: 1, commands: 0 }], active: [{ chat: CHAT, day: '2026-11-01', member: 'x', messages: 1 }, { chat: CHAT, day: '2026-12-01', member: 'y', messages: 1 }], commands: [], flow: [] });
+  f.store.purge('2026-12-10');
+  assert.equal(f.db.prepare('SELECT count(*) n FROM group_stats_hourly').get().n, 0);
+  assert.deepEqual(f.db.prepare('SELECT member FROM group_stats_active').all(), [{ member: 'y' }]);
+  const names = [];
+  stats.registerStatsCommands(def => { names.push(def.name, ...(def.aliases || [])); assert.equal(def.category, 'stats'); });
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(require('../src/activations/registry').feature('statsgrupo'), 'liga e desliga pela central de ativações');
+});
+}

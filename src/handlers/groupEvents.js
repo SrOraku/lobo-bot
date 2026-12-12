@@ -13,6 +13,7 @@ async function processGroupParticipantsUpdate(sock, update) {
     const guard = require('../security/groups/service').security();
     await guard.engine.participants(sock,update);
     try { require('../moderation/gestao').recordParticipants(update); } catch { /* histórico administrativo é auxiliar */ }
+    try { require('../stats/grupo').groupStats().participants(update); } catch { /* estatística é auxiliar */ }
     // Lista negra (!ln): quem está nela é removido na entrada e não recebe boas-vindas nem bônus.
     let listed = new Set();
     if (action === 'add' && db.db) {

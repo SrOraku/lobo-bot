@@ -152,6 +152,10 @@ add('aniversarioauto', 'Parabéns automático de aniversário', 'sistemas', asyn
   default: true, bulkSafe: true, aliases: ['aniversarios', 'parabensauto'],
   description: 'No dia do aniversário de quem se cadastrou (!aniversario), o Lobo dá parabéns uma vez por ano.',
 });
+add('statsgrupo', 'Estatísticas do grupo', 'sistemas', async () => false, {
+  default: true, bulkSafe: true, aliases: ['estatisticasdogrupo', 'contadores'],
+  description: 'Conta mensagens, comandos, horários e entradas/saídas só como números somados, sem guardar conteúdo (!statsgrupo).',
+});
 add('figurinhasom', 'Figurinhas de som', 'sistemas',
   (...args) => require('../handlers/sticker-automation').handleStickerAutomation(...args), {
     default: true, bulkSafe: true,

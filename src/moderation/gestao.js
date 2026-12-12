@@ -299,7 +299,7 @@ function createGestaoCommands({ store, engine, manager = () => require('../activ
       `✏️ *Só admins editam dados do grupo:* ${meta ? (meta.restrict ? 'sim' : 'não') : '?'}`,
       `🚨 *Emergência:* ${s.emergency ? 'ATIVA' : 'não'} • 🕒 *Agenda:* ${s.open_time || s.close_time ? `abre ${s.open_time || '—'} / fecha ${s.close_time || '—'}` : 'nenhuma'}`,
       `🔎 *Moderação contextual:* ${MODES[s.moderation_mode]}`,
-      problems.length ? '├─ ✦ *PRECISA DE ATENÇÃO*' : '✅ *Nenhum problema encontrado nas ativações.*', ...problems,
+      problems.length ? '╠ ✦ *PRECISA DE ATENÇÃO*' : '✅ *Nenhum problema encontrado nas ativações.*', ...problems,
     ], { tip: '_O bot só faz o que o WhatsApp permite: sem ser admin, ele não remove, não apaga e não fecha o grupo._', formatNumbers: false }));
   }
 
