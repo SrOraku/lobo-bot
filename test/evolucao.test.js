@@ -1,5 +1,5 @@
 'use strict';
-// Fase C: gerenciamento inteligente do grupo e moderação contextual com revisão humana.
+// Fases C, D e E do LOBO-BOT Evolution: gestão e moderação contextual, estatísticas do grupo e ferramentas.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
@@ -313,5 +313,122 @@ test('limpeza respeita a retenção e os comandos registram no menu stats sem co
   stats.registerStatsCommands(def => { names.push(def.name, ...(def.aliases || [])); assert.equal(def.category, 'stats'); });
   assert.equal(new Set(names).size, names.length);
   assert.ok(require('../src/activations/registry').feature('statsgrupo'), 'liga e desliga pela central de ativações');
+});
+}
+
+// ── Fase E: ferramentas ──
+{
+const tools = require('../src/tools/ferramentas');
+const toolsMigration = require('../src/config/migrations/038-ferramentas');
+function toolsFixture({ fetch } = {}) {
+  const db = new Database(':memory:');
+  db.pragma('foreign_keys = ON');
+  db.exec(toolsMigration.up); db.exec(toolsMigration.up);
+  const clock = { t: Date.UTC(2026, 11, 12, 15, 0) }, now = () => clock.t;
+  const store = tools.createListStore(db, { now });
+  const weather = tools.createWeather({ now, fetch, dailyLimit: 3 });
+  const executed = [], sent = [];
+  let seq = 0;
+  const commands = tools.createToolCommands({ lists: () => store, weather: () => weather, now, execute: async (name, _s, ctx) => executed.push({ name, ctx }), random: n => (seq++ * 7) % n });
+  const sock = { user: { id: '5511999999999:2@s.whatsapp.net' }, sendMessage: async (jid, data) => { sent.push({ jid, ...data }); },
+    groupMetadata: async () => ({ participants: [ADMIN, ANA, BIA, '5511999999999@s.whatsapp.net'].map(id => ({ id })) }) };
+  const ctx = (args = [], extra = {}) => ({ jid: CHAT, sender: ANA, senderLevel: 0, isGroup: true, args, PREFIX: '!', msg: { key: { id: 'q' }, message: {} }, ...extra });
+  return { db, clock, store, weather, executed, sent, sock, commands, ctx, last: () => sent.at(-1).text };
+}
+
+test('calculadora sem eval: precedência, porcentagem, funções e erros claros', () => {
+  const c = tools.calculate;
+  assert.equal(c('(2+3)*4'), 20); assert.equal(c('2+3*4'), 14); assert.equal(c('2^3^2'), 512); assert.equal(c('-3^2'), -9);
+  assert.equal(c('15% de 230'), 34.5); assert.equal(c('1.234,5 + 0,5'), 1235); assert.equal(c('raiz(144) + 2^10'), 1036);
+  assert.equal(c('sen(30)'), 0.5); assert.equal(c('7 mod 3'), 1); assert.equal(c('2x3'), 6); assert.equal(c('0.1+0.2'), 0.3);
+  assert.throws(() => c('1/0'), /Divisão por zero/); assert.throws(() => c('2+'), /terminou/); assert.throws(() => c('(1+2'), /parêntese/);
+  assert.throws(() => c('process.exit()'), /Não entendi/); assert.throws(() => c('constructor'), /Não entendi/); assert.throws(() => c('9'.repeat(201)), /longa/);
+});
+
+test('conversor de unidades e temperatura, sem misturar grandezas', () => {
+  assert.equal(Number(tools.convert(10, 'km', 'milhas').value.toFixed(4)), 6.2137);
+  assert.equal(tools.convert(30, 'C', 'F').value, 86);
+  assert.equal(Number(tools.convert(0, 'k', 'c').value.toFixed(2)), -273.15);
+  assert.equal(tools.convert(2, 'h', 'min').value, 120);
+  assert.equal(tools.convert(1, 'GB', 'MB').value, 1024);
+  assert.equal(tools.convert(1, 'm²', 'ha').value, 1e-4);
+  assert.throws(() => tools.convert(1, 'kg', 'km'), /massa em comprimento/);
+  assert.throws(() => tools.convert(1, 'parsec', 'km'), /desconhecida/);
+  assert.throws(() => tools.convert(-300, 'c', 'f'), /zero absoluto/);
+});
+
+test('QR code, equipes, calendário e cronômetro', async () => {
+  const matrix = tools.qrMatrix('https://exemplo.com/çá');
+  assert.equal(matrix.length, matrix[0].length); assert.ok(matrix.length >= 21);
+  assert.ok(matrix[0].slice(0, 7).every(Boolean), 'padrão de posição no canto');
+  const png = await tools.qrImage('oi');
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  const teams = tools.splitTeams(['a', 'b', 'c', 'd', 'e'], 2);
+  assert.deepEqual(teams.map(t => t.length).sort(), [2, 3]); assert.deepEqual(teams.flat().sort(), ['a', 'b', 'c', 'd', 'e']);
+  const cal = tools.calendarMonth(2026, 12, 12);
+  assert.equal(cal[0], 'Dom Seg Ter Qua Qui Sex Sáb'); assert.equal(cal[1], '          1   2   3   4   5'); assert.match(cal[2], /\*12$/);
+  assert.equal(tools.calendarMonth(2028, 2).at(-1).trim().split(/\s+/).at(-1), '29', 'ano bissexto');
+  const f = toolsFixture();
+  await f.commands.equipes(f.sock, f.ctx(['2']));
+  assert.match(f.last(), /EQUIPES SORTEADAS/);
+  assert.deepEqual(f.sent.at(-1).mentions.sort(), [ADMIN, ANA, BIA].sort(), 'o bot fica de fora');
+  await f.commands.equipes(f.sock, f.ctx(['3', 'Ana,', 'Bia']));
+  assert.match(f.last(), /pelo menos 3/);
+  await f.commands.calendario(f.sock, f.ctx(['dezembro', '2026']));
+  assert.match(f.last(), /DEZEMBRO `2026`/); assert.match(f.last(), /Natal/);
+  await f.commands.cronometro(f.sock, f.ctx());
+  f.clock.t += 83_400;
+  await f.commands.cronometro(f.sock, f.ctx()); assert.match(f.last(), /00:01:23,4/);
+  await f.commands.cronometro(f.sock, f.ctx(['parar'])); assert.match(f.last(), /parado/);
+  await f.commands.cronometro(f.sock, f.ctx(['parar'])); assert.match(f.last(), /Nenhum cronômetro/);
+});
+
+test('timer usa o !lembrete; listas com limites e permissão para apagar', async () => {
+  const f = toolsFixture();
+  await f.commands.timer(f.sock, f.ctx(['1h30m', 'tirar', 'o', 'bolo']));
+  assert.equal(f.executed[0].name, 'lembrete');
+  assert.equal(f.executed[0].ctx.argText, '1h30m ⏲️ Tempo esgotado (1h30m)! tirar o bolo');
+  await f.commands.timer(f.sock, f.ctx(['amanhã'])); assert.match(f.last(), /Use/);
+  assert.equal(f.executed.length, 1);
+  await f.commands.lista(f.sock, f.ctx(['Compras', 'add', 'pão;', 'leite;', '*café*']));
+  assert.match(f.last(), /COMPRAS/); assert.match(f.last(), /⬜ \*3\.\* café/);
+  await f.commands.lista(f.sock, f.ctx(['compras', 'feito', '1'])); assert.match(f.last(), /✅ \*1\.\* ~pão~/);
+  await f.commands.lista(f.sock, f.ctx(['compras', 'remover', '9'])); assert.match(f.last(), /inválido/);
+  await f.commands.lista(f.sock, f.ctx(['compras', 'limpar'])); assert.match(f.last(), /1 item/);
+  await f.commands.lista(f.sock, f.ctx()); assert.match(f.last(), /compras\* — 0\/2/);
+  await f.commands.lista(f.sock, f.ctx(['compras', 'apagar'], { sender: BIA })); assert.match(f.last(), /Só quem criou/);
+  for (let i = 0; i < 60; i++) f.store.add(f.store.list(CHAT, 'compras').id, 'x' + i, ANA);
+  await f.commands.lista(f.sock, f.ctx(['compras', 'add', 'mais'])); assert.match(f.last(), /já tem 50/);
+  await f.commands.lista(f.sock, f.ctx(['compras', 'apagar'], { sender: BIA, senderLevel: 1 })); assert.match(f.last(), /apagada/);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM tool_list_items').get().n, 0);
+  for (let i = 0; i < 15; i++) f.store.create(CHAT, 'l' + i, ANA);
+  await f.commands.lista(f.sock, f.ctx(['nova', 'add', 'x'])); assert.match(f.last(), /Limite de 15 listas/);
+});
+
+test('clima: Open-Meteo com cache, limite diário e erros honestos', async () => {
+  const calls = [];
+  const fetch = async url => { calls.push(url); return { ok: true, json: async () => (url.includes('geocoding')
+    ? { results: [{ name: 'Campinas', admin1: 'São Paulo', country: 'Brasil', country_code: 'BR', latitude: -22.9, longitude: -47.06 }] }
+    : { current: { temperature_2m: 27.4, apparent_temperature: 29.1, relative_humidity_2m: 60, weather_code: 2, wind_speed_10m: 11, precipitation: 0 },
+        daily: { time: ['2026-12-12', '2026-12-13', '2026-12-14'], weather_code: [2, 63, 0], temperature_2m_min: [18, 19, 17], temperature_2m_max: [30, 26, 31], precipitation_probability_max: [10, 80, 0] } }) }; };
+  const f = toolsFixture({ fetch });
+  await f.commands.clima(f.sock, f.ctx(['Campinas']));
+  assert.match(f.last(), /Campinas, São Paulo, Brasil/); assert.match(f.last(), /27°C/); assert.match(f.last(), /Amanhã: 🌧️ 19° \/ 26° • 💧 80%/);
+  await f.commands.clima(f.sock, f.ctx(['campinas']));
+  assert.equal(calls.length, 2, 'segunda consulta vem do cache');
+  assert.match(calls[0], /name=Campinas/);
+  const down = toolsFixture({ fetch: async () => ({ ok: false, status: 503 }) });
+  await down.commands.clima(down.sock, down.ctx(['Recife'])); assert.match(down.last(), /não respondeu/);
+  const none = toolsFixture({ fetch: async () => ({ ok: true, json: async () => ({}) }) });
+  await none.commands.clima(none.sock, none.ctx(['Xyzabc'])); assert.match(none.last(), /não encontrada/);
+  for (const city of ['a', 'b']) await none.commands.clima(none.sock, none.ctx([city]));
+  await none.commands.clima(none.sock, none.ctx(['c'])); assert.match(none.last(), /Limite de 3/);
+});
+
+test('ferramentas registram no menu ferramentas sem colidir', () => {
+  const names = [];
+  tools.registerToolCommands(def => { names.push(def.name, ...(def.aliases || [])); assert.equal(def.category, 'ferramentas'); });
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(toolsMigration.version, 38); assert.doesNotMatch(toolsMigration.up, /DROP |ALTER |DELETE FROM/i);
 });
 }

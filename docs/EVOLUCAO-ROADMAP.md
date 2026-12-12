@@ -19,7 +19,7 @@ Este documento segue o pedido "LOBO-BOT EVOLUTION" (17 seções).
 | 07 | Aniversários ✅ B | **Lobo Vivo**: parabéns quando alguém diz "hoje é meu aniversário" | Cadastro voluntário de dia e mês (sem ano), `!aniversariantes`, parabéns automático no dia via agendador central, `!cartaoaniversario` (imagem local), `!aniversariogrupo` | B |
 | 08 | Inteligência do grupo ✅ D | `!atividadegrupo`, `!topgp`, `!estatisticasjogos`, retrato diário da economia | Contadores agregados por hora e por comando (sem conteúdo): `!statsgrupo`, `!horariosgrupo`, `!topcomandos`, `!resumodia`, `!resumosemana`, `!crescimento`, `!metasgrupo` | D |
 | 09 | Voz e áudio | `!efeito` (voz local), `!tomp3`, `!transcrever` (API Bronxys) | TTS (`!falar`, `!voz`, `!setvoz`), que depende de motor licenciado (local ou API com custo controlado). Também velocidade, limpeza de ruído (FFmpeg) e resumo/tradução de transcrição | H |
-| 10 | Ferramentas | `!lembrete`, `!agendamentos`/`!desagendar`, `!moedas` (cotação), `!sorteio`, `!sortearmembro`, `!cep`, `!signo` | Locais e grátis: `!calcular`, `!converter`, `!qrcode`/`!lerqr`, `!equipes`, `!cronometro`/`!timer`, `!checklist`, `!lista`, `!calendario`. Com API gratuita: `!clima` (Open-Meteo, sem chave). Com custo: `!traduzir`, `!corrigir`, `!resumir`, `!ocr`, `!pdf` (avaliar caso a caso) | E |
+| 10 | Ferramentas ✅ E | `!lembrete`, `!agendamentos`/`!desagendar`, `!moedas` (cotação), `!sorteio`, `!sortearmembro`, `!cep`, `!signo` | Locais e grátis: `!calcular`, `!converter`, `!qrcode`/`!lerqr`, `!equipes`, `!cronometro`/`!timer`, `!checklist`, `!lista`, `!calendario`. Com API gratuita: `!clima` (Open-Meteo, sem chave). Com custo: `!traduzir`, `!corrigir`, `!resumir`, `!ocr`, `!pdf` (avaliar caso a caso) | E |
 | 11 | Automações | agendador central, `!agendar`, `!respostas` (autoresposta com mídia), figurinhas de som | `!avisoprogramado`, `!contagemregressiva`, `!horariosilencio`, `!autoreacao`, `!agendagrupo`, pausa geral de automações | F |
 | 12 | Organização comunitária | `!voto` (`!enquete`/`!votacao`), `!eventolobo`, `!calendarioeventos`, `!torneio` | `!sugestao`/`!ideias`, `!evento` com `!confirmarpresenca`, `!organizarequipes`, `!resultado` | F |
 | 13 | Estúdio multimídia | `!montagem`, `!logos`, `!metadinha`, `!sfundo` (remove fundo) | Redimensionar, moldura, neon, criar GIF, capa, avatar, compactar vídeo, extrair frame (FFmpeg/sharp) | G |
@@ -79,9 +79,18 @@ Guia completo em [ESTATISTICAS-GRUPO.md](ESTATISTICAS-GRUPO.md).
 - **Banco:** migração 37, só aditiva.
 - **Arquivos:** dois testes pequenos entraram em `nucleo.test.js`, e o total continua em 500.
 
+## Fase E: entregue
+
+Guia completo em [FERRAMENTAS.md](FERRAMENTAS.md).
+
+- **Comandos:** `!calcular` (sem `eval`), `!converter`, `!qrcode`, `!equipes`, `!cronometro`, `!timer` (usa o `!lembrete`), `!lista` / `!checklist`, `!calendario` e `!clima` (Open-Meteo, gratuita, com cache e limite diário).
+- **Ficou de fora:** `!lerqr` precisa de biblioteca nova. Tradução, OCR e resumo têm custo e ficam para a Fase H.
+- **Banco:** migração 38, só aditiva.
+- **Arquivos:** mais dois testes pequenos entraram em `nucleo.test.js`, e o total continua em 500.
+
 ## Regras para as próximas fases
 
-- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase D são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
+- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase E são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
   - Cada fase precisa agrupar código em menos arquivos, ou o limite do atualizador precisa estar instalado em todos os servidores antes de passar disso.
   - A pasta `docs/` não conta.
 - **Custo de API**: tudo que for possível roda localmente (FFmpeg, sharp e falas próprias).

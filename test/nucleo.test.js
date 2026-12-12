@@ -460,3 +460,207 @@ test('play sends actual metadata and downloads the exact selected video',async t
  assert.equal(params.nome_url,info.url);assert.ok(Buffer.isBuffer(sent[0].audio));assert.ok(sent[1].text.includes(info.description));assert.ok(sent[1].text.includes('11:25'));assert.equal(sent[0].fileName,'Quintal da Magia.mp3');
 });
 }
+
+// ── test/group-bot-switch.test.js ──
+{
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+
+test('boton e botoff pelo fluxo de mensagens com dois grupos e um privado', async t => {
+  // A aplicação abre data/lobo.db em relação ao código. Esta instalação usa somente dados temporários.
+  const project = path.resolve(__dirname, '..');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-switch-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.cpSync(path.join(project, 'src'), path.join(root, 'src'), {
+    recursive: true, filter: name => path.basename(name) !== 'assets',
+  });
+  for (const name of ['addons', 'node_modules', 'package.json'])
+    fs.symlinkSync(path.join(project, name), path.join(root, name));
+  const load = createRequire(path.join(root, 'package.json'));
+  const a = '12010001@g.us', b = '12010002@g.us';
+  const ownerNumber = '5511990000001', owner = ownerNumber + '@s.whatsapp.net';
+  const member = '5511990000002@s.whatsapp.net', admin = '5511990000003@s.whatsapp.net';
+  const bot = '5511990000004@s.whatsapp.net';
+  for (const [key, value] of Object.entries({ BOT_OWNER: ownerNumber, PREFIX: '#', CMD_COOLDOWN_MS: '1' })) {
+    const prior = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (prior === undefined) delete process.env[key]; else process.env[key] = prior; });
+  }
+  const sent = [];
+  const sock = {
+    user: { id: bot },
+    groupMetadata: async id => ({ id, subject: 'Grupo', participants: [
+      { id: owner }, { id: member }, { id: admin, admin: 'admin' }, { id: bot },
+    ] }),
+    sendMessage: async (jid, content) => { sent.push({ jid, ...content }); },
+  };
+  load('./src/handlers/commands').loadAllCommands();
+  const { handleMessage } = load('./src/handlers/message');
+  const { getStore, createPolicyStore } = load('./src/activations/store');
+  const store = getStore();
+  const api = load('./src/utils/database');
+  t.after(() => api.db.close());
+  let id = 0;
+  const send = async (chat, participant, body) => {
+    // O relógio avança além do cooldown configurado também em máquinas rápidas.
+    await new Promise(resolve => setTimeout(resolve, 2));
+    const start = sent.length;
+    await handleMessage(sock, { key: { id: 'message-' + ++id, remoteJid: chat, participant },
+      message: { conversation: body }, pushName: 'Jogador' });
+    await load('./src/ui/reactions').reactions.drain();
+    return sent.slice(start);
+  };
+  const activity = () => api.db.prepare('SELECT sum(message_count) AS count FROM activity_log WHERE group_id=?').get(a).count;
+  const reply = (messages, regex) => assert.ok(messages.some(m => regex.test(m.text || '')), regex.toString());
+
+  reply(await send(a, member, '#botoff'), /acesso restrito/i);
+  reply(await send(a, admin, '#botoff'), /acesso restrito/i);
+  reply(await send(a, ownerNumber + '@lid', '#botoff'), /acesso restrito/i);
+  assert.equal(store.isBotEnabled(a), true);
+  reply(await send(a, owner, '#botoff extra'), /Use somente/);
+  assert.equal(store.isBotEnabled(a), true);
+  const features = store.get(a).features;
+  reply(await send(a, owner, '#BotOff'), /pausado.*#boton/i);
+  const count = activity();
+  assert.equal(createPolicyStore(api.db).isBotEnabled(a), false);
+  const manager = load('./src/activations/manager').manager;
+  assert.equal(manager.isEnabled(a, 'bemvindo'), false);
+  const { handleGroupParticipantsUpdate } = load('./src/handlers/groupEvents');
+  const beforeJoin = sent.length;
+  await handleGroupParticipantsUpdate(sock, { id: a, action: 'add', participants: [member] });
+  assert.equal(sent.length, beforeJoin);
+  for (const text of ['olá', '#menu', '#daily', '#comando-inexistente', '2', '#botonx', '!boton'])
+    assert.deepEqual(await send(a, owner, text), [], text);
+  assert.equal(activity(), count);
+  reply(await send(a, member, '#boton'), /acesso restrito/i);
+  assert.equal(store.isBotEnabled(a), false);
+  reply(await send(a, owner, '#botoff'), /pausado/i);
+  assert.equal(store.history(a).filter(row => row.feature === 'bot').length, 1);
+  assert.equal(store.isBotEnabled(b), true);
+  assert.ok((await send(b, member, '#uptime')).some(m => m.text));
+  const broadcast = await send(b, owner, '#broadcast Boa tarde');
+  assert.ok(broadcast.some(m => m.jid === b && /Boa tarde/.test(m.text)));
+  assert.ok(broadcast.every(m => m.jid !== a));
+  reply(await send(owner, owner, '#botoff'), /apenas em grupos/i);
+  assert.equal(store.isBotEnabled(a), false);
+  reply(await send(a, owner, '#boton'), /ligado neste grupo/i);
+  assert.deepEqual(store.get(a).features, features);
+  assert.equal(manager.isEnabled(a, 'bemvindo'), true);
+  assert.ok((await send(a, member, '#uptime')).some(m => m.text));
+  await send(a, owner, '#ativacoes bot off');
+  assert.equal(store.isBotEnabled(a), false);
+  await send(a, owner, '#ati bot on');
+  assert.equal(store.isBotEnabled(a), true);
+  const menu = await send(a, owner, '#menu dono');
+  for (const name of ['#boton', '#botoff']) assert.ok(menu.some(m => (m.text || m.caption || '').includes(name)));
+});
+}
+
+// ── test/atualizador-pequeno.test.js ──
+{
+// Junção de arquivos de teste pequenos (atualizador: canal de reinício, versão de release e origem das dependências).
+// Cada arquivo original é um bloco com o mesmo conteúdo e a mesma ordem; nenhum teste foi alterado ou removido.
+// Motivo: as instalações com o atualizador antigo só aceitam 500 arquivos gerenciados (docs/ATUALIZACAO-BRONXYS.md).
+
+// ── test/restart-channel.test.js ──
+{
+const { test } = require('node:test'), assert = require('node:assert/strict');
+const { canRestart, requestRestart } = require('../src/updater/supervisor');
+test('IPC backpressure is not a refusal when the send callback confirms delivery', async () => {
+  const messages = [], channel = { connected: true, send(message, done) { messages.push(message); setImmediate(() => done(null)); return false; } };
+  assert.equal(await requestRestart({ channel, supervised: true }), true);
+  assert.deepEqual(messages, [{ type: 'lobo:restart' }]);
+});
+test('synchronous or asynchronous IPC errors return false without uncaught failures', async () => {
+  for (const send of [() => { throw Error('closed'); }, (_message, done) => done(Error('EPIPE'))])
+    assert.equal(await requestRestart({ channel: { connected: true, send }, supervised: true }), false);
+});
+test('unsupervised or disconnected runtime never pretends a restart was requested', async () => {
+  const channel = { connected: false, send: () => assert.fail('disconnected send') };
+  assert.equal(canRestart({ channel, supervised: true }), false);
+  assert.equal(await requestRestart({ channel, supervised: true }), false);
+  channel.connected = true;
+  assert.equal(await requestRestart({ channel, supervised: false }), false);
+});
+test('IPC callback timeout is bounded rather than leaving an update hanging forever', async () => {
+  const channel = { connected: true, send() {} };
+  assert.equal(await requestRestart({ channel, supervised: true, timeoutMs: 5 }), false);
+});
+}
+
+// ── test/release-version.test.js ──
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { build } = require('../scripts/build-manifest');
+
+function fixture(t, version) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-release-version-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'lobo-bot', version }));
+  return root;
+}
+
+test('official release keeps 1.0.0 consistently in package, version marker and integrity manifest', t => {
+  const root = fixture(t, '1.0.0');
+  const release = build(root);
+  assert.equal(release.version, '1.0.0');
+  assert.equal(fs.readFileSync(path.join(root, '.version'), 'utf8'), '1.0.0\n');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')).version, '1.0.0');
+});
+
+test('release policy rejects a version increase before replacing the existing marker or manifest', t => {
+  const root = fixture(t, '1.0.1');
+  fs.writeFileSync(path.join(root, '.version'), '1.0.0\n');
+  fs.writeFileSync(path.join(root, 'manifest.json'), 'previous-manifest');
+  assert.throws(() => build(root), /deve permanecer em 1\.0\.0/);
+  assert.equal(fs.readFileSync(path.join(root, '.version'), 'utf8'), '1.0.0\n');
+  assert.equal(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'), 'previous-manifest');
+});
+}
+
+// ── test/dependency-source.test.js ──
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const pkg = require('../package.json');
+const lock = require('../package-lock.json');
+
+test('instalação usa pacotes do registro em hosts com allow-git=none e allow-remote=none', () => {
+  assert.equal(pkg.overrides.libsignal, '6.0.0');
+  const libsignal = lock.packages['node_modules/libsignal'];
+  assert.equal(libsignal.version, pkg.overrides.libsignal);
+  assert.equal(libsignal.resolved, 'https://registry.npmjs.org/libsignal/-/libsignal-6.0.0.tgz');
+  for (const [name, entry] of Object.entries(lock.packages)) {
+    if (!name || entry.link) continue;
+    assert.match(entry.resolved, /^https:\/\/registry\.npmjs\.org\//, `${name} precisa usar o registro npm`);
+    assert.match(entry.integrity, /^sha512-[A-Za-z0-9+/]+=*$/, `${name} precisa ter integridade SHA-512`);
+    for (const source of Object.values(entry.dependencies || {})) {
+      assert.doesNotMatch(source, /^(?:git[+:]|github:|ssh:|https?:\/\/)/, `${name} não deve exigir pacotes Git ou remotos`);
+    }
+  }
+});
+
+test('!sfundo usa zod 3 aninhado enquanto o restante do projeto continua no zod 4', () => {
+  // @imgly/background-removal-node chama z.function().args(), que só existe no zod 3.
+  assert.equal(pkg.overrides['@imgly/background-removal-node'].zod, '3.25.76');
+  const nested = lock.packages['node_modules/@imgly/background-removal-node/node_modules/zod'];
+  assert.ok(nested, 'o lockfile precisa ter o zod aninhado da biblioteca do !sfundo');
+  assert.equal(nested.version, '3.25.76');
+  assert.equal(nested.resolved, 'https://registry.npmjs.org/zod/-/zod-3.25.76.tgz');
+  assert.match(nested.integrity, /^sha512-/);
+  const top = lock.packages['node_modules/zod'];
+  assert.equal(top.version, pkg.overrides.zod);
+  assert.match(top.version, /^4\./);
+  assert.equal(top.resolved, `https://registry.npmjs.org/zod/-/zod-${top.version}.tgz`);
+});
+}
+}

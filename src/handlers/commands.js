@@ -152,6 +152,7 @@ function loadAllCommands() {
   require('../persona/comunidade').registerCommunityCommands(r);
   require('../moderation/gestao').registerGestaoCommands(r);
   require('../stats/grupo').registerStatsCommands(r);
+  require('../tools/ferramentas').registerToolCommands(r);
   r({name:'setores',description:'Catálogo informativo dos setores e permissões',category:'info',menuShortcut:true,handler:require('../commands/sectors').sectors});
   r({name:'criador',aliases:['desenvolvedor','criadorbot'],description:'Quem criou o bot, contato e código-fonte',category:'info',usage:'!criador',handler:require('../commands/creator').creator});
   r({name:'donos',description:'Cadastrar e consultar donos autorizados',category:'dono',minLevel:LEVELS.OWNER,usage:'!donos [lista|adicionar número|remover número]',handler:require('../commands/owners').owners});
