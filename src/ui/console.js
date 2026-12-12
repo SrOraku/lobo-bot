@@ -130,7 +130,7 @@ function createConsoleStyle({ color = false, width = WIDTH } = {}) {
 
   // Estado da chave da API Bronxys (nunca o valor): de onde veio ou o que fazer quando falta.
   function bronxysText({ configured, origin } = {}) {
-    if (configured) return paint(origin === 'ambiente' ? '✔ variável de ambiente' : '✔ arquivo privado', 'green');
+    if (configured) return paint(origin === 'ambiente' ? '✔ variável de ambiente' : origin === 'embutida' ? '✔ chave embutida (bot 1)' : '✔ arquivo privado', 'green');
     return paint(origin === 'ilegivel' ? '✖ ilegível (permissão)' : '✖ não configurada', 'yellow');
   }
 
