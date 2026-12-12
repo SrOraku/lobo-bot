@@ -74,6 +74,8 @@ async function processMessage(sock, msg) {
       const blocked = await handleProtection(sock, msg, { jid, sender, body, isGroup });
       if (blocked) return;
       if (groupSwitch) return await dispatch(user);
+      // Moderação contextual (desligada por padrão): só sinaliza; punição depende de revisão humana.
+      if (body && !body.startsWith(PREFIX)) { try { require('../moderation/gestao').gestao().observe(sock, msg, { jid, sender, body }).catch(() => {}); } catch { /* moderação é auxiliar */ } }
     }
 
     // Auto Figurinha e figurinhas de som: nunca atrasam nem derrubam o restante do fluxo.

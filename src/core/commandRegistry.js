@@ -127,7 +127,7 @@ async function executeCommand(commandName, sock, ctx) {
       catch(error){return sock.sendMessage(ctx.jid,{text:require('../menus/render').frameNotice('🛡️ LOBO SECURITY',[error.code?'Ação administrativa bloqueada; confira as permissões atuais.':error.message])},{quoted:ctx.msg});}
     }
     await reactions.run(sock, ctx, cmd, () => cmd.handler(sock, ctx));
-    bus.emit(EVENTS.COMMAND_EXECUTED, { command: commandName, sender: ctx.sender });
+    bus.emit(EVENTS.COMMAND_EXECUTED, { command: commandName, sender: ctx.sender, jid: ctx.jid, name: cmd.name, category: cmd.category, msg: ctx.msg });
   } catch (err) {
     logError(`command:${commandName}`, err, { sender: ctx.sender });
     bus.emit(EVENTS.COMMAND_ERROR, { command: commandName, error: err });

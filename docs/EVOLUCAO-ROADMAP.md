@@ -11,8 +11,8 @@ Este documento segue o pedido "LOBO-BOT EVOLUTION" (17 seções).
 | # | Seção | Já existe (reaproveitar) | Falta | Fase |
 |---|---|---|---|---|
 | 01 | Lobo Vivo | — | — | ✅ **A (entregue)** |
-| 02 | Gerenciamento | `!abrirgrupo`, `!fechargrupo`, `!agendar`, `!advertir`/`!advertencias` (5 advertências), `!ativacoes`, painel web (`!painel`), `!audit`/`!snapshot` (LOBO SECURITY) | `!regras`/`!setregras`, `!historicoadm`, `!relatoriogrupo`, `!diagnosticogrupo` (permissões reais do bot), `!listabranca` de links, `!emergencia`, expiração de advertências, `!agendargrupo` | C |
-| 03 | Moderação contextual | antispam, antiflood, antilink (3 tipos), antimarcação, LOBO SECURITY | Camada de sinais: conflito, golpe, assédio. Alertas só para admins, explicação do motivo e revisão humana antes de punição grave. Modos 1 a 4 | C |
+| 02 | Gerenciamento ✅ C | `!abrirgrupo`, `!fechargrupo`, `!agendar`, `!advertir`/`!advertencias` (5 advertências), `!ativacoes`, painel web (`!painel`), `!audit`/`!snapshot` (LOBO SECURITY) | `!regras`/`!setregras`, `!historicoadm`, `!relatoriogrupo`, `!diagnosticogrupo` (permissões reais do bot), `!listabranca` de links, `!emergencia`, expiração de advertências, `!agendargrupo` | C |
+| 03 | Moderação contextual ✅ C | antispam, antiflood, antilink (3 tipos), antimarcação, LOBO SECURITY | Camada de sinais: conflito, golpe, assédio. Alertas só para admins, explicação do motivo e revisão humana antes de punição grave. Modos 1 a 4 | C |
 | 04 | Estúdio de figurinhas | `!s`/`!sticker`, `!sanim`, `!sfundo` (recorte, contorno), `!attp`/`!ttp`, `!qc`, `!roubar`, `!toimg`, `!figsom`, autofigurinha | Efeitos locais (FFmpeg/sharp, sem API): neon, contorno, pixel, blur, espelho, reverso, velocidade, zoom, colorir, qualidade, pacote, lote | G |
 | 05 | Biblioteca de figurinhas | `!figaleatoria`, `!legendafig` | Coleções pessoais e do grupo, favoritos, busca, etiquetas, ranking, duplicatas por hash. Só guarda com pedido explícito, com limite de espaço | G |
 | 06 | Zoeira inteligente ✅ B | `!elogiar`, `!comemorar`, interações com consentimento (`!permitirinteracoes`), medidores. **Lobo Vivo**: tiradas por assunto, `!zoeira on/off` por pessoa | `!zoar`/`!trollagem` (com consentimento), `!piada`, `!narrar`, `!apelidofun` (voluntário), `!parabenizar`, `!memecontexto` | B |
@@ -56,9 +56,22 @@ Guia completo em [COMEMORACOES-E-ZOEIRA.md](COMEMORACOES-E-ZOEIRA.md).
 - **Lobo Vivo:** usa o apelido escolhido pela pessoa e o guia de comandos encontra tudo isso.
 - **Banco:** migração 35, só aditiva.
 
+## Fase C: entregue
+
+Guia completo em [GESTAO-E-MODERACAO.md](GESTAO-E-MODERACAO.md).
+
+- **Gestão:**
+  - `!regras` e `!setregras`, `!historicoadm`, `!relatoriogrupo`, `!diagnosticogrupo`, `!permissoes`, `!configgrupo`;
+  - `!emergencia`, que restaura o estado anterior;
+  - `!agendargrupo` e `!expiraradv`;
+  - `!listabranca`, um atalho para `!linkpermitido`.
+- **Moderação contextual:** modos 1 a 4, com alertas no privado dos admins e o motivo explicado. Punição só com revisão humana (`!revisarpunicao`). No modo 4, só golpe objetivo é apagado.
+- **Banco:** migração 36, só aditiva.
+- **Arquivos:** são exatamente 500 arquivos gerenciados, o limite dos atualizadores antigos.
+
 ## Regras para as próximas fases
 
-- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase B são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
+- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase C são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
   - Cada fase precisa agrupar código em menos arquivos, ou o limite do atualizador precisa estar instalado em todos os servidores antes de passar disso.
   - A pasta `docs/` não conta.
 - **Custo de API**: tudo que for possível roda localmente (FFmpeg, sharp e falas próprias).

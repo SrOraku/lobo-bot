@@ -170,6 +170,11 @@ async function startBot() {
     // Parabéns automáticos de aniversário (cadastro voluntário) e aniversário do grupo: nunca derrubam o bot.
     try { const party = require('./persona/comunidade').celebrations(); party.attach(currentSocket); party.start(); }
     catch (error) { logger.error({ component: 'comemoracoes', code: error.code || 'CELEBRATIONS_START_FAILED' }, 'Falha ao ligar as comemorações.'); }
+    // Gestão do grupo: agenda de abrir/fechar, expiração de advertências e histórico dos comandos administrativos.
+    try {
+      const gestao = require('./moderation/gestao'), engine = gestao.gestao(); engine.attach(currentSocket); engine.start();
+      if (!globalThis[Symbol.for('lobo.gestao.listener')]) { globalThis[Symbol.for('lobo.gestao.listener')] = true; const { bus, EVENTS } = require('./core/eventBus'); bus.on(EVENTS.COMMAND_EXECUTED, gestao.recordCommand); }
+    } catch (error) { logger.error({ component: 'gestao', code: error.code || 'GESTAO_START_FAILED' }, 'Falha ao ligar a gestão do grupo.'); }
     // Se acabamos de reiniciar por uma atualização, quem pediu recebe a confirmação do commit que está de fato rodando.
     try { await require('./updater/service').deliverRestartNotice(currentSocket); }
     catch (error) { logger.warn({ component: 'updater', code: error.code || 'RESTART_NOTICE_FAILED' }, 'Não foi possível confirmar a atualização ao dono.'); }
