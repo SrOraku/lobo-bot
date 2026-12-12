@@ -85,6 +85,15 @@ test('!ln pelo fluxo real: remove, bloqueia comandos, barra a volta sem boas-vin
   assert.doesNotMatch(text(back), /bem-vind/i);
   assert.equal(profile(group, member).gold, gold);
 
+  // Se a remoção automática falhar no meio (erro do WhatsApp), quem está na lista também não ganha boas-vindas nem bônus.
+  const permissions = load('./src/security/groups/service').security().permissions, original = permissions.context;
+  permissions.context = async () => { throw Error('WhatsApp indisponível'); };
+  const failed = await join(group, member);
+  permissions.context = original;
+  assert.doesNotMatch(text(failed), /BEM-VINDO/);
+  assert.equal(profile(group, member).gold, gold);
+  members[group] = members[group].filter(jid => jid !== member);
+
   // Outra pessoa entra normalmente (controle): recebe boas-vindas.
   const welcome = await join(group, guest);
   assert.ok(members[group].includes(guest));

@@ -24,7 +24,8 @@ async function processGroupParticipantsUpdate(sock, update) {
       if (!jid) continue;
       const number = getNumber(typeof participant === 'object' && participant.phoneNumber ? cleanJid(participant.phoneNumber) : jid);
       const ids = [jid, typeof participant === 'object' ? participant.phoneNumber : null, typeof participant === 'object' ? participant.lid : null].filter(Boolean).map(cleanJid);
-      if (action === 'add' && ids.some(item => listed.has(item))) continue;
+      // Na entrada também consulta a lista direto: se a aplicação falhou no meio, quem está nela não ganha boas-vindas nem bônus.
+      if (action === 'add' && (ids.some(item => listed.has(item)) || (db.db && require('../security/blacklist').isListed(db, id, ids)))) continue;
       if (action === 'remove' && db.db && require('../security/blacklist').isListed(db, id, ids)) continue;
 
       if (action === 'add') {
