@@ -252,3 +252,56 @@ test('executor e atualizador: esconder caminhos nunca falha, nem sem diretório 
     assert.ok(privatePaths('').every(([from]) => from.length > 1), 'caminho vazio é ignorado');
   } finally { os.homedir = original; }
 });
+
+test('atualizador antigo: só a pasta updates/stage-* sem LOBO_TEST_REPORT conta como atualizador antigo', () => {
+  const root = path.join(os.tmpdir(), 'x', 'updates', 'stage-abc'), report = path.join(os.tmpdir(), 'x', 'updates', 'last-test-report.json');
+  assert.equal(runner.legacyUpdater(root, report, {}), true);
+  assert.equal(runner.legacyUpdater(root, report, { LOBO_TEST_REPORT: report }), false, 'o atualizador novo já mostra o motivo sozinho');
+  assert.equal(runner.legacyUpdater(root, '/outro/r.json', {}), false, 'relatório escolhido à mão não é o atualizador');
+  assert.equal(runner.legacyUpdater('/home/bot', null, {}), false, 'npm test comum');
+});
+
+test('atualizador antigo: reprovação vira texto legível em updates/ e no console do bot; aprovação limpa o aviso', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-legacy-'));
+  process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const consoleFile = path.join(dir, 'console.log'), reportFile = path.join(dir, 'last-test-report.json');
+  const failed = runner.buildReport({ parsed: runner.parseEvents(JSON.stringify({ t: 'fail', file: 'test/bootstrap.test.js', name: 'index.js instala dotenv', line: 210, kind: 'testCodeFailure', message: 'null !== 1' })),
+    code: 1, signal: null, timedOut: false, startedAt: 0, finishedAt: 1000, concurrency: 1, memory: 1 << 30 });
+  const textFile = runner.announceLegacy(failed, reportFile, { ttyPath: path.join(dir, 'sem-terminal', 'tty'), consolePath: consoleFile });
+  const text = fs.readFileSync(textFile, 'utf8');
+  assert.equal(path.basename(textFile), 'ERRO-DOS-TESTES.txt');
+  for (const expected of ['Nada foi aplicado', 'test/bootstrap.test.js:210 › index.js instala dotenv — null !== 1', 'updates/last-test-report.json']) assert.ok(text.includes(expected), expected);
+  assert.equal(fs.statSync(textFile).mode & 0o077, 0, 'só o dono do servidor lê');
+  assert.match(fs.readFileSync(consoleFile, 'utf8'), /Motivo da falha nos testes críticos[\s\S]*bootstrap\.test\.js:210/);
+  assert.equal(runner.announceLegacy(failed, reportFile, { ttyPath: null, consolePath: path.join(dir, 'nao', 'existe') }), textFile, 'console indisponível não quebra nada');
+  runner.announceLegacy({ ...failed, ok: true }, reportFile, { ttyPath: null, consolePath: null });
+  assert.equal(fs.existsSync(textFile), false, 'atualização aprovada apaga o aviso antigo');
+});
+
+test('atualizador antigo: encontra o console subindo pelos processos até o bot, pulando o npm', () => {
+  const proc = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-proc-'));
+  process.once('exit', () => fs.rmSync(proc, { recursive: true, force: true }));
+  const add = (pid, ppid, argv) => {
+    fs.mkdirSync(path.join(proc, String(pid), 'fd'), { recursive: true });
+    fs.writeFileSync(path.join(proc, String(pid), 'cmdline'), argv.join('\0') + '\0');
+    fs.writeFileSync(path.join(proc, String(pid), 'stat'), `${pid} (${path.basename(argv[0])} x) S ${ppid} 1 1 0`);
+    fs.writeFileSync(path.join(proc, String(pid), 'fd', '1'), '');
+  };
+  add(40, 1, ['/usr/local/bin/node', '/home/container/src/index.js']);
+  add(50, 40, ['/usr/local/bin/node', '/usr/local/lib/node_modules/npm/bin/npm-cli.js', 'test']);
+  add(60, 50, ['sh', '-c', 'node scripts/run-tests.js']);
+  assert.equal(runner.findConsole({ proc, pid: 60 }), path.join(proc, '40', 'fd', '1'));
+  assert.equal(runner.findConsole({ proc, pid: 999 }), null, 'processo que sumiu: sem console, sem erro');
+});
+
+test('atualizador antigo: lista os arquivos reprovados no formato que o atualizador de dezembro já lê', () => {
+  const failed = [{ file: 'test/bootstrap.test.js' }, { file: 'test/bootstrap.test.js' }, { file: 'addons/alcateia/test/a.test.js' }, { file: '(executor)' }, { file: 'test/b.test.js' }, { file: 'test/c.test.js' }];
+  const lines = runner.legacyTapLines({ failed });
+  assert.equal(lines, 'not ok 1 - test/bootstrap.test.js\nnot ok 2 - addons/alcateia/test/a.test.js\nnot ok 3 - test/b.test.js\n');
+  const legacyRegex = /^not ok \d+ - ((?:test|addons\/[\w-]+\/test)\/[\w./-]{1,90}\.[cm]?js)\s*$/;
+  for (const line of lines.trim().split('\n')) assert.match(line, legacyRegex);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-tty-'));
+  process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.equal(runner.writeConsole('oi', [path.join(dir, 'x', 'tty'), null, path.join(dir, 'console')]), path.join(dir, 'console'), 'pula o terminal ausente');
+  assert.equal(runner.writeConsole('oi', [path.join(dir, 'x', 'tty')]), null);
+});

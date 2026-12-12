@@ -35,12 +35,12 @@ function createFun({
   };
 
   // One reply: text with real mentions, optionally with a themed media attached.
-  fun.say = async (sock, ctx, { title, sections = [], tip, mentions = [], pool, kinds, animeKind, quote = true }) => {
+  fun.say = async (sock, ctx, { title, sections = [], tip, mentions = [], pool, kinds, animeKind, prefer, quote = true }) => {
     const text = card(title, sections, tip ? { tip } : undefined);
     const jids = unique(mentions).slice(0, MAX_MENTIONS);
     const options = quote ? { quoted: ctx.msg } : undefined;
     if (pool && fun.media) {
-      try { if (await fun.media.send(sock, ctx, { pool, text, mentions: jids, options, kinds, animeKind })) return true; } catch { /* the text answer below is always the fallback */ }
+      try { if (await fun.media.send(sock, ctx, { pool, text, mentions: jids, options, kinds, animeKind, prefer })) return true; } catch { /* the text answer below is always the fallback */ }
     }
     await sock.sendMessage(ctx.jid, jids.length ? { text, mentions: jids } : { text }, options);
     return true;
