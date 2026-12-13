@@ -12,7 +12,24 @@ const CURE_COST = 200; // gold para curar todos os lobos
 // ============================
 // VER ESTRATÉGIA
 // ============================
+// Atalho: "!e 100 0 0" ou "!estrategia 40 30 30" mudam a estratégia sem escrever ataque/defesa/contra (ordem: ataque, defesa,
+// contra-ataque). Só vale quando TODOS os argumentos são números (ou o formato com nomes): marcar alguém, que traz dígitos
+// no número marcado, continua apenas mostrando a estratégia da pessoa.
+const STRATEGY_USAGE = 'Informe as três posições da matilha (ataque, defesa e contra-ataque); a soma deve ser';
+function isStrategyChange(args = []) {
+  if (!args.length) return false;
+  if (args.every(value => /^\d+$/.test(value))) return true;
+  const text = args.join(' ').toLowerCase();
+  return /ataque?:?\s*\d+/.test(text) && /defes[ao]:?\s*\d+/.test(text) && /contra(?:-?ataque)?:?\s*\d+/.test(text);
+}
+
 async function verEstrategia(sock, ctx) {
+  if (isStrategyChange(ctx.args)) {
+    // Números soltos só valem com exatamente três valores: "!e 40 30 30 10" não é aplicado em silêncio.
+    if (ctx.args.every(value => /^\d+$/.test(value)) && ctx.args.length !== 3)
+      return sock.sendMessage(ctx.jid, { text: `❌ *Ação Inválida!* _${STRATEGY_USAGE} ${mono(100)}._\n> 💡 *Use assim:* ${command('!e 40 30 30')} _(ataque, defesa, contra-ataque)_` }, { quoted: ctx.msg });
+    return mudarEstrategia(sock, ctx);
+  }
   const { jid, sender, pushName, msg } = ctx;
   let target = sender;
   let targetName = pushName;
@@ -48,7 +65,7 @@ async function verEstrategia(sock, ctx) {
         `⚔️ *Batalhas:* ${mono(strat.total_attacks)}`,
         `📈 *Win Rate:* ${mono(`${winRate}%`)}`,
       ]),
-    ], { tip: `_Redistribua seus lobos:_ ${command('!mudar estrategia ataque:X defesa:Y contra:Z')}` }),
+    ], { tip: `_Redistribua seus lobos (ataque, defesa, contra):_ ${command('!e 40 30 30')}` }),
     mentions: [target]
   }, { quoted: msg });
 }
@@ -60,7 +77,7 @@ async function mudarEstrategia(sock, ctx) {
   const { jid, sender, args, msg } = ctx;
 
   // Aceitar: !mudar estrategia ataque:40 defesa:30 contra:30
-  // Ou: !estrategia 40 30 30
+  // Ou só os números, na ordem ataque defesa contra: !mudar 40 30 30, !estrategia 40 30 30 ou !e 40 30 30
   const fullArgs = args.join(' ').toLowerCase();
 
   let attack, defense, counter;
@@ -85,14 +102,14 @@ async function mudarEstrategia(sock, ctx) {
 
   if (attack === undefined || defense === undefined || counter === undefined) {
     return sock.sendMessage(jid, {
-      text: `❌ *Ação Inválida!* _Informe as três posições da matilha; a soma deve ser ${mono(100)}._\n> 💡 *Use assim:* ${command('!mudar estrategia ataque:40 defesa:30 contra:30')}`
+      text: `❌ *Ação Inválida!* _${STRATEGY_USAGE} ${mono(100)}._\n> 💡 *Use assim:* ${command('!e 40 30 30')} _ou_ ${command('!mudar estrategia ataque:40 defesa:30 contra:30')}`
     }, { quoted: msg });
   }
 
   const validation = validateStrategy(attack, defense, counter);
   if (!validation.valid) {
     return sock.sendMessage(jid, {
-      text: `❌ *Estratégia inválida!* _${numericText(validation.error)}_\n> 💡 *Use assim:* ${command('!mudar estrategia ataque:40 defesa:35 contra:25')}`
+      text: `❌ *Estratégia inválida!* _${numericText(validation.error)}_\n> 💡 *Use assim:* ${command('!e 40 35 25')}`
     }, { quoted: msg });
   }
 
@@ -478,11 +495,11 @@ async function infoJogo(sock, ctx) {
         `📐 *Regra:* _A soma das ${mono(3)} posições deve ser ${mono(100)}._`,
       ]),
       block('COMANDOS', [
-        `▸ ${command('!mudar estrategia ataque:X defesa:Y contra:Z')}\n_Define sua estratégia de batalha._`,
+        `▸ ${command('!e 40 30 30')}\n_Define sua estratégia (ataque, defesa, contra-ataque). Também vale_ ${command('!mudar estrategia ataque:X defesa:Y contra:Z')}.`,
         `▸ ${command('!atacar @usuário')}\n_Ataca outro jogador: marque a pessoa, responda a uma mensagem dela ou envie o número. Sem marcar ninguém, você enfrenta o vampiro_ *${ghostOf().NICK}* _(_${command('!fantasma')}_)._`,
         `▸ ${command('!lobos')} — _Ver sua matilha._`,
-        `▸ ${command('!estrategia')} — _Ver estratégia atual._`,
-        `▸ ${command('!curarlobos')} — _Curar lobos._\n*Custo:* ${mono(`${CURE_COST} WoK coin`)}`,
+        `▸ ${command('!estrategia')} _ou_ ${command('!e')} — _Ver estratégia atual._`,
+        `▸ ${command('!curarlobos')} _ou_ ${command('!c')} — _Curar lobos._\n*Custo:* ${mono(`${CURE_COST} WoK coin`)}`,
         `▸ ${command('!ranklobos')} — _Ranking de batalhas._`,
       ]),
       block('MECÂNICA', [

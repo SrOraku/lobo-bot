@@ -407,6 +407,130 @@ test('"vampiro" é só um apelido de comando: não rouba o nick de um jogador re
   assert.doesNotMatch(f.text(), /VLADREN/);
 });
 
+// ── atalhos !e (estratégia) e !c (curar) ──
+function atalhos(f) {
+  f.commands.loadAllCommands?.();
+  const registry = f.registry.registry, shortcuts = load => require(load);
+  const names = [...new Set([...registry.values()].map(cmd => cmd.name))];
+  const resolve = (command, args) => f.shortcuts.resolveInput(command, args, name => registry.has(name), names);
+  return { registry, names, resolve, shortcuts };
+}
+
+test('!e e !c são atalhos dos comandos que já existem (nada duplicado) e aparecem em !atalhos', t => {
+  const f = install(t);
+  f.shortcuts = createRequire(path.join(path.resolve(__dirname, '..'), 'package.json'))('./src/commands/shortcuts');
+  const a = atalhos(f);
+  assert.deepEqual(a.resolve('e', ['100', '0', '0']), { command: 'estrategia', args: ['100', '0', '0'] });
+  assert.deepEqual(a.resolve('c', []), { command: 'curarlobos', args: [] });
+  assert.deepEqual(a.resolve('E', ['40', '30', '30']), { command: 'estrategia', args: ['40', '30', '30'] }, 'maiúscula também vale');
+  assert.equal(a.registry.has('e'), false, 'não é um comando novo, só uma rota para o existente');
+  assert.equal(a.registry.has('c'), false);
+  const routes = f.shortcuts.availableShortcuts(name => a.registry.has(name), a.names);
+  assert.equal(routes.get('e'), 'estrategia');
+  assert.equal(routes.get('c'), 'curarlobos');
+  // os atalhos antigos continuam onde estavam
+  assert.equal(routes.get('es'), 'estrategia');
+  assert.equal(routes.get('clobos'), 'curarlobos');
+  assert.equal(a.registry.get('curar')?.name, 'curarlobos');
+});
+
+test('!e 100 0 0 muda a estratégia sem escrever ataque/defesa/contra, e !estrategia aceita o mesmo', async t => {
+  const f = install(t);
+  f.shortcuts = createRequire(path.join(path.resolve(__dirname, '..'), 'package.json'))('./src/commands/shortcuts');
+  f.player(ANA, 'Ana', { strategy: [34, 33, 33], wolves: 70 });
+  const a = atalhos(f);
+  const run = (command, args, extra = {}) => {
+    const resolved = a.resolve(command, args);
+    return f.inChat(CHAT, () => a.registry.get(resolved.command).handler(f.sock, f.ctx(ANA, resolved.args, { command: resolved.command, ...extra })));
+  };
+  const strat = () => f.inChat(CHAT, () => f.db.getStrategy(ANA));
+
+  await run('e', ['100', '0', '0']);
+  assert.match(f.text(), /ESTRATÉGIA ATUALIZADA/);
+  assert.deepEqual([strat().attack, strat().defense, strat().counter], [100, 0, 0], 'ordem: ataque, defesa, contra-ataque');
+  assert.equal(strat().wolves_alive, 70, 'só a distribuição muda: lobos vivos e estatísticas ficam');
+
+  f.clear();
+  await run('estrategia', ['20', '30', '50']);
+  assert.deepEqual([strat().attack, strat().defense, strat().counter], [20, 30, 50], '!estrategia com números também aplica');
+
+  f.clear();
+  await run('estrategia', ['ataque:60', 'defesa:25', 'contra:15']);
+  assert.deepEqual([strat().attack, strat().defense, strat().counter], [60, 25, 15], 'o formato com nomes continua valendo em !estrategia');
+
+  f.clear();
+  await run('mudar', ['estrategia', 'ataque:10', 'defesa:10', 'contra:80']);
+  assert.deepEqual([strat().attack, strat().defense, strat().counter], [10, 10, 80], '!mudar continua igual');
+});
+
+test('!e recusa valores inválidos sem mexer na estratégia atual', async t => {
+  const f = install(t);
+  f.shortcuts = createRequire(path.join(path.resolve(__dirname, '..'), 'package.json'))('./src/commands/shortcuts');
+  f.player(ANA, 'Ana', { strategy: [40, 30, 30] });
+  const a = atalhos(f);
+  const run = args => { const r = a.resolve('e', args); return f.inChat(CHAT, () => a.registry.get(r.command).handler(f.sock, f.ctx(ANA, r.args, { command: r.command }))); };
+  const strat = () => f.inChat(CHAT, () => f.db.getStrategy(ANA));
+  for (const [args, mensagem] of [
+    [['50', '30', '30'], /Estratégia inválida[^]*somou/],
+    [['101', '0', '0'], /Estratégia inválida[^]*ultrapassar \W?100/],
+    [['40', '30'], /três posições/],
+    [['40', '30', '30', '10'], /três posições/],
+    [['100'], /três posições/],
+  ]) {
+    f.clear();
+    await run(args);
+    assert.match(f.text(), mensagem, args.join(' '));
+    assert.match(f.text(), /!e/, 'a resposta ensina o atalho');
+    assert.deepEqual([strat().attack, strat().defense, strat().counter], [40, 30, 30], 'sem mudança: ' + args.join(' '));
+  }
+});
+
+test('!estrategia sem números (ou marcando alguém) continua só mostrando, e a dica ensina o !e', async t => {
+  const f = install(t);
+  f.shortcuts = createRequire(path.join(path.resolve(__dirname, '..'), 'package.json'))('./src/commands/shortcuts');
+  f.player(ANA, 'Ana', { strategy: [40, 30, 30] });
+  f.player(BETO, 'Beto', { strategy: [10, 20, 70] });
+  const a = atalhos(f);
+  const handler = a.registry.get('estrategia').handler;
+  await f.inChat(CHAT, () => handler(f.sock, f.ctx(ANA, [], { command: 'estrategia' })));
+  assert.match(f.text(), /ESTRATÉGIA DE BATALHA/);
+  assert.match(f.text(), /!e\*? \W?40 30 30/);
+  assert.doesNotMatch(f.text(), /ataque:X/, 'não exige mais escrever o nome de cada posição');
+
+  // O número marcado ("@5511…") traz dígitos, mas não é uma mudança de estratégia: mostra a de quem foi marcado.
+  f.clear();
+  const marcado = f.msg();
+  marcado.message = { extendedTextMessage: { text: '!e @beto', contextInfo: { mentionedJid: [BETO] } } };
+  await f.inChat(CHAT, () => handler(f.sock, f.ctx(ANA, ['@' + BETO.split('@')[0]], { command: 'estrategia', msg: marcado })));
+  assert.match(f.text(), /ESTRATÉGIA DE BATALHA/);
+  assert.match(f.text(), /Beto/);
+  assert.deepEqual([f.inChat(CHAT, () => f.db.getStrategy(ANA).attack)], [40], 'a estratégia de quem digitou não mudou');
+});
+
+test('!c cura como !curarlobos: mesmo custo, mesmos avisos e mesma economia', async t => {
+  const f = install(t);
+  f.shortcuts = createRequire(path.join(path.resolve(__dirname, '..'), 'package.json'))('./src/commands/shortcuts');
+  const a = atalhos(f);
+  const run = () => { const r = a.resolve('c', []); return f.inChat(CHAT, () => a.registry.get(r.command).handler(f.sock, f.ctx(ANA, r.args, { command: r.command }))); };
+  const state = () => f.inChat(CHAT, () => ({ gold: f.db.getUser(ANA).gold, alive: f.db.getStrategy(ANA).wolves_alive }));
+
+  f.player(ANA, 'Ana', { wolves: 60, gold: 500 });
+  await run();
+  assert.match(f.text(), /MATILHA CURADA/);
+  assert.deepEqual(state(), { gold: 300, alive: 100 }, 'custa 200 WoK coin e leva os lobos a 100');
+
+  f.clear();
+  await run();
+  assert.match(f.text(), /Matilha completa/);
+  assert.equal(state().gold, 300, 'com a matilha completa não cobra nada');
+
+  f.player(ANA, 'Ana', { wolves: 40, gold: 100 });
+  f.clear();
+  await run();
+  assert.match(f.text(), /Saldo insuficiente/);
+  assert.deepEqual(state(), { gold: 100, alive: 40 }, 'sem saldo, nada muda');
+});
+
 test('o varredor só vigia grupos ativos, ataca por grupo e não liga em teste', async t => {
   const f = install(t);
   f.player(ANA, 'Ana');

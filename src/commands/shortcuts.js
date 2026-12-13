@@ -15,7 +15,7 @@ const SHORT = Object.freeze({
   aud:'play_audio', vid:'play_video', stk:'sticker', sa:'stickeranim', img:'toimg',
   sl:'gold', dl:'daily', lj:'loja', cmp:'comprar',
   pi:'ping', ut:'uptime', plg:'plugins', atal:'atalhos',
-  es:'estrategia', atk:'atacar', rl:'ranklobos', clobos:'curarlobos', rstl:'resetarlobos', il:'infolobos',
+  es:'estrategia', e:'estrategia', c:'curarlobos', atk:'atacar', rl:'ranklobos', clobos:'curarlobos', rstl:'resetarlobos', il:'infolobos',
   eg:'enviargold', rkg:'rankgold', vip:'premiun', lv:'level', prf:'perfil', rkgp:'ranking', stats:'estatisticas',
   aa:'addadmin', ra:'removeadmin', bc:'broadcast', ag:'agendarmensagem', ar:'autoreply', rr:'removeautoreply',
   mt:'marcartodos', tt:'tiktok', sp:'spotify', '8b':'8ball', pd:'piada', ft:'fato', srt:'sorteio', esc:'escolher', sh:'ship',

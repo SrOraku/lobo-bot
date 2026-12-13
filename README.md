@@ -276,10 +276,11 @@ module.exports = {
 
 | Comando | Descrição |
 |---------|-----------|
-| `!mudar estrategia ataque:X defesa:Y contra:Z` | Distribuir 100 lobos |
+| `!e 100 0 0` | **Atalho para distribuir os 100 lobos**, só com os números, na ordem *ataque, defesa, contra-ataque* (a soma tem de dar 100). `!estrategia 40 30 30` faz o mesmo; `!e` sem números mostra a estratégia atual |
+| `!mudar estrategia ataque:X defesa:Y contra:Z` | Mesma coisa com os nomes escritos (continua valendo) |
 | `!atacar @usuário` | Batalha! Sem marcar ninguém, você enfrenta o vampiro **Vladren Noctis** |
 | `!lobos` | Ver sua matilha |
-| `!curarlobos` | Curar (200 Gold) |
+| `!curarlobos` ou `!c` | Curar (200 Gold) |
 | `!ranklobos` | Ranking |
 | `!infolobos` | Guia completo |
 | `!vampiro` | **Ficha de Vladren Noctis**, o Soberano da Noite Eterna, NPC do bot: nick, título, clã, incursões, batalhas, lobos vivos e atributos neste grupo. Marcar alguém não troca a ficha |
