@@ -20,8 +20,8 @@ Este documento segue o pedido "LOBO-BOT EVOLUTION" (17 seções).
 | 08 | Inteligência do grupo ✅ D | `!atividadegrupo`, `!topgp`, `!estatisticasjogos`, retrato diário da economia | Contadores agregados por hora e por comando (sem conteúdo): `!statsgrupo`, `!horariosgrupo`, `!topcomandos`, `!resumodia`, `!resumosemana`, `!crescimento`, `!metasgrupo` | D |
 | 09 | Voz e áudio | `!efeito` (voz local), `!tomp3`, `!transcrever` (API Bronxys) | TTS (`!falar`, `!voz`, `!setvoz`), que depende de motor licenciado (local ou API com custo controlado). Também velocidade, limpeza de ruído (FFmpeg) e resumo/tradução de transcrição | H |
 | 10 | Ferramentas ✅ E | `!lembrete`, `!agendamentos`/`!desagendar`, `!moedas` (cotação), `!sorteio`, `!sortearmembro`, `!cep`, `!signo` | Locais e grátis: `!calcular`, `!converter`, `!qrcode`/`!lerqr`, `!equipes`, `!cronometro`/`!timer`, `!checklist`, `!lista`, `!calendario`. Com API gratuita: `!clima` (Open-Meteo, sem chave). Com custo: `!traduzir`, `!corrigir`, `!resumir`, `!ocr`, `!pdf` (avaliar caso a caso) | E |
-| 11 | Automações | agendador central, `!agendar`, `!respostas` (autoresposta com mídia), figurinhas de som | `!avisoprogramado`, `!contagemregressiva`, `!horariosilencio`, `!autoreacao`, `!agendagrupo`, pausa geral de automações | F |
-| 12 | Organização comunitária | `!voto` (`!enquete`/`!votacao`), `!eventolobo`, `!calendarioeventos`, `!torneio` | `!sugestao`/`!ideias`, `!evento` com `!confirmarpresenca`, `!organizarequipes`, `!resultado` | F |
+| 11 | Automações ✅ F | agendador central, `!agendar`, `!respostas` (autoresposta com mídia), figurinhas de som | `!avisoprogramado`, `!contagemregressiva`, `!horariosilencio`, `!autoreacao`, `!agendagrupo`, pausa geral de automações | F |
+| 12 | Organização comunitária ✅ F | `!voto` (`!enquete`/`!votacao`), `!eventolobo`, `!calendarioeventos`, `!torneio` | `!sugestao`/`!ideias`, `!evento` com `!confirmarpresenca`, `!organizarequipes`, `!resultado` | F |
 | 13 | Estúdio multimídia | `!montagem`, `!logos`, `!metadinha`, `!sfundo` (remove fundo) | Redimensionar, moldura, neon, criar GIF, capa, avatar, compactar vídeo, extrair frame (FFmpeg/sharp) | G |
 | 14 | Assistente de IA | `!pergunta` (API Bronxys), `!transcrever` | Modos (professor, programador…), contexto curto e opcional, `!limparcontexto`, limite de uso por grupo e dia (custo) e fontes quando houver pesquisa | H |
 | 15 | Lobo Concierge | **Lobo Vivo**: "lobo, como faço…?" mostra comandos reais, sem executar | Confirmação para ações administrativas (sempre com verificação de permissão), sinônimos melhores e respostas por setor | B/H |
@@ -88,9 +88,23 @@ Guia completo em [FERRAMENTAS.md](FERRAMENTAS.md).
 - **Banco:** migração 38, só aditiva.
 - **Arquivos:** mais dois testes pequenos entraram em `nucleo.test.js`, e o total continua em 500.
 
+## Fase F: entregue
+
+Guia completo em [AUTOMACOES-E-COMUNIDADE.md](AUTOMACOES-E-COMUNIDADE.md).
+
+- **Automações:** `!automacoes` (painel e pausa geral), `!horariosilencio`, `!autoreacao` e `!contagemregressiva`. `!avisoprogramado` é o `!agendar` que já existia, e `!agendagrupo` já foi entregue na Fase C (`!agendargrupo`).
+- **O que a pausa e o silêncio calam:** Lobo Vivo espontâneo, reações, autorrespostas, mensagens programadas repetidas e avisos de contagem. Comandos, lembretes e proteções nunca param.
+- **Comunidade:**
+  - `!sugestao`, com voto único por pessoa e revisão dos admins;
+  - `!evento`, com `!vou` / `!talvez` / `!naovou` e lembrete 1 hora antes;
+  - `!equipes N evento X` e `!organizarequipes`, que reaproveitam o `!equipes`;
+  - `!resultado`.
+- **Banco:** migração 39, só aditiva.
+- **Arquivos:** mais dois testes pequenos entraram em `nucleo.test.js`, e o total continua em 500.
+
 ## Regras para as próximas fases
 
-- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase E são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
+- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase F são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
   - Cada fase precisa agrupar código em menos arquivos, ou o limite do atualizador precisa estar instalado em todos os servidores antes de passar disso.
   - A pasta `docs/` não conta.
 - **Custo de API**: tudo que for possível roda localmente (FFmpeg, sharp e falas próprias).

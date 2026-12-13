@@ -130,7 +130,7 @@ function loadAllCommands() {
   r({name:'addadmin',   aliases:['botadmin'],   description:'Add admin do bot',    category:'admin',  usage:'!addadmin @usuário',                    example:'!addadmin @pessoa',           handler:admin.addAdmin,    minLevel:LEVELS.OWNER});
   r({name:'removeadmin',                        description:'Remover admin do bot',category:'admin',  usage:'!removeadmin @usuário',                 example:'!removeadmin @pessoa',        handler:admin.removeAdmin, minLevel:LEVELS.OWNER});
   r({name:'broadcast',   aliases:['bc'],        description:'Broadcast para todos',category:'admin',  usage:'!broadcast [msg]',                      example:'!broadcast Olá matilha!',     handler:admin.broadcast,   minLevel:LEVELS.OWNER});
-  r({name:'agendarmensagem',aliases:['agendar'],description:'Mensagem repetida que sobrevive a reinícios',category:'admin',usage:'!agendarmensagem diario 08:00 msg',example:'!agendarmensagem segunda 20:00 Reunião da matilha!', handler:admin.agendarMensagem, minLevel:LEVELS.BOT_ADMIN});
+  r({name:'agendarmensagem',aliases:['agendar','avisoprogramado'],description:'Mensagem repetida que sobrevive a reinícios',category:'admin',usage:'!agendarmensagem diario 08:00 msg',example:'!agendarmensagem segunda 20:00 Reunião da matilha!', handler:admin.agendarMensagem, minLevel:LEVELS.BOT_ADMIN});
   const schedule = require('../commands/schedule');
   r({name:'lembrete',aliases:['lembrar'],description:'Lembrete para daqui a pouco ou para uma data',category:'util',usage:'!lembrete 30m texto | 25/12 08:00 texto',example:'!lembrete 30m beber água',handler:schedule.lembrete});
   r({name:'agendamentos',description:'Lembretes e mensagens agendadas deste chat',category:'util',usage:'!agendamentos',handler:schedule.agendamentos});
@@ -153,6 +153,7 @@ function loadAllCommands() {
   require('../moderation/gestao').registerGestaoCommands(r);
   require('../stats/grupo').registerStatsCommands(r);
   require('../tools/ferramentas').registerToolCommands(r);
+  require('../automation/rotinas').registerRoutineCommands(r);
   r({name:'setores',description:'Catálogo informativo dos setores e permissões',category:'info',menuShortcut:true,handler:require('../commands/sectors').sectors});
   r({name:'criador',aliases:['desenvolvedor','criadorbot'],description:'Quem criou o bot, contato e código-fonte',category:'info',usage:'!criador',handler:require('../commands/creator').creator});
   r({name:'donos',description:'Cadastrar e consultar donos autorizados',category:'dono',minLevel:LEVELS.OWNER,usage:'!donos [lista|adicionar número|remover número]',handler:require('../commands/owners').owners});

@@ -86,7 +86,11 @@ async function processMessage(sock, msg) {
 
     if (isGroup && body) await handleXP(sock, msg, { jid, sender, body, user });
     if (isGroup && body && !body.startsWith(PREFIX) && await require('./autoDownload').handleAutoDownload(sock,msg,{jid,sender,body,isGroup,user,pushName,senderNumber})) return;
-    if (isGroup && body && !body.startsWith(PREFIX)) await handleAutoReply(sock, msg, { jid, sender, body });
+    if (isGroup && body && !body.startsWith(PREFIX)) {
+      let resting = false;
+      try { const routines = require('../automation/rotinas'); resting = routines.resting(jid); routines.routines().react(sock, msg, { jid, body }).catch(() => {}); } catch { /* automações são auxiliares */ }
+      if (!resting) await handleAutoReply(sock, msg, { jid, sender, body });
+    }
     if(isGroup&&body&&!body.startsWith(PREFIX)){
       const result=await require('../games/gartic').gartic().guess(sock,{jid,sender,pushName,msg},body);
       if(result){await sock.sendMessage(jid,{text:result},{quoted:msg});return;}

@@ -175,6 +175,9 @@ async function startBot() {
       const gestao = require('./moderation/gestao'), engine = gestao.gestao(); engine.attach(currentSocket); engine.start();
       if (!globalThis[Symbol.for('lobo.gestao.listener')]) { globalThis[Symbol.for('lobo.gestao.listener')] = true; const { bus, EVENTS } = require('./core/eventBus'); bus.on(EVENTS.COMMAND_EXECUTED, gestao.recordCommand); }
     } catch (error) { logger.error({ component: 'gestao', code: error.code || 'GESTAO_START_FAILED' }, 'Falha ao ligar a gestão do grupo.'); }
+    // Automações e comunidade: contagens regressivas e lembretes de eventos.
+    try { const routines = require('./automation/rotinas').routines(); routines.attach(currentSocket); routines.start(); }
+    catch (error) { logger.error({ component: 'rotinas', code: error.code || 'ROUTINES_START_FAILED' }, 'Falha ao ligar as automações do grupo.'); }
     // Estatísticas do grupo: só contadores agregados, gravados uma vez por minuto.
     try {
       const stats = require('./stats/grupo').groupStats(); stats.attach(currentSocket); stats.start();

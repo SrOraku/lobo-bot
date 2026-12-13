@@ -75,7 +75,7 @@ function createStore(db, { now = Date.now } = {}) {
 
 // ── motor ──
 function createLoboVivo({ store, enabled, nickname = () => null, commandExists = () => true, commands = () => [], now = Date.now, random = Math.random,
-  prefix = () => '!', timeZone = 'America/Sao_Paulo' } = {}) {
+  prefix = () => '!', timeZone = 'America/Sao_Paulo', resting = () => false } = {}) {
   const chats = new Map();      // estado em RAM por grupo: janelas de frequência e memória de conversa
   const pick = list => list[Math.floor(random() * list.length) % list.length];
   const state = chat => {
@@ -226,6 +226,7 @@ function createLoboVivo({ store, enabled, nickname = () => null, commandExists =
       }
 
       if (mode.spontaneity <= 0) return false; // Lobo Silencioso: só fala quando chamado.
+      if (resting(jid)) return false; // automações pausadas ou horário de silêncio (!automacoes)
 
       if (!body && /sticker/i.test(msgType || '') && settings.react) {
         if (now() - chat.lastReact >= 3 * MINUTE && random() < LIMITS.reactChance[i] * mode.spontaneity) {
@@ -317,6 +318,7 @@ function loboVivo() {
   shared = createLoboVivo({
     store,
     enabled: jid => { try { return require('../activations/manager').manager.isEnabled(jid, FEATURE); } catch { return false; } },
+    resting: jid => { try { return require('../automation/rotinas').resting(jid); } catch { return false; } },
     commandExists: name => registry().has(name),
     commands: () => [...new Set(registry().values())],
     nickname: (chat, key) => require('./comunidade').celebrationStore().nickname(chat, key),

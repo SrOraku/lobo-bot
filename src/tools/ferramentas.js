@@ -187,7 +187,8 @@ function createListStore(db, { now = Date.now } = {}) {
 const LIMITS = { lists: 15, items: 50, text: 200, name: 20 };
 
 // ── comandos ──
-function createToolCommands({ lists, weather, now = Date.now, execute = (...a) => require('../core/commandRegistry').execute(...a), random = randomInt } = {}) {
+function createToolCommands({ lists, weather, now = Date.now, execute = (...a) => require('../core/commandRegistry').execute(...a), random = randomInt,
+  confirmedOf = (...a) => require('../automation/rotinas').confirmed(...a) } = {}) {
   const { card, command } = require('../ui/text');
   const { LEVELS } = require('../middlewares/permissions');
   const reply = (sock, ctx, text, extra = {}) => sock.sendMessage(ctx.jid, { text, ...extra }, { quoted: ctx.msg });
@@ -230,6 +231,11 @@ function createToolCommands({ lists, weather, now = Date.now, execute = (...a) =
         '_De 2 a 20 equipes. O sorteio usa números aleatórios seguros._'], { formatNumbers: false }));
     const mentioned = ctx.msg?.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
     let people = mentioned.map(jid => ({ jid }));
+    if (!people.length && fold(args[1]) === 'evento') {
+      const list = confirmedOf(ctx.jid, Number(args[2]));
+      if (!list) return reply(sock, ctx, '❌ Evento não encontrado. Veja os números em !evento.');
+      people = list.map(jid => ({ jid }));
+    }
     if (!people.length) people = argText(ctx).replace(/^\s*\d+\s*/, '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).slice(0, 200).map(name => ({ name: name.slice(0, 40) }));
     if (!people.length && ctx.isGroup) {
       try {
@@ -359,7 +365,7 @@ function registerToolCommands(r) {
   def('calcular', 'Calculadora (sem eval): + − × ÷ ^ %, raiz, log…', '!calcular (2+3)*4', c.calcular, { aliases: ['calc', 'conta'] });
   def('converter', 'Converter unidades: km, kg, °C, litros, horas, GB…', '!converter 10 km milhas', c.converter, { aliases: ['conv', 'conversor'] });
   def('qrcode', 'Gerar QR code de um texto ou link', '!qrcode https://exemplo.com', c.qrcode, { aliases: ['qr', 'gerarqr'], cooldown: 5000 });
-  def('equipes', 'Sortear equipes (nomes, marcados ou o grupo todo)', '!equipes 2 Ana, Bia, Caio, Duda', c.equipes, { aliases: ['times', 'sortearequipes'] });
+  def('equipes', 'Sortear equipes (nomes, marcados ou o grupo todo)', '!equipes 2 Ana, Bia, Caio, Duda', c.equipes, { aliases: ['times', 'sortearequipes', 'organizarequipes'] });
   def('cronometro', 'Cronômetro pessoal', '!cronometro [iniciar|parar]', c.cronometro, { aliases: ['cronômetro', 'stopwatch'] });
   def('timer', 'Timer que avisa quando o tempo acabar (usa o !lembrete)', '!timer 10m [texto]', c.timer, { aliases: ['temporizador'] });
   def('lista', 'Listas e checklists do grupo', '!lista compras add pão', c.lista, { aliases: ['checklist', 'listas', 'tarefas'], groupOnly: true });

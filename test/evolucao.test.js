@@ -432,3 +432,157 @@ test('ferramentas registram no menu ferramentas sem colidir', () => {
   assert.equal(toolsMigration.version, 38); assert.doesNotMatch(toolsMigration.up, /DROP |ALTER |DELETE FROM/i);
 });
 }
+
+// ── Fase F: automações e comunidade ──
+{
+const rot = require('../src/automation/rotinas');
+const rotMigration = require('../src/config/migrations/039-automacoes-comunidade');
+const { parseReminder } = require('../src/scheduler/service');
+function rotFixture(start = Date.UTC(2026, 11, 12, 15, 0)) { // sábado, 12h em Brasília
+  const db = new Database(':memory:');
+  db.pragma('foreign_keys = ON');
+  db.exec(rotMigration.up); db.exec(rotMigration.up);
+  const clock = { t: start }, now = () => clock.t;
+  const store = rot.createRoutineStore(db, { now });
+  const engine = rot.createRoutines({ store, now });
+  const sent = [];
+  const sock = { sendMessage: async (jid, data) => { sent.push({ jid, ...data }); } };
+  engine.attach(sock);
+  const features = { lobovivo: true };
+  const commands = rot.createRoutineCommands({ store: () => store, engine: () => engine, now, parseWhen: parseReminder, manager: () => ({ isEnabled: (_j, id) => !!features[id] }) });
+  const ctx = (args = [], extra = {}) => ({ jid: CHAT, sender: ANA, senderLevel: 0, args, PREFIX: '!', msg: { key: { id: 'r' } }, ...extra });
+  const admin = args => ctx(args, { sender: ADMIN, senderLevel: 1 });
+  return { db, clock, store, engine, sent, sock, commands, ctx, admin, last: () => sent.at(-1).text };
+}
+
+test('039 é aditiva; silêncio atravessa a meia-noite; tempo restante legível', () => {
+  assert.equal(rotMigration.version, 39); assert.doesNotMatch(rotMigration.up, /DROP |ALTER |DELETE FROM/i);
+  assert.equal(rot.inWindow('23:30', '23:00', '07:00'), true); assert.equal(rot.inWindow('06:59', '23:00', '07:00'), true);
+  assert.equal(rot.inWindow('07:00', '23:00', '07:00'), false); assert.equal(rot.inWindow('13:00', '12:00', '14:00'), true);
+  assert.equal(rot.inWindow('13:00', null, null), false);
+  assert.equal(rot.remaining(3 * 86_400_000 + 5 * 3_600_000), '3 dias 5h'); assert.equal(rot.remaining(25 * 60_000), '25min');
+});
+
+test('pausa geral e horário de silêncio: só admins mudam; calam reações; painel mostra tudo', async () => {
+  const f = rotFixture();
+  await f.commands.automacoes(f.sock, f.ctx(['pausar'])); assert.match(f.last(), /Só administradores/);
+  await f.commands.autoreacao(f.sock, f.admin(['add', 'bom', 'dia', '☀️']));
+  await f.commands.autoreacao(f.sock, f.admin(['add', 'sem', 'emoji']));
+  assert.match(f.last(), /❌/);
+  const msg = { key: { id: 'm1', remoteJid: CHAT } };
+  assert.equal(await f.engine.react(f.sock, msg, { jid: CHAT, body: 'Bom dia, alcateia!' }), true);
+  assert.deepEqual(f.sent.at(-1).react, { text: '☀️', key: msg.key });
+  assert.equal(await f.engine.react(f.sock, msg, { jid: CHAT, body: 'bom dia de novo' }), false, 'intervalo mínimo entre reações');
+  f.clock.t += 10_000;
+  assert.equal(await f.engine.react(f.sock, msg, { jid: CHAT, body: 'bombom diamante' }), false, 'só palavra inteira');
+  await f.commands.automacoes(f.sock, f.admin(['pausar']));
+  assert.equal(f.engine.resting(CHAT), true);
+  assert.equal(await f.engine.react(f.sock, msg, { jid: CHAT, body: 'bom dia' }), false);
+  await f.commands.automacoes(f.sock, f.ctx());
+  assert.match(f.last(), /PAUSADAS/); assert.match(f.last(), /Reações automáticas \(1\)/); assert.match(f.last(), /🟢 Lobo Vivo/);
+  await f.commands.automacoes(f.sock, f.admin(['retomar']));
+  assert.equal(f.engine.resting(CHAT), false);
+  await f.commands.horariosilencio(f.sock, f.admin(['11:00', '13:00']));
+  assert.equal(f.engine.resting(CHAT), true, '12h está dentro do silêncio');
+  await f.commands.horariosilencio(f.sock, f.admin(['25:00', '7']));
+  assert.match(f.last(), /❌/);
+  await f.commands.horariosilencio(f.sock, f.admin(['off']));
+  assert.equal(f.engine.resting(CHAT), false);
+  assert.equal(rot.resting('nao-e-grupo'), false, 'nunca lança erro');
+});
+
+test('contagem regressiva: anuncia uma vez, espera o silêncio, aviso diário às 9h e não anuncia atrasado', async () => {
+  const f = rotFixture();
+  await f.commands.contagemregressiva(f.sock, f.admin(['14/12', '10:00', 'Festa', 'da', 'alcateia', 'diario']));
+  assert.match(f.last(), /Contagem #1 criada:\* Festa da alcateia/); assert.match(f.last(), /Aviso todo dia/);
+  await f.commands.contagemregressiva(f.sock, f.ctx(['20/12', 'Outra'])); assert.match(f.last(), /Só administradores/);
+  await f.commands.contagemregressiva(f.sock, f.ctx()); assert.match(f.last(), /faltam \*1 dia 22h\*/);
+  f.clock.t = Date.UTC(2026, 11, 13, 12, 5); // domingo 09:05
+  await f.engine.tick(); await f.engine.tick();
+  assert.equal(f.sent.filter(m => /Faltam/.test(m.text || '')).length, 1);
+  f.store.setSettings(CHAT, { quiet_start: '10:00', quiet_end: '11:00' }); f.engine.invalidate(CHAT);
+  f.clock.t = Date.UTC(2026, 11, 14, 13, 0); // segunda 10:00, em silêncio
+  await f.engine.tick();
+  assert.ok(!f.sent.some(m => /CHEGOU/.test(m.text || '')));
+  f.clock.t = Date.UTC(2026, 11, 14, 14, 1); f.engine.invalidate(CHAT);
+  await f.engine.tick(); await f.engine.tick();
+  assert.equal(f.sent.filter(m => /CHEGOU O DIA/.test(m.text || '')).length, 1);
+  await f.commands.contagemregressiva(f.sock, f.admin(['15/12', 'Velha']));
+  f.clock.t = Date.UTC(2026, 11, 20, 14, 0);
+  await f.engine.tick();
+  assert.equal(f.sent.filter(m => /CHEGOU O DIA/.test(m.text || '')).length, 1, 'bot fora do ar por dias: não anuncia atrasado');
+});
+
+test('sugestões: voto único por pessoa, revisão só por admins e ranking por votos', async () => {
+  const f = rotFixture();
+  await f.commands.sugestao(f.sock, f.ctx(['curto'])); assert.match(f.last(), /pelo menos 8/);
+  await f.commands.sugestao(f.sock, f.ctx(['torneio', 'de', 'gartic', 'no', 'sábado']));
+  await f.commands.sugestao(f.sock, f.ctx(['noite', 'de', 'karaokê'], { sender: BIA }));
+  await f.commands.sugestao(f.sock, f.ctx(['votar', '2']));
+  await f.commands.sugestao(f.sock, f.ctx(['votar', '2'])); assert.match(f.last(), /já votou/);
+  await f.commands.sugestao(f.sock, f.ctx(['votar', '1'])); assert.match(f.last(), /já votou/, 'o autor já conta como voto');
+  await f.commands.sugestao(f.sock, f.ctx());
+  assert.ok(f.last().indexOf('#2') < f.last().indexOf('#1'), 'mais votada primeiro');
+  await f.commands.sugestao(f.sock, f.ctx(['aprovar', '2'])); assert.match(f.last(), /Só administradores/);
+  await f.commands.sugestao(f.sock, f.admin(['aprovar', '2']));
+  assert.match(f.last(), /Sugestão #2 aprovada/); assert.deepEqual(f.sent.at(-1).mentions, [BIA]);
+  await f.commands.sugestao(f.sock, f.ctx(['votar', '2'])); assert.match(f.last(), /já revisada/);
+  await f.commands.sugestao(f.sock, f.ctx(['aprovadas'])); assert.match(f.last(), /karaokê/);
+});
+
+test('eventos: confirmação, lembrete 1h antes marcando confirmados, equipes dos confirmados e resultado', async () => {
+  const f = rotFixture();
+  await f.commands.evento(f.sock, f.ctx(['criar', '13/12', '20:00', 'Noite', 'do', 'Gartic', '|', 'Call', 'do', 'Discord']));
+  assert.match(f.last(), /EVENTO #1: Noite do Gartic/); assert.match(f.last(), /📍 Call do Discord/);
+  await f.commands.vou(f.sock, f.ctx(['1'], { sender: BIA }));
+  assert.match(f.last(), /2 confirmado/);
+  await f.commands.talvez(f.sock, f.ctx(['1'], { sender: ADMIN }));
+  await f.commands.naovou(f.sock, f.ctx(['9'])); assert.match(f.last(), /número do evento/);
+  await f.commands.evento(f.sock, f.ctx(['1']));
+  assert.match(f.last(), /Vão \(2\)/); assert.match(f.last(), /Talvez \(1\)/);
+  f.clock.t = Date.UTC(2026, 11, 13, 22, 10); // 19:10, 50 min antes
+  await f.engine.tick(); await f.engine.tick();
+  const reminders = f.sent.filter(m => /começa em/.test(m.text || ''));
+  assert.equal(reminders.length, 1); assert.deepEqual(reminders[0].mentions.sort(), [ANA, BIA].sort());
+  await f.commands.resultado(f.sock, f.ctx(['1', 'Bia', 'venceu'], { sender: BIA })); assert.match(f.last(), /Só quem criou/);
+  await f.commands.resultado(f.sock, f.ctx(['1', 'Bia', 'venceu']));
+  assert.match(f.last(), /RESULTADO — Noite do Gartic/);
+  await f.commands.resultado(f.sock, f.ctx()); assert.match(f.last(), /Bia venceu/);
+  await f.commands.evento(f.sock, f.ctx(['cancelar', '1'], { sender: BIA })); assert.match(f.last(), /Só quem criou/);
+  await f.commands.evento(f.sock, f.admin(['cancelar', '1'])); assert.match(f.last(), /cancelado/);
+  // !equipes 2 evento N usa os confirmados.
+  const tools = require('../src/tools/ferramentas');
+  const sent = [];
+  const t = tools.createToolCommands({ confirmedOf: (chat, id) => (id === 5 ? [ANA, BIA, ADMIN, '5511900000009@s.whatsapp.net'] : null), random: n => n - 1 });
+  const s = { sendMessage: async (jid, data) => sent.push(data) };
+  await t.equipes(s, { jid: CHAT, args: ['2', 'evento', '5'], isGroup: true, PREFIX: '!', msg: { message: {} } });
+  assert.match(sent[0].text, /4 pessoa\(s\) em 2 equipes/); assert.equal(sent[0].mentions.length, 4);
+  await t.equipes(s, { jid: CHAT, args: ['2', 'evento', '7'], isGroup: true, PREFIX: '!', msg: { message: {} } });
+  assert.match(sent[1].text, /Evento não encontrado/);
+});
+
+test('automações e comunidade registram sem colidir; reaproveitam !agendar e !equipes', () => {
+  const names = [];
+  rot.registerRoutineCommands(def => { names.push(def.name, ...(def.aliases || [])); assert.equal(def.groupOnly, true); });
+  assert.equal(new Set(names).size, names.length);
+  const commands = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/handlers/commands.js'), 'utf8');
+  assert.match(commands, /aliases:\['agendar','avisoprogramado'\]/);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/tools/ferramentas.js'), 'utf8'), /'organizarequipes'/);
+});
+}
+
+test('Lobo Vivo: pausa/silêncio calam as falas espontâneas, mas ele ainda responde quando chamado', async () => {
+  const db = new Database(':memory:');
+  db.exec(require('../src/config/migrations/034-lobo-vivo').up);
+  const { createStore, createLoboVivo } = require('../src/persona/lobo-vivo');
+  let resting = true;
+  const lobo = createLoboVivo({ store: createStore(db), enabled: () => true, random: () => 0, resting: () => resting });
+  const sent = [];
+  const sock = { user: { id: '5511999999999:1@s.whatsapp.net' }, sendMessage: async (_jid, data) => sent.push(data) };
+  const msg = text => ({ key: { id: String(Math.random()), remoteJid: CHAT, participant: ANA }, message: { conversation: text } });
+  assert.equal(await lobo.handle(sock, msg('bom dia'), { jid: CHAT, sender: ANA, pushName: 'Ana', body: 'bom dia' }), false);
+  assert.equal(sent.length, 0);
+  assert.equal(await lobo.handle(sock, msg('lobo, tudo bem?'), { jid: CHAT, sender: ANA, pushName: 'Ana', body: 'lobo, tudo bem?' }), true, 'chamado direto continua respondendo');
+  resting = false;
+  assert.equal(await lobo.handle(sock, msg('bom dia'), { jid: CHAT, sender: BIA, pushName: 'Bia', body: 'bom dia' }), true);
+});
