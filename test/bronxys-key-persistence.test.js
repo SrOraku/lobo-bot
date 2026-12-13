@@ -16,6 +16,8 @@ function fixture(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const filename = path.join(root, 'data/bronxys-api-key');
   function load(env = {}) {
+    // A chave embutida (bot 1) fica desligada nestes testes de arquivo/ambiente; o teste próprio dela a liga.
+    if (!('BRONXYS_DISABLE_EMBEDDED_KEY' in env)) env.BRONXYS_DISABLE_EMBEDDED_KEY = '1';
     const module = { exports: {} };
     // The private path resolves into this test's temporary installation. Neither
     // the real process environment nor the real bot's key file is inspected.
@@ -116,6 +118,19 @@ test('describe() informa a origem e a data da chave sem nunca devolver o valor n
   }
   fs.rmSync(f.filename, { force: true }); fs.mkdirSync(f.filename);
   assert.doesNotThrow(() => f.load().describe(), 'qualquer problema de leitura vira estado, não erro');
+});
+
+test('chave embutida (bot 1) é usada sozinha quando não há ambiente nem arquivo, sem passar na frente deles', t => {
+  const f = fixture(t), plain = value => JSON.parse(JSON.stringify(value)), on = { BRONXYS_DISABLE_EMBEDDED_KEY: '0' };
+  const current = f.load(on);
+  assert.ok(current.getKey(), 'sem configuração, a chave embutida já é reconhecida');
+  assert.deepEqual(plain(current.describe()), { configured: true, origin: 'embutida', savedAt: null });
+  current.setKey(FILE_KEY);
+  assert.equal(f.load({ ...on }).getKey(), FILE_KEY, 'o arquivo salvo tem prioridade');
+  assert.equal(plain(f.load({ ...on }).describe()).origin, 'arquivo');
+  assert.equal(f.load({ ...on, BRONXYS_API_KEY: ENV_KEY }).getKey(), ENV_KEY, 'a variável de ambiente tem prioridade');
+  fs.rmSync(f.filename);
+  assert.equal(f.load({ ...on }).getKey(), current.getKey(), 'apagar o arquivo volta para a chave embutida');
 });
 
 test('o !apibronxys status mostra quando o arquivo privado foi salvo, sem mostrar a chave', async () => {
