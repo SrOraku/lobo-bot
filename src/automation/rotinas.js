@@ -161,7 +161,8 @@ function createRoutines({ store, enabled = () => true, now = Date.now, every = M
 }
 
 // ── comandos ──
-function createRoutineCommands({ store, engine, now = Date.now, parseWhen = (...a) => require('../scheduler/service').parseReminder(...a), manager = () => require('../activations/manager').manager } = {}) {
+function createRoutineCommands({ store, engine, now = Date.now, parseWhen = (...a) => require('../scheduler/service').parseReminder(...a), manager = () => require('../activations/manager').manager,
+  scheduler = () => require('../scheduler/service').scheduler(), management = chat => require('../moderation/gestao').gestaoStore().settings(chat) } = {}) {
   const { card, command } = require('../ui/text');
   const { LEVELS } = require('../middlewares/permissions');
   const reply = (sock, ctx, text, extra = {}) => sock.sendMessage(ctx.jid, { text, ...extra }, { quoted: ctx.msg });
@@ -348,7 +349,39 @@ function createRoutineCommands({ store, engine, now = Date.now, parseWhen = (...
     return sock.sendMessage(ctx.jid, { text: `🏆 *RESULTADO — ${e.title}*\n${text}\n_Parabéns a todos que participaram!_ 🐺` });
   }
 
-  return { automacoes, horariosilencio, autoreacao, contagemregressiva, sugestao, evento, vou: presence('vou'), talvez: presence('talvez'), naovou: presence('naovou'), resultado };
+  // !agendagrupo (seção 11): tudo o que está marcado no grupo numa tela só, nos próximos 30 dias. Só lê o que já existe:
+  // mensagens programadas (!agendar), eventos, contagens, abrir/fechar (!agendargrupo), silêncio e pausa. Lembrete
+  // pessoal aparece só como quantidade, sem o texto.
+  async function agendagrupo(sock, ctx) {
+    const p = pre(ctx), at = now(), horizon = at + 30 * DAY, entries = [], fixed = [];
+    const short = (text, size = 50) => { const v = String(text || '').replace(/\s+/g, ' ').trim(); return v.length > size ? v.slice(0, size - 1) + '…' : v; };
+    let personal = 0;
+    try {
+      const { describeCron } = require('../scheduler/service');
+      for (const item of scheduler().list(ctx.jid)) {
+        if (item.kind === 'lembrete') { personal++; continue; }
+        if (item.next <= horizon) entries.push({ at: item.next, text: `📆 ${short(item.payload)} _(🔁 ${describeCron(item.cron_expr)}, #${item.id})_` });
+      }
+    } catch { /* agendador indisponível */ }
+    for (const e of store().events(ctx.jid)) {
+      if (e.starts_at < at || e.starts_at > horizon) continue;
+      const going = store().attendees(e.id).filter(x => x.status === 'vou').length;
+      entries.push({ at: e.starts_at, text: `📅 ${short(e.title, 40)} — ✅ ${going} _(${p}evento ${e.id})_` });
+    }
+    for (const c of store().countdowns(ctx.jid)) if (c.target_at <= horizon) entries.push({ at: c.target_at, text: `⏳ ${short(c.title, 40)} _(contagem)_` });
+    entries.sort((a, b) => a.at - b.at);
+    try { const m = management(ctx.jid); if (m.open_time || m.close_time) fixed.push(`🕒 *Abre* ${m.open_time || '—'} • *fecha* ${m.close_time || '—'} _(todo dia)_`); } catch { /* sem gestão */ }
+    const s = store().settings(ctx.jid);
+    if (s.quiet_start) fixed.push(`🌙 *Silêncio* das ${s.quiet_start} às ${s.quiet_end}`);
+    if (s.paused) fixed.push('⏸️ *Automações pausadas*');
+    if (personal) fixed.push(`⏰ ${personal} lembrete(s) pessoal(is) _(veja ${p}agendamentos)_`);
+    return reply(sock, ctx, card('🗓️ AGENDA DO GRUPO', [
+      entries.length ? entries.slice(0, 15).map(e => `▸ ${when(e.at)} • ${e.text}`).join('\n') + (entries.length > 15 ? `\n_…e mais ${entries.length - 15}._` : '') : '_Nada marcado para os próximos 30 dias._',
+      ...(fixed.length ? [fixed.join('\n')] : []),
+    ], { tip: `_Marcar: ${p}evento criar • ${p}contagemregressiva • ${p}agendar. Eventos da liga: ${p}calendarioeventos._`, formatNumbers: false }));
+  }
+
+  return { automacoes, horariosilencio, autoreacao, contagemregressiva, sugestao, evento, vou: presence('vou'), talvez: presence('talvez'), naovou: presence('naovou'), resultado, agendagrupo };
 }
 
 // ── instância do bot ──
@@ -382,6 +415,7 @@ function registerRoutineCommands(r) {
   def('talvez', 'lazer', 'Talvez vá a um evento', '!talvez N', c.talvez);
   def('naovou', 'lazer', 'Avisar que não vai a um evento', '!naovou N', c.naovou, { aliases: ['nãovou'] });
   def('resultado', 'lazer', 'Resultado de eventos e competições', '!resultado N texto', c.resultado, { aliases: ['resultados'] });
+  def('agendagrupo', 'grupo', 'Agenda do grupo: eventos, contagens, mensagens programadas e horários', '!agendagrupo', c.agendagrupo, { aliases: ['agenda', 'agendadogrupo'] });
 }
 
 module.exports = { createRoutineStore, createRoutines, createRoutineCommands, registerRoutineCommands, routines, routineStore, resting, paused, confirmed, inWindow, remaining, LIMITS };

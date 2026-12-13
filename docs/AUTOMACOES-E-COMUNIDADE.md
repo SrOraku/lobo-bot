@@ -12,6 +12,7 @@ Seções 11 (automações) e 12 (organização comunitária) do LOBO-BOT Evoluti
 | `!autoreacao add bom dia ☀️` | O Lobo reage com o emoji quando a palavra aparece (admins; até 20 palavras e 30 reações por hora) |
 | `!contagemregressiva 25/12 Natal [diario]` | Contagem regressiva com aviso no dia; com `diario`, também avisa "faltam N dias" às 9h (admins criam, todos veem). Menu lazer |
 | `!avisoprogramado` | É o `!agendar` que já existia (mensagens repetidas); só ganhou mais um nome |
+| `!agendagrupo` (ou `!agenda`) | Agenda do grupo numa tela só, para os próximos 30 dias. Mostra eventos (com quantos vão), contagens e mensagens programadas, em ordem de data. Também mostra o horário de abrir e fechar (`!agendargrupo`), o horário de silêncio, a pausa e quantos lembretes pessoais existem, sem o texto deles. Todos podem ver |
 
 **O que a pausa e o horário de silêncio calam:**
 - Lobo Vivo espontâneo. Se alguém chamar o Lobo diretamente, ele ainda responde.
@@ -19,6 +20,7 @@ Seções 11 (automações) e 12 (organização comunitária) do LOBO-BOT Evoluti
 - Autorrespostas (`!respostas`).
 - Mensagens programadas repetidas: o horário perdido não é reenviado depois.
 - Avisos de contagem regressiva: no silêncio, eles esperam e saem depois.
+- Parabéns automático de aniversário: espera o fim do silêncio ou da pausa, porque a checagem roda a cada 10 minutos.
 
 **O que nunca para:** comandos, lembretes pessoais (`!lembrete`, `!timer`), lembretes de evento pedidos pelos membros e todas as proteções (antilink, LOBO SECURITY etc.).
 

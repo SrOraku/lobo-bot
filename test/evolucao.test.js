@@ -586,3 +586,48 @@ test('Lobo Vivo: pausa/silêncio calam as falas espontâneas, mas ele ainda resp
   resting = false;
   assert.equal(await lobo.handle(sock, msg('bom dia'), { jid: CHAT, sender: BIA, pushName: 'Bia', body: 'bom dia' }), true);
 });
+
+// ── Correções depois da Fase F: !agendagrupo, pausa no parabéns automático e espera entre usos ──
+{
+const rot = require('../src/automation/rotinas');
+const rotMigration = require('../src/config/migrations/039-automacoes-comunidade');
+const { cooldownMs } = require('../src/core/commandRegistry');
+const CHAT2 = '120363000000000002@g.us', ANA2 = '5511900000002@s.whatsapp.net';
+
+test('!agendagrupo junta eventos, contagens, mensagens programadas e horários; lembrete pessoal sem texto; outro grupo vazio', async () => {
+  const db = new Database(':memory:'); db.exec(rotMigration.up);
+  const clock = { t: Date.UTC(2026, 11, 12, 15, 0) }, now = () => clock.t, DAY = 86_400_000;
+  const store = rot.createRoutineStore(db, { now });
+  const items = { [CHAT]: [{ id: 7, kind: 'mensagem', cron_expr: '0 8 * * 1', payload: 'Reunião da alcateia', next: now() + 2 * DAY }, { id: 8, kind: 'lembrete', payload: 'meu remédio', next: now() + 3600_000 }] };
+  const sent = [], sock = { sendMessage: async (jid, data) => { sent.push(data.text.replace(/[*_`]/g, '')); } };
+  const commands = rot.createRoutineCommands({ store: () => store, engine: () => ({ quiet: () => false }), now,
+    scheduler: () => ({ list: chat => items[chat] || [] }), management: chat => (chat === CHAT ? { open_time: '08:00', close_time: '23:00' } : {}) });
+  const event = store.addEvent(CHAT, 'Noite do Gartic', 'Call', now() + 3 * DAY, ANA2);
+  store.rsvp(event, ANA2, 'vou');
+  store.addEvent(CHAT, 'Muito longe', null, now() + 60 * DAY, ANA2);
+  store.addCountdown(CHAT, 'Natal', now() + 10 * DAY, true, ANA2);
+  store.setSettings(CHAT, { quiet_start: '23:00', quiet_end: '07:00' }, ANA2);
+  const ctx = jid => ({ jid, sender: ANA2, senderLevel: 0, args: [], PREFIX: '!', msg: {} });
+  await commands.agendagrupo(sock, ctx(CHAT));
+  const text = sent.at(-1);
+  assert.match(text, /Reunião da alcateia[\s\S]*Noite do Gartic — ✅ 1[\s\S]*Natal/, 'em ordem de data');
+  assert.ok(!text.includes('Muito longe'), 'só os próximos 30 dias');
+  assert.match(text, /Abre 08:00 • fecha 23:00/); assert.match(text, /Silêncio das 23:00 às 07:00/);
+  assert.match(text, /1 lembrete\(s\) pessoal/); assert.ok(!text.includes('meu remédio'), 'texto de lembrete pessoal não aparece');
+  await commands.agendagrupo(sock, ctx(CHAT2));
+  assert.match(sent.at(-1), /Nada marcado/); assert.ok(!sent.at(-1).includes('Silêncio'));
+});
+
+test('espera entre usos: valores abaixo de 1000 são segundos; milissegundos e zero não mudam', () => {
+  assert.equal(cooldownMs(3), 3000); assert.equal(cooldownMs(20), 20_000); assert.equal(cooldownMs(1), 1000);
+  assert.equal(cooldownMs(5000), 5000); assert.equal(cooldownMs(10_000), 10_000);
+  assert.equal(cooldownMs(0), 0); assert.equal(cooldownMs(undefined), 0); assert.equal(cooldownMs(-5), 0);
+  const registry = require('../src/core/commandRegistry');
+  const { loadAllCommands } = require('../src/handlers/commands');
+  const interval = global.setInterval; global.setInterval = (...a) => interval(...a).unref();
+  try { loadAllCommands(); } finally { global.setInterval = interval; }
+  assert.equal(registry.registry.get('narrar').cooldown, 3000, 'Fase B: !narrar espera 3 s (antes eram 3 ms)');
+  assert.equal(registry.registry.get('qrcode').cooldown, 5000, 'Fase E já estava em milissegundos');
+  for (const c of new Set(registry.registry.values())) assert.ok(c.cooldown === 0 || c.cooldown >= 1000, `${c.name}: ${c.cooldown}`);
+});
+}

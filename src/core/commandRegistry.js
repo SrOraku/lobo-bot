@@ -28,6 +28,15 @@ const commandLimiter=require('../middlewares/command-limits').createCommandLimit
  * @param {boolean}  def.groupOnly   - Apenas em grupos
  * @param {Function} def.handler     - Função async (sock, ctx) => {}
  */
+// Espera entre usos, em milissegundos. Muitos comandos foram declarados em segundos (cooldown: 2, 3, 10, 20…) e,
+// lidos como milissegundos, não esperavam nada. Ninguém pede menos de 1 segundo de propósito: abaixo de 1000 o valor
+// é tratado como segundos. 0 continua sem espera; quem já escreveu em milissegundos (5000, 10_000) não muda.
+function cooldownMs(value) {
+  const n = Number(value) || 0;
+  if (n <= 0) return 0;
+  return n < 1000 ? n * 1000 : n;
+}
+
 function register(def) {
   if (!def.name || typeof def.handler !== 'function') throw new Error('Comando inválido: falta name ou handler');
   const previous=registry.get(def.name);
@@ -49,7 +58,7 @@ function register(def) {
     minLevel:    def.minLevel    ?? LEVELS.USER,
     groupOnly:   def.groupOnly   ?? false,
     handler:     def.handler,
-    cooldown:def.cooldown ?? 0,rateLimit:def.rateLimit,cost:def.cost ?? (def.category==='midia'?5:1),
+    cooldown:cooldownMs(def.cooldown),rateLimit:def.rateLimit,cost:def.cost ?? (def.category==='midia'?5:1),
     ownerOnly:!!def.ownerOnly,adminOnly:!!def.adminOnly,premiumOnly:!!def.premiumOnly,
     requiresBotAdmin:!!def.requiresBotAdmin,feature:def.feature,hidden:!!def.hidden,
     timeout:def.timeout,concurrency:def.concurrency,auditLevel:def.auditLevel,
@@ -164,4 +173,4 @@ function execute(commandName,sock,ctx) {
   return (critical.has(canonical) || registry.get(resolved.command)?.concurrency==='chat') ? economicQueue.run(ctx.jid,run) : run();
 }
 
-module.exports = { register, execute, listAll, getByCategory, registry };
+module.exports = { register, execute, listAll, getByCategory, registry, cooldownMs };
