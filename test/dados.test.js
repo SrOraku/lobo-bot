@@ -204,3 +204,554 @@ test('XP ledger failure rolls back cooldown, XP and level bonus',async t=>{
  assert.equal(f.api.getUser('1@s.whatsapp.net').xp,95);assert.equal(f.db.prepare("SELECT count(*) n FROM persistent_cooldowns WHERE action='xp'").get().n,0);
 });
 }
+
+// ── test/chat-isolation.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const Database = require('better-sqlite3');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { runMigrations, migrations } = require('../src/config/migrations');
+const { createScopedDatabase } = require('../src/isolation/sqlite');
+const scopes = require('../src/isolation/context');
+const A = '120001@g.us',
+  B = '120002@g.us',
+  C = '120003@g.us',
+  U = '5511999999999@s.whatsapp.net';
+function seed(db) {
+  db.exec('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT)');
+  for (const m of migrations.filter((m) => m.version < 6)) {
+    db.exec(m.up);
+    db.prepare('INSERT INTO schema_migrations VALUES (?,?)').run(m.version, m.name);
+  }
+  db.prepare('INSERT INTO users(jid,name,gold,xp,level,premium) VALUES (?,?,5000,200,3,1)').run(
+    U,
+    'Lobo',
+  );
+  db.prepare('INSERT INTO wolf_strategy(jid,attack) VALUES (?,40)').run(U);
+  runMigrations(db);
+}
+function fixture(t) {
+  const db = new Database(':memory:');
+  seed(db);
+  t.after(() => db.close());
+  return { db, sql: createScopedDatabase(db) };
+}
+test('copia Gold/XP/lobos/premium uma vez e isola grupos, privado e cópia futura', async (t) => {
+  const { db, sql } = fixture(t),
+    get = sql.prepare('SELECT * FROM users WHERE jid=?'),
+    add = sql.prepare('UPDATE users SET gold=gold+?,xp=xp+? WHERE jid=?');
+  await Promise.all([
+    scopes.run(A, async () => {
+      assert.equal(get.get(U).gold, 5000);
+      await Promise.resolve();
+      add.run(100, 40, U);
+    }),
+    scopes.run(B, async () => {
+      assert.equal(get.get(U).gold, 5000);
+      await Promise.resolve();
+      add.run(20, 5, U);
+    }),
+  ]);
+  scopes.run(A, () => {
+    assert.equal(get.get(U).gold, 5100);
+    assert.equal(get.get(U).xp, 240);
+    assert.equal(get.get(U).premium, 1);
+    assert.equal(sql.prepare('SELECT attack FROM wolf_strategy WHERE jid=?').get(U).attack, 40);
+  });
+  scopes.run(B, () => {
+    assert.equal(get.get(U).gold, 5020);
+    assert.equal(get.get(U).xp, 205);
+  });
+  db.prepare('UPDATE users SET gold=1').run();
+  scopes.run(C, () => assert.equal(get.get(U).gold, 5000));
+  scopes.run(U, () => {
+    assert.equal(get.get(U).gold, 5000);
+    add.run(500, 0, U);
+  });
+  scopes.run(A, () => assert.equal(get.get(U).gold, 5100));
+});
+test('ban, mute, compras, ranking e SQL direto ficam no chat; cargos globais permanecem globais', (t) => {
+  const { sql } = fixture(t);
+  scopes.run(A, () => {
+    sql.prepare('UPDATE users SET banned=1,muted=1,gold=10,premium=0 WHERE jid=?').run(U);
+    sql
+      .prepare('INSERT INTO users(jid,name,gold) VALUES (?,?,9999)')
+      .run('5511888888888@s.whatsapp.net', 'Outro');
+    sql.prepare('INSERT INTO admins(jid) VALUES (?)').run(U);
+  });
+  scopes.run(B, () => {
+    const row = sql.prepare('SELECT * FROM users WHERE jid=?').get(U);
+    assert.equal(row.banned, 0);
+    assert.equal(row.muted, 0);
+    assert.equal(row.premium, 1);
+    assert.equal(sql.prepare('SELECT COUNT(*) n FROM users').get().n, 1);
+    assert.ok(sql.prepare('SELECT jid FROM admins WHERE jid=?').get(U));
+  });
+});
+test('isolamento persiste no mesmo SQLite ao reiniciar', async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lobo-isolation-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'data.db');
+  let db = new Database(file);
+  seed(db);
+  let sql = createScopedDatabase(db);
+  scopes.run(A, () => sql.prepare('UPDATE users SET gold=123 WHERE jid=?').run(U));
+  db.close();
+  db = new Database(file);
+  t.after(() => db.close());
+  runMigrations(db);
+  sql = createScopedDatabase(db);
+  scopes.run(A, () =>
+    assert.equal(sql.prepare('SELECT gold FROM users WHERE jid=?').get(U).gold, 123),
+  );
+  scopes.run(B, () =>
+    assert.equal(sql.prepare('SELECT gold FROM users WHERE jid=?').get(U).gold, 5000),
+  );
+});
+test('contexto não vaza após erro e normaliza domínio antigo/dispositivo', async () => {
+  await assert.rejects(
+    scopes.run(A, async () => {
+      await Promise.resolve();
+      throw Error('falha');
+    }),
+  );
+  assert.equal(scopes.current(), null);
+  assert.equal(
+    scopes.run('5511999999999:1@c.us', () => scopes.current()),
+    U,
+  );
+  assert.notEqual(
+    scopes.run(A, () => scopes.cacheKey('daily')),
+    scopes.run(B, () => scopes.cacheKey('daily')),
+  );
+  assert.throws(() => scopes.run('../grupo', () => {}));
+});
+test('RP/Alcateia copiam moedas, família, clã, ranking e cooldown sem misturar transações', async (t) => {
+  const { Store } = await import(
+    pathToFileURL(path.join(__dirname, '../addons/alcateia/src/store.js')).href
+  );
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lobo-json-isolation-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'state.json');
+  const legacy = new Store(file);
+  await legacy.transactionGame((g) => {
+    g.players[U] = { coins: 1000, wins: 4, lastTraining: 123 };
+    g.clans.Lua = { members: [U], coins: 300 };
+    g.rp.families.Lobo = { members: [U] };
+    g.rateLimits[U] = [100];
+  });
+  // Simula dados da versão anterior, antes da criação do modelo imutável.
+  delete legacy.data.gameSeed;
+  delete legacy.data.games;
+  legacy.save();
+  const store = new Store(file);
+  await Promise.all([
+    store.scoped(A).transactionGame(async (g) => {
+      await Promise.resolve();
+      g.players[U].coins += 10;
+      g.players[U].wins++;
+      g.players[U].lastTraining = 456;
+      g.clans.Lua.coins++;
+      g.rp.families.Lobo.name = 'A';
+      g.rateLimits[U].push(200);
+    }),
+    store.scoped(B).transactionGame((g) => {
+      g.players[U].coins -= 20;
+    }),
+  ]);
+  assert.equal(store.data.games[A].players[U].coins, 1010);
+  assert.equal(store.data.games[B].players[U].coins, 980);
+  assert.equal(store.data.games[B].players[U].lastTraining, 123);
+  assert.equal(store.data.games[B].rp.families.Lobo.name, undefined);
+  assert.deepEqual(store.data.games[B].rateLimits[U], [100]);
+  await store.scoped(C).transactionGame((g) => assert.equal(g.players[U].coins, 1000));
+  const restored = new Store(file);
+  assert.equal(restored.data.games[A].players[U].wins, 5);
+  assert.equal(restored.data.games[B].players[U].wins, 4);
+});
+test('backup inclui dados de todos os grupos e a cópia inicial', async (t) => {
+  const { Store } = await import(
+    pathToFileURL(path.join(__dirname, '../addons/alcateia/src/store.js')).href
+  );
+  const { BackupManager } = await import(
+    pathToFileURL(path.join(__dirname, '../addons/alcateia/src/game/backup.js')).href
+  );
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lobo-backup-scoped-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const store = new Store(path.join(directory, 'state.json'));
+  await store.scoped(A).transactionGame((g) => {
+    g.players[U] = { coins: 10 };
+  });
+  const manager = new BackupManager({ store, directory: path.join(directory, 'backups') });
+  await manager.create();
+  const files = await fs.readdir(path.join(directory, 'backups'));
+  const snapshot = JSON.parse(await fs.readFile(path.join(directory, 'backups', files[0]), 'utf8'));
+  assert.equal(snapshot.data.games[A].players[U].coins, 10);
+  assert.ok(snapshot.data.gameSeed);
+});
+
+test('cache de daily/escudo e antiflood não atravessam os grupos', async () => {
+  const interval = global.setInterval;
+  global.setInterval = (...args) => interval(...args).unref();
+  const { checkRateLimit } = require('../src/middlewares/rateLimit');
+  global.setInterval = interval;
+  const cache = require('../src/utils/cache');
+  await scopes.run(A, () => cache.set('daily_same-player', 123));
+  assert.equal(await scopes.run(A, () => cache.get('daily_same-player')), 123);
+  assert.equal(await scopes.run(B, () => cache.get('daily_same-player')), null);
+  const user = 'isolation-cooldown-player';
+  assert.ok(scopes.run(A, () => checkRateLimit(user)).allowed);
+  assert.ok(!scopes.run(A, () => checkRateLimit(user)).allowed);
+  assert.ok(scopes.run(B, () => checkRateLimit(user)).allowed);
+});
+test('falha de gravação do JSON não publica dados incompletos em outro grupo', async (t) => {
+  const { Store } = await import(
+    pathToFileURL(path.join(__dirname, '../addons/alcateia/src/store.js')).href
+  );
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lobo-scope-failure-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const store = new Store(path.join(directory, 'state.json'));
+  await store.scoped(A).transactionGame((g) => {
+    g.players[U] = { coins: 55 };
+  });
+  const save = store.save;
+  store.save = () => {
+    throw Error('disco indisponível');
+  };
+  await assert.rejects(
+    store.scoped(B).transactionGame((g) => {
+      g.players[U] = { coins: 99 };
+    }),
+  );
+  assert.equal(store.data.games[A].players[U].coins, 55);
+  assert.equal(store.data.games[B], undefined);
+  store.save = save;
+  await store.scoped(B).transactionGame((g) => {
+    g.players[U] = { coins: 12 };
+  });
+  assert.equal(store.data.games[A].players[U].coins, 55);
+});
+}
+
+// ── test/message-store.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { CacheMessageStore } = require('../src/utils/message-store');
+
+const CHAT = '120363000000000000@g.us';
+const OTHER_CHAT = '5511999999999@s.whatsapp.net';
+const EVENTS = ['messages.upsert', 'messages.update', 'messages.delete'];
+
+function message(id, jid = CHAT, extra = {}) {
+  return { key: { remoteJid: jid, id, fromMe: false }, message: { conversation: `Mensagem ${id}` }, ...extra };
+}
+
+function fixture(options) {
+  const emitter = new EventEmitter();
+  const store = new CacheMessageStore(options);
+  store.bind(emitter);
+  return { emitter, store, upsert: (...messages) => emitter.emit('messages.upsert', { messages }) };
+}
+
+test('upsert preserva o WAMessage inteiro e loadMessage sempre retorna uma Promise', async () => {
+  const f = fixture();
+  const original = message('one', CHAT, { pushName: 'Lobo', messageTimestamp: 12345, participant: 'member@s.whatsapp.net' });
+  f.upsert(original);
+
+  const result = f.store.loadMessage(CHAT, 'one');
+  assert.equal(result instanceof Promise, true);
+  assert.deepEqual(await result, original);
+  assert.equal(await f.store.loadMessage(CHAT, 'missing'), undefined);
+});
+
+test('mensagens com o mesmo ID permanecem separadas por chat', async () => {
+  const f = fixture();
+  const first = message('same', CHAT);
+  const second = message('same', OTHER_CHAT, { pushName: 'Outro chat' });
+  f.upsert(first, second);
+
+  assert.deepEqual(await f.store.loadMessage(CHAT, 'same'), first);
+  assert.deepEqual(await f.store.loadMessage(OTHER_CHAT, 'same'), second);
+});
+
+test('update faz merge simples, preserva a chave e ignora mensagens inexistentes', async () => {
+  const f = fixture();
+  const original = message('one', CHAT, { pushName: 'Lobo', status: 1 });
+  f.upsert(original, message('one', OTHER_CHAT));
+  const update = { status: 3, message: { conversation: 'Editada' }, key: { remoteJid: OTHER_CHAT, id: 'forged' } };
+  f.emitter.emit('messages.update', [
+    { key: original.key, update },
+    { key: { remoteJid: CHAT, id: 'missing' }, update: { status: 4 } },
+  ]);
+
+  assert.deepEqual(await f.store.loadMessage(CHAT, 'one'), {
+    ...original, status: 3, message: { conversation: 'Editada' },
+  });
+  assert.equal((await f.store.loadMessage(OTHER_CHAT, 'one')).status, undefined);
+  assert.equal(await f.store.loadMessage(CHAT, 'missing'), undefined);
+  assert.equal(await f.store.loadMessage(OTHER_CHAT, 'forged'), undefined);
+});
+
+test('delete por keys remove somente o par de chat e ID informado', async () => {
+  const f = fixture();
+  f.upsert(message('same', CHAT), message('same', OTHER_CHAT), message('keep', CHAT));
+  f.emitter.emit('messages.delete', { keys: [{ remoteJid: CHAT, id: 'same' }] });
+
+  assert.equal(await f.store.loadMessage(CHAT, 'same'), undefined);
+  assert.ok(await f.store.loadMessage(OTHER_CHAT, 'same'));
+  assert.ok(await f.store.loadMessage(CHAT, 'keep'));
+});
+
+test('delete com all remove somente o chat indicado e rejeita jid inválido', async () => {
+  const f = fixture();
+  f.upsert(message('one'), message('two'), message('one', OTHER_CHAT));
+  f.emitter.emit('messages.delete', { all: true });
+  assert.ok(await f.store.loadMessage(CHAT, 'one'));
+
+  f.emitter.emit('messages.delete', { jid: CHAT, all: true });
+  assert.equal(await f.store.loadMessage(CHAT, 'one'), undefined);
+  assert.equal(await f.store.loadMessage(CHAT, 'two'), undefined);
+  assert.ok(await f.store.loadMessage(OTHER_CHAT, 'one'));
+});
+
+test('TTL expira no limite e updates não ressuscitam mensagens expiradas', async () => {
+  let now = 1000;
+  const f = fixture({ ttlMs: 100, now: () => now });
+  f.upsert(message('one'));
+  now = 1099;
+  assert.ok(await f.store.loadMessage(CHAT, 'one'));
+  now = 1100;
+  f.emitter.emit('messages.update', [{ key: { remoteJid: CHAT, id: 'one' }, update: { status: 3 } }]);
+  assert.equal(await f.store.loadMessage(CHAT, 'one'), undefined);
+});
+
+test('TTL de dez minutos é padrão e uma atualização renova o prazo', async () => {
+  let now = 0;
+  const f = fixture({ now: () => now });
+  f.upsert(message('one'));
+  now = 599_999;
+  assert.ok(await f.store.loadMessage(CHAT, 'one'));
+  f.emitter.emit('messages.update', [{ key: { remoteJid: CHAT, id: 'one' }, update: { status: 3 } }]);
+  now = 600_000;
+  assert.ok(await f.store.loadMessage(CHAT, 'one'));
+  now = 1_199_999;
+  assert.equal(await f.store.loadMessage(CHAT, 'one'), undefined);
+});
+
+test('limite global remove a entrada mais antiga e preserva chats com IDs iguais', async () => {
+  const f = fixture({ maxMessages: 2 });
+  f.upsert(message('same', CHAT), message('same', OTHER_CHAT), message('new', CHAT));
+
+  assert.equal(await f.store.loadMessage(CHAT, 'same'), undefined);
+  assert.ok(await f.store.loadMessage(OTHER_CHAT, 'same'));
+  assert.ok(await f.store.loadMessage(CHAT, 'new'));
+});
+
+test('limite padrão guarda no máximo mil mensagens', async () => {
+  const f = fixture();
+  f.upsert(...Array.from({ length: 1001 }, (_, index) => message(String(index))));
+
+  assert.equal(await f.store.loadMessage(CHAT, '0'), undefined);
+  assert.ok(await f.store.loadMessage(CHAT, '1'));
+  assert.ok(await f.store.loadMessage(CHAT, '1000'));
+});
+
+test('prune remove entradas expiradas antes de aplicar o limite', async () => {
+  let now = 0;
+  const f = fixture({ maxMessages: 2, ttlMs: 100, now: () => now });
+  f.upsert(message('old', CHAT));
+  now = 50;
+  f.upsert(message('same', OTHER_CHAT));
+  now = 100;
+  f.upsert(message('same', CHAT));
+
+  assert.equal(await f.store.loadMessage(CHAT, 'old'), undefined);
+  assert.ok(await f.store.loadMessage(OTHER_CHAT, 'same'));
+  assert.ok(await f.store.loadMessage(CHAT, 'same'));
+});
+
+test('novo bind desregistra os listeners anteriores e rebind não duplica listeners', async () => {
+  const f = fixture();
+  f.store.bind(f.emitter);
+  for (const event of EVENTS) assert.equal(f.emitter.listenerCount(event), 1);
+
+  const next = new EventEmitter();
+  f.store.bind(next);
+  for (const event of EVENTS) {
+    assert.equal(f.emitter.listenerCount(event), 0);
+    assert.equal(next.listenerCount(event), 1);
+  }
+  f.upsert(message('old-emitter'));
+  next.emit('messages.upsert', { messages: [message('new-emitter')] });
+  assert.equal(await f.store.loadMessage(CHAT, 'old-emitter'), undefined);
+  assert.ok(await f.store.loadMessage(CHAT, 'new-emitter'));
+});
+
+test('unbind também aceita emitter com removeListener e destroy limpa cache e listeners', async () => {
+  const emitter = new EventEmitter();
+  emitter.off = undefined;
+  const store = new CacheMessageStore();
+  store.bind(emitter);
+  emitter.emit('messages.upsert', { messages: [message('one')] });
+  store.destroy();
+
+  for (const event of EVENTS) assert.equal(emitter.listenerCount(event), 0);
+  assert.equal(await store.loadMessage(CHAT, 'one'), undefined);
+  store.destroy();
+});
+
+test('eventos e chaves inválidos são ignorados sem impedir entradas válidas', async () => {
+  const f = fixture();
+  for (const payload of [undefined, null, {}, { messages: 'invalid' }]) f.emitter.emit('messages.upsert', payload);
+  f.upsert(null, {}, { key: { id: 'one' } }, { key: { remoteJid: CHAT, id: 1 } },
+    { key: { remoteJid: ' ', id: 'one' } }, message('one'));
+  f.emitter.emit('messages.update', [null, {}, { key: { id: 'one' }, update: { status: 5 } },
+    { key: { remoteJid: CHAT, id: 'one' }, update: null }]);
+  f.emitter.emit('messages.delete', { keys: [null, {}, { id: 'one' }, { remoteJid: CHAT, id: 1 }] });
+
+  assert.ok(await f.store.loadMessage(CHAT, 'one'));
+  assert.equal(await f.store.loadMessage(undefined, 'one'), undefined);
+  assert.equal(await f.store.loadMessage(CHAT, ' '), undefined);
+});
+
+test('clear remove mensagens sem desconectar os listeners', async () => {
+  const f = fixture();
+  f.upsert(message('one'));
+  f.store.clear();
+  assert.equal(await f.store.loadMessage(CHAT, 'one'), undefined);
+  f.upsert(message('two'));
+  assert.ok(await f.store.loadMessage(CHAT, 'two'));
+});
+}
+
+// ── test/blacklist-flow.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+
+// Fluxo completo da lista negra pelo caminho real de mensagens e de entrada no grupo (com banco temporário).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+
+test('!ln pelo fluxo real: remove, bloqueia comandos, barra a volta sem boas-vindas e libera com remover', async t => {
+  const project = path.resolve(__dirname, '..');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-ln-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.cpSync(path.join(project, 'src'), path.join(root, 'src'), { recursive: true, filter: name => path.basename(name) !== 'assets' });
+  for (const name of ['addons', 'node_modules', 'package.json']) fs.symlinkSync(path.join(project, name), path.join(root, name));
+  const load = createRequire(path.join(root, 'package.json'));
+  const group = '12030001@g.us', other = '12030002@g.us';
+  const ownerNumber = '5511990000011', owner = ownerNumber + '@s.whatsapp.net';
+  const member = '5511990000012@s.whatsapp.net', admin = '5511990000013@s.whatsapp.net';
+  const bot = '5511990000014@s.whatsapp.net', guest = '5511990000015@s.whatsapp.net';
+  for (const [key, value] of Object.entries({ BOT_OWNER: ownerNumber, PREFIX: '#', CMD_COOLDOWN_MS: '1' })) {
+    const prior = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (prior === undefined) delete process.env[key]; else process.env[key] = prior; });
+  }
+  const members = { [group]: [owner, member, admin, bot], [other]: [owner, member, bot] };
+  const sent = [], removals = [];
+  const sock = {
+    user: { id: bot },
+    groupMetadata: async id => ({ id, subject: 'Grupo', owner, participants: (members[id] || []).map(jid => ({ id: jid, admin: jid === bot || jid === admin ? 'admin' : jid === owner ? 'superadmin' : null })) }),
+    groupParticipantsUpdate: async (id, ids, action) => {
+      removals.push({ id, ids, action });
+      if (action === 'remove') members[id] = members[id].filter(jid => !ids.includes(jid));
+      return ids.map(jid => ({ jid, status: '200' }));
+    },
+    onWhatsApp: async (...numbers) => numbers.filter(n => [member, guest].includes(n + '@s.whatsapp.net')).map(n => ({ jid: n + '@s.whatsapp.net', exists: true })),
+    sendMessage: async (jid, content) => { sent.push({ jid, ...content }); return { key: { id: 'sent-' + sent.length } }; },
+  };
+  load('./src/handlers/commands').loadAllCommands();
+  const { handleMessage } = load('./src/handlers/message');
+  const { handleGroupParticipantsUpdate } = load('./src/handlers/groupEvents');
+  const api = load('./src/utils/database');
+  t.after(() => api.db.close());
+  let id = 0;
+  const send = async (chat, participant, body, mentions = []) => {
+    // Acima do limite da LOBO SECURITY (3 comandos de administração a cada 10 s) só com espera real; o teste usa poucos.
+    await new Promise(resolve => setTimeout(resolve, 2));
+    const start = sent.length;
+    const message = mentions.length ? { extendedTextMessage: { text: body, contextInfo: { mentionedJid: mentions } } } : { conversation: body };
+    await handleMessage(sock, { key: { id: 'ln-' + ++id, remoteJid: chat, participant }, message, pushName: 'Jogador' });
+    await load('./src/ui/reactions').reactions.drain();
+    return sent.slice(start);
+  };
+  const join = async (chat, jid) => {
+    members[chat].push(jid);
+    const start = sent.length;
+    await handleGroupParticipantsUpdate(sock, { id: chat, action: 'add', participants: [jid] });
+    return sent.slice(start);
+  };
+  const text = messages => messages.map(m => m.text || m.caption || '').join('\n');
+  const profile = (chat, jid) => load('./src/isolation/context').run(chat, () => api.getUser(jid));
+
+  // Membro comum não pode usar.
+  assert.doesNotMatch(text(await send(group, member, '#ln @adm', [admin])), /entrou na lista negra/);
+  assert.ok(members[group].includes(admin));
+
+  // Administrador coloca o membro na lista negra pela menção.
+  const added = text(await send(group, admin, '#ln @membro', [member]));
+  assert.match(added, /entrou na lista negra/);
+  assert.deepEqual(removals.at(-1), { id: group, ids: [member], action: 'remove' });
+  assert.equal(members[group].includes(member), false);
+  assert.equal(profile(group, member).banned, 1);
+
+  // A saída de quem está na lista negra não gera mensagem de despedida.
+  const before = sent.length;
+  await handleGroupParticipantsUpdate(sock, { id: group, action: 'remove', participants: [member] });
+  assert.equal(sent.length, before);
+
+  // Voltou pelo link: removido de novo, sem boas-vindas e sem bônus de entrada.
+  const gold = profile(group, member).gold;
+  const back = await join(group, member);
+  assert.equal(members[group].includes(member), false);
+  assert.match(text(back), /removido automaticamente/);
+  assert.doesNotMatch(text(back), /bem-vind/i);
+  assert.equal(profile(group, member).gold, gold);
+
+  // Se a remoção automática falhar no meio (erro do WhatsApp), quem está na lista também não ganha boas-vindas nem bônus.
+  const permissions = load('./src/security/groups/service').security().permissions, original = permissions.context;
+  permissions.context = async () => { throw Error('WhatsApp indisponível'); };
+  const failed = await join(group, member);
+  permissions.context = original;
+  assert.doesNotMatch(text(failed), /BEM-VINDO/);
+  assert.equal(profile(group, member).gold, gold);
+  members[group] = members[group].filter(jid => jid !== member);
+
+  // Outra pessoa entra normalmente (controle): recebe boas-vindas.
+  const welcome = await join(group, guest);
+  assert.ok(members[group].includes(guest));
+  assert.doesNotMatch(text(welcome), /LISTA NEGRA/);
+  assert.match(text(welcome), /BEM-VINDO/, 'quem não está na lista recebe a mensagem de entrada');
+
+  // A saída de quem não está na lista segue com a despedida (controle).
+  members[group] = members[group].filter(jid => jid !== guest);
+  const bye = sent.length;
+  await handleGroupParticipantsUpdate(sock, { id: group, action: 'remove', participants: [guest] });
+  assert.match(text(sent.slice(bye)), /SAÍDA DA ALCATEIA/, 'quem não está na lista recebe a despedida');
+  members[group].push(guest);
+
+  // Outro grupo não é afetado.
+  assert.equal(profile(other, member)?.banned ?? 0, 0);
+  const otherJoin = await join(other, guest);
+  assert.doesNotMatch(text(otherJoin), /LISTA NEGRA/);
+
+  // Tirar da lista libera os comandos e a volta ao grupo.
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(text(await send(group, owner, '#ln remover 1')), /SAIU DA LISTA NEGRA/);
+  assert.equal(profile(group, member).banned, 0);
+  const again = await join(group, member);
+  assert.ok(members[group].includes(member));
+  assert.doesNotMatch(text(again), /LISTA NEGRA/);
+});
+}
