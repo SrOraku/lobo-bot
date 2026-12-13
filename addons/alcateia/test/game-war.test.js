@@ -6,11 +6,12 @@ import path from 'node:path';
 import { Store, defaultGame } from '../src/store.js';
 import { GameService } from '../src/game/service.js';
 import { createPlayer } from '../src/game/players.js';
-import { createClan, joinClan } from '../src/game/clans.js';
+import { createClan, joinClan, leaveClan } from '../src/game/clans.js';
 import { normalizeClanName } from '../src/game/validation.js';
 import { AI_KEY, AI_NAME, TERRITORIES, WAR, weekOf, weekBounds, ensureWar, findTerritory, attackTerritory,
   reinforceTerritory, ranking, advanceWar, drainWarOutbox, warCommand } from '../src/game/war.js';
-import { warText, warAnnouncement } from '../src/game/war-messages.js';
+import { warText, warAnnouncement, denText } from '../src/game/war-messages.js';
+import { DEN, SHIELDS, STYLES, raidDen, denOf, denView, denList, upgradeDen, shieldDen, clanVault, findShield } from '../src/game/dens.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 // Terça-feira, 10/11/2026, 10:00 em Brasília (13:00 UTC).
@@ -354,4 +355,132 @@ test('as mensagens mostram mapa, resultado e regras; o aviso do grupo junta tudo
   const closing = warAnnouncement([{ type: 'week-result', summary: { podium: [{ position: 1, name: 'Lua', points: 173, prize: 300, awarded: 2 }], ai: { position: 2, points: 90, territories: 3 } } }], '!');
   assert.match(closing, /RESULTADO DA GUERRA/); assert.match(bare(closing), /🥇 Lua/); assert.match(bare(closing), /300 WoK coin para 2 membros/); assert.match(closing, /O mapa recomeçou/);
   for (const text of [map, attack, rules, captured, notice, closing]) assert.doesNotMatch(text, /\d{10,}/, 'nenhum telefone nos textos');
+});
+
+// ── 🏰 Tocas das Alcateias ──
+const strong = { 1: { attack: 40, counter: 10, wolves: 100 } };
+const lucky = { now: NOW, rng: () => 0.99 };
+
+test('toca: sem estilo mostra a seleção de ataque e não gasta nada; com estilo custa 1 WoK coin', () => {
+  const { game, players, key } = world({ stats: strong });
+  const start = players[1].coins;
+  const menu = raidDen(game, players[1], 'Garras', null, at());
+  assert.equal(menu.view, 'select'); assert.deepEqual(menu.styles.map(style => style.id), STYLES.map(style => style.id));
+  assert.equal(players[1].coins, start); assert.equal(game.raids, undefined);
+  const raid = raidDen(game, players[1], 'garras', 'investida', at());
+  assert.equal(raid.view, 'raid'); assert.equal(raid.style.id, 'investida');
+  assert.equal(players[1].coins, start - DEN.raidCost + raid.split.player);
+  assert.ok(raid.loot > 0 && raid.loot <= DEN.maxLoot);
+  assert.equal(raid.split.player + raid.split.vault + raid.split.family, raid.loot);
+  assert.equal(game.clans[key('Lua')].vault, raid.split.vault);
+  assert.ok(raid.points > 0 && game.raids.scores[key('Lua')] === raid.points);
+  assert.equal(raidDen(game, players[1], 'Garras', '3', { ...at(), now: NOW + 5 * HOUR }).style.id, 'uivo', 'estilo pelo número');
+});
+
+test('toca: o saque vai até 3.000, divide com cofre e família RP e rouba parte do cofre atacado', () => {
+  const { game, players, key } = world({ stats: strong });
+  game.rp = { families: { f1: { id: 'f1', name: 'Casa Prata', coins: 10, members: [{ jid: players[1].jid }] } } };
+  players[1].rp = { familyId: 'f1' };
+  game.clans[key('Garras')].vault = 100_000;
+  const raid = raidDen(game, players[1], 'Garras', 'furia', lucky);
+  assert.equal(raid.tier, 'lendario'); assert.equal(raid.loot, DEN.maxLoot);
+  assert.ok(raid.stolen > 0); assert.equal(game.clans[key('Garras')].vault, 100_000 - raid.stolen);
+  assert.equal(raid.split.family, Math.floor(DEN.maxLoot * DEN.split.family)); assert.equal(game.rp.families.f1.coins, 10 + raid.split.family);
+  assert.equal(raid.split.familyName, 'Casa Prata'); assert.ok(raid.supplies > 0); assert.ok(raid.wallDamage > 0);
+  assert.ok(denOf(game.clans[key('Garras')], NOW).recoverUntil > NOW, 'toca saqueada entra em recuperação');
+});
+
+test('toca: limites — recuperação, mesma toca, descanso do jogador, limite do dia e teto de espólio do clã', () => {
+  const { game, players } = world({ clans: { Lua: [1, 2], Garras: [3], Presas: [4] }, stats: { ...strong, 2: strong[1] } });
+  raidDen(game, players[1], 'Garras', 'investida', lucky);
+  assert.throws(() => raidDen(game, players[2], 'Garras', 'investida', lucky), { code: 'DEN_RECOVERING' });
+  assert.throws(() => raidDen(game, players[1], 'Presas', 'investida', lucky), { code: 'COOLDOWN' });
+  assert.throws(() => raidDen(game, players[2], 'Garras', 'investida', { ...lucky, now: NOW + 2 * HOUR }), { code: 'DEN_PAIR' });
+  assert.equal(raidDen(game, players[2], 'Presas', 'investida', lucky).view, 'raid', 'outro membro ataca outra toca');
+  game.raids.players[players[1].jid] = { day: game.raids.players[players[1].jid].day, count: DEN.playerDaily, last: 0 };
+  assert.throws(() => raidDen(game, players[1], 'Presas', 'investida', { ...lucky, now: NOW + 5 * HOUR }), { code: 'DEN_DAILY' });
+  game.raids.bounty = Object.fromEntries(Object.keys(game.raids.bounty).map(k => [k, DEN.clanDailyBounty]));
+  game.raids.players = {};
+  const capped = raidDen(game, players[1], 'Garras', 'investida', { ...lucky, now: NOW + 5 * HOUR });
+  assert.equal(capped.bounty, 0); assert.equal(capped.capped, true);
+  const before = players[1].coins;
+  assert.throws(() => raidDen(game, players[2], 'Lua', 'uivo', lucky), { code: 'DEN_OWN' });
+  assert.throws(() => raidDen(game, players[2], 'Sanguis Noctis', 'uivo', lucky), { code: 'DEN_UNKNOWN' });
+  assert.equal(players[1].coins, before, 'erro não cobra');
+});
+
+test('toca: Selo da Lua — tabela, soma até 30 dias, protege e impede o próprio clã de atacar', () => {
+  const { game, players, key } = world({ stats: strong });
+  assert.deepEqual(SHIELDS.map(item => [item.id, item.price]), [['12h', 5000], ['1d', 8000], ['3d', 20000], ['7d', 40000], ['15d', 75000], ['30d', 130000]]);
+  assert.equal(findShield('12 horas').id, '12h'); assert.equal(findShield('3 dias').id, '3d');
+  assert.equal(shieldDen(game, players[3], [], NOW).view, 'shields');
+  assert.throws(() => shieldDen(game, players[3], ['12h'], NOW), { code: 'BALANCE' });
+  players[3].coins = 300_000;
+  const sealed = shieldDen(game, players[3], ['12h'], NOW);
+  assert.equal(sealed.left, 12 * HOUR); assert.equal(players[3].coins, 295_000);
+  assert.throws(() => raidDen(game, players[1], 'Garras', 'uivo', at()), { code: 'DEN_SHIELDED' });
+  assert.throws(() => raidDen(game, players[3], 'Lua', 'uivo', at()), { code: 'DEN_SHIELDED_SELF' });
+  assert.equal(shieldDen(game, players[3], ['15d'], NOW).left, 15 * DAY + 12 * HOUR);
+  assert.throws(() => shieldDen(game, players[3], ['15d'], NOW), { code: 'DEN_SHIELD_MAX' });
+  game.clans[key('Garras')].vault = 10_000;
+  assert.equal(shieldDen(game, players[3], ['12h', 'cofre'], NOW).vault, 5000);
+  assert.equal(shieldDen(game, players[3], ['cancelar'], NOW).view, 'shield-off');
+  assert.throws(() => shieldDen(game, players[2], ['cancelar'], NOW), { code: 'DEN_LEADER' });
+  assert.equal(raidDen(game, players[1], 'Garras', 'uivo', at()).view, 'raid');
+});
+
+test('toca: clã novo nasce com 1 dia de proteção, aliados não se saqueiam e o cofre volta ao desfazer o clã', () => {
+  const { game, players, key } = world({ stats: strong });
+  const fresh = { ...createPlayer({ jid: jid(9), name: 'Novo' }, NOW), coins: 1000 };
+  game.players[fresh.jid] = fresh; createClan(game, fresh, 'Recem', NOW);
+  assert.throws(() => raidDen(game, players[1], 'Recem', 'uivo', at()), { code: 'DEN_SHIELDED' });
+  game.clans[key('Lua')].ally = key('Garras'); game.clans[key('Garras')].ally = key('Lua');
+  assert.throws(() => raidDen(game, players[1], 'Garras', 'uivo', at()), { code: 'DEN_ALLY' });
+  assert.equal(clanVault(game, players[3], 'depositar', '200', NOW).vault, 200);
+  assert.throws(() => clanVault(game, players[2], 'sacar', '1', NOW), { code: 'DEN_LEADER' });
+  assert.equal(clanVault(game, players[1], 'cofre', null, NOW).view, 'vault');
+  const coins = players[3].coins;
+  assert.equal(leaveClan(game, players[3], NOW).refund, 200); assert.equal(players[3].coins, coins + 200);
+});
+
+test('toca: melhorar custa suprimentos e cofre; os lobos da linhagem defendem e entram no Uivo da Matilha', () => {
+  const { game, players, key } = world({ stats: strong });
+  const lua = game.clans[key('Lua')], den = denOf(lua, NOW);
+  assert.throws(() => upgradeDen(game, players[2], NOW), { code: 'DEN_LEADER' });
+  assert.throws(() => upgradeDen(game, players[1], NOW), { code: 'DEN_SUPPLIES' });
+  den.supplies = 5; assert.throws(() => upgradeDen(game, players[1], NOW), { code: 'DEN_VAULT' });
+  lua.vault = 400;
+  const up = upgradeDen(game, players[1], NOW);
+  assert.equal(up.level, 2); assert.equal(up.maxWall, DEN.wallBase + 2 * DEN.wallPerLevel); assert.equal(lua.vault, 0); assert.equal(den.supplies, 0);
+  const bare = denView(game, players[3], 'Lua', NOW);
+  assert.equal(bare.vault, null, 'cofre alheio não aparece'); assert.equal(bare.guardians.adults, 0);
+  game.universalLineage = member => member === players[1].jid ? { pups: 2, adults: 3, elders: 1, marks: 1, bonded: 2 } : { pups: 0, adults: 0, elders: 0, marks: 0, bonded: 0 };
+  const guarded = denView(game, players[3], 'Lua', NOW);
+  assert.equal(guarded.guardians.pups, 2); assert.ok(guarded.defense > bare.defense, 'os adultos guardam os filhotes');
+  assert.deepEqual(denList(game, players[1], NOW).list.map(item => item.name).sort(), ['Garras', 'Lua']);
+  game.universalLineage = () => { throw Error('falha'); };
+  assert.equal(denView(game, players[1], '', NOW).guardians.adults, 0, 'linhagem com erro não quebra a toca');
+});
+
+test('!guerra atacar Clã pelo serviço: seleção, saque e o atacar N dos territórios continua igual', async t => {
+  const f = serviceFixture(t);
+  for (const n of [1, 3]) { await f.run(n, 'perfil'); f.fund(f.CHAT, n, 10_000); }
+  await f.run(1, 'clan criar Lobos da Lua'); await f.run(3, 'clan criar Garras');
+  for (const clan of Object.values(f.store.data.games[f.CHAT].clans)) clan.den = { ...denOf(clan, 0), shieldUntil: 0 };
+  const menu = await f.run(1, 'guerra atacar Garras');
+  assert.equal(menu.type, 'den'); assert.equal(menu.view, 'select');
+  const raid = await f.run(1, 'guerra atacar Garras emboscada');
+  assert.equal(raid.view, 'raid'); assert.equal(raid.target, 'Garras');
+  assert.equal((await f.run(1, 'guerra atacar 1')).view, 'attack', 'território por número');
+  assert.equal((await f.run(3, 'guerra toca')).view, 'den');
+  assert.equal((await f.run(3, 'guerra tocas')).view, 'list');
+  assert.equal((await f.run(3, 'guerra escudo')).view, 'shields');
+  assert.equal((await f.run(3, 'clan depositar 50')).vault, 50);
+  const bare = text => text.replace(/[*`_]/g, '');
+  for (const result of [menu, raid, await f.run(3, 'guerra toca'), await f.run(3, 'guerra tocas'), await f.run(3, 'guerra escudo'), await f.run(3, 'clan cofre')]) {
+    const text = bare(denText(result, '!'));
+    assert.ok(text.length > 20); assert.doesNotMatch(text, /undefined|NaN|\d{10,}/, result.view);
+  }
+  assert.match(bare(denText(menu, '!')), /!guerra atacar Garras furia/);
+  assert.match(bare(denText(raid, '!')), /−1 WoK coin/);
 });

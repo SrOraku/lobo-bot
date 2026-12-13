@@ -142,3 +142,68 @@ export function warAnnouncement(events, prefix = '!') {
     : `🗺️ Veja o novo mapa com ${prefix}guerra.`;
   return panel(closed && !attacked ? 'RESULTADO DA GUERRA' : 'AVISO DE GUERRA', [...lines, `> ${tip}`]);
 }
+
+// ── Tocas das Alcateias (saque entre clãs, Selo da Lua e cofre) ──
+const DEN_TIERS = { lendario: 'Os lobos voltaram carregados: a toca inimiga nem viu de onde veio.', vitoria: 'A muralha cedeu e o saque foi bom.',
+  apertada: 'Vitória suada: entraram, pegaram o que deu e saíram correndo.', repelido: 'Os guardiões da toca seguraram o ataque. Quase.', derrota: 'Os lobos adultos protegeram os filhotes e expulsaram os invasores.' };
+const TIER_NAMES = { lendario: 'saque lendário', vitoria: 'vitória', apertada: 'vitória apertada', repelido: 'repelido', derrota: 'derrota' };
+const wolvesLine = g => `🐾 Guardiões: ${g.adults} adulto(s) • ${g.elders} ancião(s) • 🍼 ${g.pups} filhote(s)${g.marks ? ` • ✨ ${g.marks} marca(s) rara(s)` : ''}`;
+const coins = value => `${mono(Number(value || 0).toLocaleString('pt-BR'))} WoK coin`;
+
+export function denText(result, prefix = '!') {
+  const p = prefix;
+  switch (result.view) {
+    case 'select': return panel(`SELEÇÃO DE ATAQUE • ${clean(result.target)}`, [
+      result.shield ? `🌙 Protegida pelo Selo da Lua por mais ${formatWait(result.shield)}.` : result.recover ? `🩹 Em recuperação por mais ${formatWait(result.recover)}.` : `🏰 Defesa estimada da toca: ${mono(result.defense)} • sua força (Uivo): ${mono(result.attack)}`,
+      ...result.styles.map((style, index) => `${index + 1}. ${style.emoji} *${style.name}* — _${style.hint}_\n   ${p}guerra atacar ${clean(result.target)} ${style.id}`),
+      `🌕 Lua agora: ${Math.round((1 - Math.abs(result.moon - 0.5) * 2) * 100)}% cheia • ${result.night ? 'noite 🌙' : 'dia ☀️'}`,
+      `> 💰 Cada ataque custa 1 WoK coin e pode render até 3.000 WoK coin, suprimentos e pontos.`,
+    ]);
+    case 'raid': return panel(result.label.replace(/^\S+\s/, ''), [
+      `${result.style.emoji} ${clean(result.player)} (${clean(result.clan)}) lançou *${result.style.name}* contra a toca de ${clean(result.target)}.`,
+      `_${DEN_TIERS[result.tier]}_`,
+      `⚔️ Força ${mono(result.attack)} × 🛡️ Defesa ${mono(result.defense)} → ${result.label}`,
+      ...(result.loot ? [`💰 Saque: ${coins(result.loot)}${result.stolen ? ` (${mono(result.stolen)} roubados do cofre deles)` : ''}`,
+        `   👤 Você ${coins(result.split.player)} • 🏦 Cofre do clã ${coins(result.split.vault)}${result.split.family ? ` • 👨‍👩‍👧 Família ${clean(result.split.familyName)} ${coins(result.split.family)}` : ''}`] : ['💰 Sem saque desta vez.']),
+      ...(result.capped ? ['⚠️ Seu clã chegou ao limite diário de espólio de guerra; só o roubo do cofre contou.'] : []),
+      ...(result.supplies ? [`🦴 +${result.supplies} suprimento(s) para a sua toca`] : []),
+      ...(result.wallDamage ? [`🧱 Muralha deles: −${result.wallDamage} → ${progress(result.wall, result.maxWall)} ${result.wall}/${result.maxWall}`] : []),
+      `🏆 +${result.points} pontos de saque para ${clean(result.clan)} (semana: ${result.total})${result.defended ? ` • 🛡️ +${result.defended} para ${clean(result.target)} pela defesa` : ''}`,
+      wolvesLine(result.guardians),
+      `> 🪙 −1 WoK coin • saldo ${mono(result.balance)} • ataques de toca restantes hoje: ${result.left}`,
+    ]);
+    case 'den': return panel(`TOCA • ${clean(result.name)}`, [
+      `🏰 Nível ${mono(result.level)} • 👥 ${result.members} membro(s)${result.ally ? ` • 🤝 aliada de ${clean(result.ally)}` : ''}`,
+      `🧱 Muralha ${progress(result.wall, result.maxWall)} ${result.wall}/${result.maxWall} • 🛡️ Defesa ${mono(result.defense)}`,
+      wolvesLine(result.guardians),
+      result.shield ? `🌙 Selo da Lua: protegida por mais ${formatWait(result.shield)}` : result.recover ? `🩹 Em recuperação por mais ${formatWait(result.recover)}` : '⚔️ Aberta a ataques',
+      ...(result.mine ? [`🏦 Cofre do clã: ${coins(result.vault)} • 🦴 Suprimentos: ${mono(result.supplies)}`,
+        result.upgrade ? `⬆️ Nível ${result.level + 1}: ${result.upgrade.supplies} suprimentos + ${coins(result.upgrade.coins)} do cofre (${p}guerra melhorar, líder)` : '⬆️ Nível máximo alcançado'] : []),
+      `📊 Saques: ${result.raids.won} vitória(s) • ${result.raids.lost} sofrido(s) • ${result.raids.defended} defesa(s)`,
+      ...(result.log.length ? ['📜 _Últimos ataques_', ...result.log.map(entry => entry.against ? `   ⚔️ contra ${clean(entry.against)}: ${TIER_NAMES[entry.tier] || entry.tier}${entry.loot ? ` (+${entry.loot})` : ''}` : `   🛡️ de ${clean(entry.by)}: ${TIER_NAMES[entry.tier] || entry.tier}${entry.stolen ? ` (−${entry.stolen})` : ''}`)] : []),
+      `> ${result.mine ? `${p}guerra escudo • ${p}clan cofre • ${p}guerra tocas` : `${p}guerra atacar ${clean(result.name)}`}`,
+    ]);
+    case 'list': return panel('TOCAS DAS ALCATEIAS', [
+      ...(result.list.length ? result.list.map(den => `${den.mine ? '🐺' : den.ally ? '🤝' : den.shield ? '🌙' : den.recover ? '🩹' : '⚔️'} ${clean(den.name)} — nv ${den.level} • 🛡️ ${den.defense} • 👥 ${den.members}${den.shield ? ` • selo ${formatWait(den.shield)}` : den.recover ? ` • recupera ${formatWait(den.recover)}` : ''}`) : ['_Nenhum clã ainda._']),
+      '🏆 _Pontos de saque da semana_',
+      ...(result.ranking.length ? result.ranking.map((entry, index) => `${medal(index + 1)} ${clean(entry.name)} — ${entry.points} pts`) : ['_Ninguém pontuou ainda._']),
+      ...(result.last?.top ? [`📅 Semana passada: ${clean(result.last.top.name)} (${result.last.top.points} pts)`] : []),
+      `> ⚔️ ${p}guerra atacar NomeDoClã • 🏰 ${p}guerra toca NomeDoClã • 🌙 ${p}guerra escudo`,
+    ]);
+    case 'upgrade': return panel('TOCA MELHORADA', [`🏰 ${clean(result.name)} chegou ao nível ${mono(result.level)}!`, `🧱 Muralha ${result.wall}/${result.maxWall}`,
+      `🦴 −${result.cost.supplies} suprimentos (restam ${result.supplies}) • 🏦 −${coins(result.cost.coins)} (cofre: ${coins(result.vault)})`]);
+    case 'shields': return panel('SELO DA LUA', [
+      result.shield ? `🌙 ${clean(result.name)} está protegida por mais ${formatWait(result.shield)}.` : `⚔️ ${clean(result.name)} está sem proteção.`,
+      ...result.table.map(item => `🌙 ${item.label.padEnd(8)} — ${coins(item.price)} (${p}guerra escudo ${item.id})`),
+      `🏦 Cofre do clã: ${coins(result.vault)}${result.leader ? ` • pague com o cofre: ${p}guerra escudo 3d cofre` : ''}`,
+      '> Selo ativo: ninguém ataca sua toca, e seu clã também não ataca. Soma até 30 dias.',
+    ]);
+    case 'shield': return panel('SELO DA LUA ATIVADO', [`🌙 A toca de ${clean(result.name)} está protegida por ${formatWait(result.left)}.`,
+      `💰 ${result.item.label}: ${coins(result.item.price)} pagos ${result.paidBy === 'cofre' ? `pelo cofre do clã (restam ${coins(result.vault)})` : `pela sua carteira (saldo ${mono(result.balance)})`}.`,
+      '> Enquanto o selo durar, seu clã também não ataca outras tocas.']);
+    case 'shield-off': return panel('SELO DA LUA ENCERRADO', [`⚔️ A toca de ${clean(result.name)} voltou a ficar aberta (sem reembolso).`]);
+    case 'vault': return panel(`COFRE • ${clean(result.name)}`, [`🏦 ${coins(result.vault)}`, `> 💸 ${p}clan depositar N${result.leader ? ` • ${p}clan sacar N (líder)` : ''} • usado no Selo da Lua e para melhorar a toca`]);
+    case 'vault-move': return panel('COFRE DO CLÃ', [`${result.action === 'depositar' ? '📥 Depósito' : '📤 Saque'} de ${coins(result.amount)}`, `🏦 Cofre: ${coins(result.vault)} • 👤 Seu saldo: ${mono(result.balance)}`]);
+    default: return panel('TOCAS', ['Use !guerra tocas.']);
+  }
+}

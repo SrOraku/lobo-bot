@@ -190,6 +190,58 @@ Boosts ativos da loja contam. A guerra não usa HP nem o tempo de espera das bat
 
 O Clã Sanguis Noctis aparece na classificação, mas não ocupa vaga de prêmio. Quem saiu da alcateia ou está banido do jogo não recebe. O perfil do clã guarda os títulos, pódios e conquistas de todas as semanas.
 
+## Tocas das Alcateias
+
+Cada clã de jogadores tem uma **toca**: a base onde ficam os filhotes e os lobos adotados dos membros (os lobos da linhagem do `!adotar` e do `!cruzar` que estão na toca de cada um). Outro clã do mesmo grupo pode atacar a toca para saquear WoK coin. O Clã Sanguis Noctis não tem toca e não pode ser saqueado. **Ninguém perde lobo, filhote ou dado da linhagem**: o saque leva só WoK coin do cofre do clã atacado e danifica a muralha.
+
+```text
+!guerra tocas                     tocas do grupo e ranking semanal de saques
+!guerra toca [Clã]                a sua toca (ou a de outro clã)
+!guerra atacar Clã                abre a seleção de ataque (não gasta nada)
+!guerra atacar Clã emboscada      ataca com um estilo (ou o número 1 a 4)
+!guerra escudo                    tabela do Selo da Lua
+!guerra escudo 3d [cofre]         ativa o selo (o líder pode pagar com o cofre)
+!guerra escudo cancelar           o líder encerra o selo (sem reembolso)
+!guerra melhorar                  o líder sobe o nível da toca
+!clan cofre | depositar N | sacar N   cofre do clã (só o líder saca)
+```
+
+`!guerra atacar 1` (número) continua atacando territórios; com o nome de um clã, é saque de toca.
+
+**Seleção de ataque.** Cada ataque custa **1 WoK coin** de quem ataca. O resultado compara a sua força (ataque, contra-ataque, boosts, tamanho do clã e os seus lobos da linhagem) com a defesa da toca (muralha, membros e os lobos que guardam os filhotes, com sorteio):
+
+| Estilo | Efeito |
+| --- | --- |
+| 🌑 Emboscada Noturna | passa por baixo da muralha; saque menor, +1 suprimento |
+| 🔥 Investida Feroz | +15% de força e derruba o dobro da muralha, resultado mais incerto |
+| 🐺 Uivo da Matilha | os seus lobos da linhagem contam 2,5× |
+| 🌕 Fúria Lunar | até +35% na lua cheia e +15% à noite; saque +25%; tudo ou nada |
+
+| Resultado | Espólio | Rouba do cofre deles | Pontos |
+| --- | --- | --- | --- |
+| 👑 Saque lendário | 1.500–2.400 | 12% | 100 |
+| 🏆 Vitória | 600–1.300 | 7% | 60 |
+| ⚔️ Vitória apertada | 200–500 | 3% | 30 |
+| 🛡️ Repelido | 0–60 | — | 8 (defensor +15) |
+| 💀 Derrota | — | — | 0 (defensor +25) |
+
+O saque de um ataque vai até **3.000 WoK coin** e é dividido: **40%** para quem atacou, **35%** para o cofre do clã e **25%** para o tesouro da família RP (sem família, essa parte fica com quem atacou). Vitórias também rendem **suprimentos** e derrubam a muralha da toca atacada.
+
+**Limites.** Cada jogador ataca tocas a cada 30 minutos, até 6 vezes por dia. Um clã só ataca a mesma toca a cada 4 horas, e uma toca saqueada fica 1 hora em recuperação. O espólio criado pela guerra é limitado a 15.000 WoK coin por clã por dia (o que é roubado do cofre não conta). Aliados e clãs em trégua não se atacam. Um clã novo nasce com 1 dia de proteção.
+
+**Selo da Lua.** Protege a toca contra ataques. Enquanto estiver ativo, o próprio clã também não ataca outras tocas. Qualquer membro paga com a carteira; o líder pode pagar com o cofre (`!guerra escudo 7d cofre`). Os selos se somam até 30 dias seguidos.
+
+| Duração | Preço |
+| --- | --- |
+| 12 horas | 5.000 WoK coin |
+| 1 dia | 8.000 WoK coin |
+| 3 dias | 20.000 WoK coin |
+| 7 dias | 40.000 WoK coin |
+| 15 dias | 75.000 WoK coin |
+| 30 dias | 130.000 WoK coin |
+
+**Toca e cofre.** A muralha começa em 80 e se reconstrói 5 pontos por hora. O líder melhora a toca (até o nível 10) com suprimentos e WoK coin do cofre: o nível N custa `N × 5` suprimentos e `N × 400` WoK coin, e cada nível dá +20 de muralha. Se o clã for desfeito, o cofre volta para o último membro que saiu.
+
 ## Evento lunar
 
 Use `!evento` uma vez a cada **24 horas**, contadas desde a última participação. Um resultado é sorteado entre:
