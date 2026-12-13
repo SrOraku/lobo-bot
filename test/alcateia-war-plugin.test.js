@@ -213,4 +213,14 @@ test('com a carteira unificada, a guerra debita o clã e paga o prêmio no saldo
   assert.equal(balance(raw, OTHER, MEMBER), undefined);
   await store.scoped(CHAT).transactionGame(draft => { modules.advanceWar(draft, now + HOUR, () => 0.5); });
   assert.equal(balance(raw, CHAT, MEMBER), 1000, 'sem pagamento em dobro');
+
+  // 🏰 A toca do clã conta os lobos da linhagem que estão na toca do membro (adulto com marca rara e filhote).
+  const plant = (name, born, mark) => raw.prepare(`INSERT INTO lineage_wolves(chat_jid,owner_jid,name,genome,mark,generation,parent_a,parent_b,born_at,fed_at,played_at,bond,bred_at,status,active)
+    VALUES(?,?,?,?,?,1,NULL,NULL,?,?,?,80,NULL,'toca',0)`).run(CHAT, MEMBER, name, JSON.stringify({}), mark, born, born, born);
+  plant('Brisa', Date.now() - 10 * 24 * HOUR, 'estrela'); plant('Pingo', Date.now(), null);
+  const den = await run('guerra toca');
+  assert.equal(den.type, 'den'); assert.deepEqual(den.guardians, { pups: 1, adults: 1, elders: 0, marks: 1, bonded: 2 });
+  const saved = raw.prepare('SELECT state FROM universal_game_states WHERE chat_jid=?').get(CHAT).state;
+  assert.ok(!saved.includes('universalLineage'), 'o leitor da linhagem nunca é salvo');
+  assert.equal(raw.prepare('SELECT COUNT(*) n FROM lineage_wolves WHERE chat_jid=?').get(CHAT).n, 2, 'a linhagem não é alterada');
 });

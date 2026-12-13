@@ -1,6 +1,27 @@
 'use strict';
 const { createHash } = require('node:crypto');
 const { chatId } = require('../isolation/context');
+
+// Lobos da linhagem que vivem na toca de cada jogador: só leitura, para a defesa das Tocas das Alcateias.
+function lineageCounter(db,chat){
+  let ready;
+  return jid=>{
+    const empty={pups:0,adults:0,elders:0,marks:0,bonded:0};
+    try{
+      if(ready===undefined)ready=Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_wolves'").get());
+      if(!ready)return empty;
+      const owner=require('./player-identity').canonicalPlayer(db,chat,jid)||jid;
+      const {stage}=require('../lineage/genetics'),now=Date.now();
+      for(const wolf of db.prepare("SELECT born_at,bond,mark FROM lineage_wolves WHERE chat_jid=? AND owner_jid=? AND status='toca'").all(chat,owner)){
+        const id=stage(Number(wolf.born_at)||now,now).id;
+        if(id==='filhote')empty.pups++;else if(id==='anciao')empty.elders++;else empty.adults++;
+        if(wolf.mark)empty.marks++;
+        if(Number(wolf.bond)>=70)empty.bonded++;
+      }
+    }catch{/* sem linhagem, a toca só conta com a muralha */}
+    return empty;
+  };
+}
 const activeStores=new WeakMap();
 const prefixFor = chat => 'chat_' + createHash('sha256').update(chatId(chat)).digest('hex').slice(0,32) + '_';
 function valid(value) {
@@ -131,6 +152,8 @@ function attachUniversalStore(store,api) {
         if(stash)game.universalStash=stash;
         const forest=forestHealth(db,chat);
         if(forest)game.universalForest=forest;
+        // Não enumerável: fica fora do structuredClone e do JSON salvo.
+        Object.defineProperty(game,'universalLineage',{value:lineageCounter(db,chat),configurable:true,writable:true,enumerable:false});
         const receipts = {
           seen: (actor, event) => Boolean(db.prepare('SELECT 1 FROM alcateia_action_receipts WHERE chat_jid=? AND actor_jid=? AND event_id=?').get(chat, actor, event)),
           save: (actor, event, command, at) => db.prepare('INSERT INTO alcateia_action_receipts VALUES(?,?,?,?,?)').run(chat, actor, event, command, at),
@@ -144,6 +167,7 @@ function attachUniversalStore(store,api) {
         settleStash(db,chat,game.universalDelivered);
         delete game.universalStash;
         delete game.universalForest;
+        delete game.universalLineage;
         delete game.universalDelivered;
         delete game.universalBalances;
         delete game.universalModifiers;

@@ -5,7 +5,7 @@ import { generateBattleMessage } from './battle.js';
 import { isRPCommand, rpMenu, handleRPResponse } from '../rp/commands.js';
 import { formatMenu } from '../menu-style.js';
 import { panel, mono, progress, notice } from '../presentation.js';
-import { warText } from './war-messages.js';
+import { warText, denText } from './war-messages.js';
 
 const COMMANDS = new Set([
   'start', 'perfil', 'treino', 'formacao', 'ataque', 'rank', 'loja', 'comprar',
@@ -110,6 +110,7 @@ export function gameMenu(config) {
     { title: '🏰 CLÃS E LIDERANÇA', lines: [
       `🌹 ${p}clan criar/entrar/perfil/sair`, `👑 ${p}clan expulsar/lider @membro — só o líder`, `🤝 ${p}clan alianca — pacto entre alcateias na guerra`,
       `⚔️ ${p}guerra — territórios, placar semanal e prêmio em WoK coin`,
+      `🏰 ${p}guerra tocas • ${p}guerra atacar NomeDoClã — saque da toca de outro clã`, `🌙 ${p}guerra escudo — Selo da Lua • 🏦 ${p}clan cofre`,
       `👑 ${p}admin status — painel do jogo`,
       '🐾 Estratégia, honra e força da alcateia.',
     ] },
@@ -291,6 +292,7 @@ export function createGameCommandHandler({ service, backupManager, logger = cons
           const lines = result.action === 'sair'
             ? [result.dissolved ? `🌹 Você saiu e o clã ${clan} foi desfeito: não restou nenhum membro.` : `🌹 Você saiu do clã ${clan}.`,
               result.newLeader ? `👑 Novo líder: ${line(result.newLeaderName, 'membro mais antigo')}` : undefined,
+              result.refund ? `🏦 O cofre do clã (${result.refund} WoK coin) voltou para você.` : undefined,
               '> ⏳ Você poderá criar ou entrar em outro clã em 24 h.']
             : result.action === 'expulsar'
               ? [`🚪 ${line(result.targetName, 'O membro')} foi removido do clã ${clan}.`, '> 🐺 Quem é removido pode entrar em outro clã na hora.']
@@ -298,6 +300,9 @@ export function createGameCommandHandler({ service, backupManager, logger = cons
           await ctx.reply(frame('CLÃ DA ALCATEIA', lines.filter(Boolean)));
           break;
         }
+        case 'den':
+          await ctx.reply(denText(result, prefix));
+          break;
         case 'war':
           await ctx.reply(warText(result, prefix));
           break;

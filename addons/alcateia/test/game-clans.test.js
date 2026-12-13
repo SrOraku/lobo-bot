@@ -151,7 +151,7 @@ test('!clan sair, expulsar e lider pelo serviço e pelas mensagens do WhatsApp',
   const left = await run(2, 'clan sair');
   assert.deepEqual([left.action, left.newLeader, left.newLeaderName, left.dissolved], ['sair', jid(1), 'Lobo 1', false]);
   assert.equal((await run(2, 'clan sair agora')).message, 'Use !clan sair.');
-  assert.match((await run(2, 'clan dançar')).message, /!clan sair, !clan expulsar @membro, !clan lider @membro ou !clan alianca/);
+  assert.match((await run(2, 'clan dançar')).message, /!clan sair, !clan expulsar @membro, !clan lider @membro, !clan alianca ou !clan cofre/);
   assert.equal(store.data.games[CHAT].clans[key('Lua')].leader, jid(1));
 
   // Mensagens: o handler resolve a menção e mostra o resultado no grupo.

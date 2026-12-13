@@ -92,13 +92,18 @@ export function leaveClan(game, player, now = Date.now()) {
   player.clanLeftAt = now;
   player.updatedAt = now;
   let newLeader = null, dissolved = false;
-  if (!clan.members.length) { dissolve(game, clan); dissolved = true; }
+  let refund = 0;
+  if (!clan.members.length) {
+    refund = Number.isSafeInteger(clan.vault) && clan.vault > 0 ? clan.vault : 0;
+    if (refund) player.coins += refund; // o cofre de um clã desfeito volta para o último membro
+    dissolve(game, clan); dissolved = true;
+  }
   else {
     // A lista guarda a ordem de entrada: o primeiro restante é o mais antigo.
     if (clan.leader === player.jid) { clan.leader = clan.members[0]; newLeader = clan.leader; }
     clan.updatedAt = now;
   }
-  return { clan: { key: clan.key, name: clan.name }, newLeader, dissolved };
+  return { clan: { key: clan.key, name: clan.name }, newLeader, dissolved, refund };
 }
 
 /** O líder remove um membro. Quem é expulso pode entrar em outro clã na hora. */

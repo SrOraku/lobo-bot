@@ -18,6 +18,7 @@ import { RP_ITEMS } from '../rp/shop.js';
 import { ensureRP } from '../rp/state.js';
 import { expedition } from './expedition.js';
 import { warCommand } from './war.js';
+import { raidDen, clanByName, findStyle, denView, denList, upgradeDen, shieldDen, clanVault } from './dens.js';
 
 const RECORDED = new Set(['comprar', 'rpcomprar', 'usar', 'transferir', 'trabalhar', 'acao', 'treino', 'evento', 'ataque', 'descansar']);
 const MARKET_ACTIONS = ['vender', 'comprar', 'cancelar', 'pedir', 'entregar'];
@@ -123,6 +124,8 @@ export class GameService {
         // Keep the accepted anti-spam timestamp even if the action is rejected,
         // while discarding every partial action mutation on validation failure.
         const action = structuredClone(game);
+        // Leitor da linhagem (só leitura, não enumerável) acompanha a cópia de trabalho.
+        if (typeof game.universalLineage === 'function') Object.defineProperty(action, 'universalLineage', { value: game.universalLineage, configurable: true, enumerable: false });
         try {
           const city = isRPCommand(request.command) || CITY_COMMANDS.has(request.command);
           // Antes da ação, para a oficina já enxergar os materiais; depois, para quem acabou de criar o perfil RP.
@@ -236,6 +239,9 @@ export class GameService {
           const result = subcommand === 'expulsar' ? kickMember(game, player, target, now) : transferLeadership(game, player, target, now);
           return { type: 'clan-update', action: subcommand, ...result, targetName: target.name };
         }
+        if (['cofre', 'depositar', 'sacar'].includes(subcommand)) {
+          return clanVault(game, player, subcommand === 'cofre' ? args[1] : subcommand, subcommand === 'cofre' ? args[2] : args[1], now);
+        }
         if (['alianca', 'aliancas', 'pacto'].includes(subcommand)) {
           const step = args[1]?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') || '';
           const other = args.slice(2).join(' ');
@@ -251,14 +257,28 @@ export class GameService {
         if (subcommand === 'criar') createClan(game, player, name, now);
         else if (subcommand === 'entrar') joinClan(game, player, name, now);
         else if (subcommand === 'perfil') exactArgs(args, 1, '!clan perfil');
-        else throw new GameError('Use !clan criar nome, !clan entrar nome, !clan perfil, !clan sair, !clan expulsar @membro, !clan lider @membro ou !clan alianca.');
+        else throw new GameError('Use !clan criar nome, !clan entrar nome, !clan perfil, !clan sair, !clan expulsar @membro, !clan lider @membro, !clan alianca ou !clan cofre.');
         const clan = clanProfile(game, player);
         return { type: 'clan', clan, rank: clan.ranking };
       }
       case 'oficina': return workshop(player, args, now);
       case 'expedicao': return expedition(game, player, request, now, this.rng);
-      case 'guerra':
+      case 'guerra': {
+        const action = String(args[0] || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (['toca', 'base', 'covil'].includes(action)) return denView(game, player, args.slice(1).join(' '), now);
+        if (['tocas', 'bases', 'alvos'].includes(action)) return denList(game, player, now);
+        if (['melhorar', 'evoluir'].includes(action)) return upgradeDen(game, player, now);
+        if (['escudo', 'selo', 'protecao', 'proteger'].includes(action)) return shieldDen(game, player, args.slice(1), now);
+        if (['atacar', 'ataque', 'invadir', 'saquear'].includes(action) && args.length > 1 && !/^\d+$/.test(args[1])) {
+          // "!guerra atacar Nome do Clã [estilo]": se o nome é de um clã, é saque da toca; senão, segue para os territórios.
+          const rest = args.slice(1), last = rest.at(-1);
+          const styled = rest.length > 1 && findStyle(last) ? clanByName(game, rest.slice(0, -1).join(' ')) : null;
+          const target = styled || clanByName(game, rest.join(' '));
+          if (target) return raidDen(game, player, target, styled ? last : null, { now, rng: this.rng });
+          if (action === 'saquear') throw new GameError('Esse clã não existe. Veja as tocas com !guerra tocas.');
+        }
         return warCommand(game, player, request, { now, rng: this.rng });
+      }
       case 'evento':
         exactArgs(args, 0, '!evento');
         return { type: 'event', player, reward: runEvent(player, { now, rng: this.rng, day:game.universalModifiers?.[actor.jid]?.day }) };
