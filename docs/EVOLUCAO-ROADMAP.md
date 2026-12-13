@@ -24,7 +24,7 @@ Este documento segue o pedido "LOBO-BOT EVOLUTION" (17 seções).
 | 12 | Organização comunitária | `!voto` (`!enquete`/`!votacao`), `!eventolobo`, `!calendarioeventos`, `!torneio` | `!sugestao`/`!ideias`, `!evento` com `!confirmarpresenca`, `!organizarequipes`, `!resultado` | F |
 | 13 | Estúdio multimídia | `!montagem`, `!logos`, `!metadinha`, `!sfundo` (remove fundo) | Redimensionar, moldura, neon, criar GIF, capa, avatar, compactar vídeo, extrair frame (FFmpeg/sharp) | G |
 | 14 | Assistente de IA | `!pergunta` (API Bronxys), `!transcrever` | Modos (professor, programador…), contexto curto e opcional, `!limparcontexto`, limite de uso por grupo e dia (custo) e fontes quando houver pesquisa | H |
-| 15 | Lobo Concierge | **Lobo Vivo**: "lobo, como faço…?" mostra comandos reais, sem executar | Confirmação para ações administrativas (sempre com verificação de permissão), sinônimos melhores e respostas por setor | B/H |
+| 15 | Lobo Concierge ✅ B | **Lobo Vivo**: "lobo, como faço…?" mostra comandos reais, sem executar. **Fase B**: sinônimos novos, resposta por setor (`!menu …`) e aviso 🛡️ em comando de admin | Executar ações de admin a partir de uma frase, com confirmação e verificação de permissão | H |
 | 16 | Central de personalização | `!ativacoes` e painel web: setores, ativações por grupo. **Lobo Vivo** já usa essa central | Cada fase acrescenta suas chaves na mesma central, sem sistema paralelo | todas |
 | 17 | Diretrizes | — | Seguidas em cada fase (abaixo) | — |
 
@@ -54,6 +54,8 @@ Guia completo em [COMEMORACOES-E-ZOEIRA.md](COMEMORACOES-E-ZOEIRA.md).
 - **Grupo e calendário:** aniversário do grupo (opcional) e datas comemorativas com as datas móveis calculadas.
 - **Zoeira:** `!zoar` só com consentimento, `!sarcasmo`, `!narrar`, `!memecontexto`, `!comemoracao` e `!apelidofun`.
 - **Lobo Vivo:** usa o apelido escolhido pela pessoa e o guia de comandos encontra tudo isso.
+- **Concierge (seção 15, parte B):** mais sinônimos; quando a pergunta cita um setor, aponta o `!menu` certo (nunca o do dono); comandos de moderação aparecem com 🛡️ _(ação de admin)_. Continua sem executar nada.
+  - Ficou para a Fase H: executar uma ação de admin a partir de uma frase ("lobo, fecha o grupo"), com confirmação. Por palavra-chave, uma frase mal entendida viraria uma ação real no grupo. Até lá, o concierge só mostra o comando certo.
 - **Banco:** migração 35, só aditiva.
 
 ## Fase C: entregue

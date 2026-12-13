@@ -13,7 +13,7 @@ async function apiBronxys(sock,ctx) {
  for(const number of require('../utils/owners').ownerNumbers(config))if(await require('./update').verifiedOwner(sock,ctx,number)){owner=true;break;}
  if(!owner)return reply('Somente donos cadastrados podem configurar a API.');
  const keys=require('../integrations/bronxys/key'),args=ctx.args||[],action=String(args[0]||'status').toLowerCase();
- if(action==='status'&&args.length<=1)return reply(`*Chave:* ${keys.getKey()?'configurada':'não configurada'}.\n*Provedor:* api.bronxyshost.com.br\n*Versão instalada:* ${mono(require('../../package.json').version)}\n*Origem:* ${process.env.BRONXYS_API_KEY?.trim()?'variável de ambiente':keys.getKey()?'arquivo privado':'ausente'}${saved(keys)}\n${keys.getKey()?'O play usará a API Bronxys.':'O play está usando o baixador sem API.'}\nO status local não consulta nem consome a API.\n> Use no privado: ${command(config.get('PREFIX') + 'apibronxys chave SUA_CHAVE')}.`);
+ if(action==='status'&&args.length<=1)return reply(`*Chave:* ${keys.getKey()?'configurada':'não configurada'}.\n*Provedor:* api.bronxyshost.com.br\n*Versão instalada:* ${mono(require('../../package.json').version)}\n*Origem:* ${process.env.BRONXYS_API_KEY?.trim()?'variável de ambiente':keys.describe?.()?.origin==='embutida'?'chave embutida (bot 1)':keys.getKey()?'arquivo privado':'ausente'}${saved(keys)}\n${keys.getKey()?'O play usará a API Bronxys.':'O play está usando o baixador sem API.'}\nO status local não consulta nem consome a API.\n> Use no privado: ${command(config.get('PREFIX') + 'apibronxys chave SUA_CHAVE')}.`);
  if(action==='testar'&&args.length===1){
   if(!keys.getKey())return reply('A chave não está configurada nesta instalação. Cadastre-a no privado com apibronxys chave SUA_CHAVE.');
   try {
