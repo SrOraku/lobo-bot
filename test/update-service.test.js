@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { UpdateService } = require('../src/updater/service');
@@ -48,7 +49,7 @@ async function fixture(t, options = {}) {
   };
   const source = { sha: 'a'.repeat(40), files, async download(file) { return Buffer.from(contents[file.path]); } };
   const snapshot = async () => { if (options.beforeSnapshot) await options.beforeSnapshot(); return source; };
-  const service = new UpdateService({ root, run, snapshot, nodeVersion: options.node || '22.23.3', logger: { error(...args) { logs.push(args); } } });
+  const service = new UpdateService({ root, run, snapshot, nodeVersion: options.node || '22.23.3', logger: { error(...args) { logs.push(args); } }, ...(options.service || {}) });
   return { root, service, run, snapshot, calls, logs, source, pkg, put, setChecker(fn) { checker = fn; },
     async read(name) { return fs.readFile(path.join(root, name), 'utf8'); },
     async preserved() { for (const [name, data] of Object.entries(protectedFiles)) assert.equal(await fs.readFile(path.join(root, name), 'utf8'), data, name); assert.equal(await fs.readFile(path.join(root, 'plugins/custom.js'), 'utf8'), 'custom plugin'); } };
@@ -344,4 +345,108 @@ test('falha sem código na consulta ao GitHub: WhatsApp, relatório e diagnósti
   const { diagnosisLines } = require('../src/commands/update');
   assert.ok(diagnosisLines({ report: seen, tests: null, status: null }).some(line => line.includes('Detalhe:') && line.includes('Manifesto de atualização inválido.')));
   assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
+});
+
+// ── seção 17: espaço em disco (a atualização falha cedo e com o motivo, sem apagar nada que não seja do próprio bot) ──
+const MB = 1024 * 1024;
+
+test('pouco espaço livre: para antes de baixar, com DISK_SPACE_LOW, sem alterar nem apagar nada do servidor', async t => {
+  const f = await fixture(t, { service: { freeSpace: () => 50 * MB } });
+  let downloads = 0; const original = f.service.snapshot;
+  f.service.snapshot = async () => { downloads++; return original(); };
+  await f.put('updates/backup-20260101-000000/release.json', '{"saved":[]}');
+  await assert.rejects(f.service.update('bot'), error => {
+    assert.equal(error.code, 'DISK_SPACE_LOW');
+    assert.match(error.message, /50 MB livres/); assert.match(error.message, /Nada foi alterado nem apagado/);
+    return true;
+  });
+  assert.equal(downloads, 0, 'nem consultou o GitHub');
+  assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
+  assert.equal(await f.read('updates/backup-20260101-000000/release.json'), '{"saved":[]}', 'backup intacto');
+  const saved = JSON.parse(await f.read('updates/last-report.json'));
+  assert.equal(saved.ok, false); assert.equal(saved.code, 'DISK_SPACE_LOW'); assert.match(saved.reason, /Falta espaço em disco/);
+  assert.ok(Number.isFinite(saved.diskFreeMb), 'o relatório mostra o espaço livre medido');
+});
+
+test('com pouco espaço, apaga só sobras do próprio bot (stage antigo) e segue; sessão, banco, .env e backups ficam', async t => {
+  const f = await fixture(t);
+  const stale = path.join(f.root, 'updates', 'stage-interrompida');
+  await f.put('updates/stage-interrompida/lixo.bin', 'x'.repeat(2048));
+  await f.put('updates/backup-20260101-000000/release.json', '{"saved":[]}');
+  f.service.freeSpace = () => fsSync.existsSync(stale) ? 20 * MB : 5000 * MB;
+  const result = await f.service.update('bot');
+  assert.ok(result.backup);
+  assert.equal(fsSync.existsSync(stale), false, 'a sobra de uma tentativa interrompida foi limpa');
+  assert.equal(await f.read('src/index.js'), 'new code'); await f.preserved();
+  assert.equal(await f.read('updates/backup-20260101-000000/release.json'), '{"saved":[]}');
+});
+
+test('pasta temporária do sistema cheia: os testes usam uma pasta dentro da instalação (e só então)', async t => {
+  const f = await fixture(t, { sameDependencies: true, service: { tempDir: () => '/pasta-temporaria-pequena', freeSpace: dir => dir === '/pasta-temporaria-pequena' ? 10 * MB : 5000 * MB } });
+  await f.service.update('bot');
+  const testCall = f.calls.find(call => call.args[0] === 'test');
+  assert.match(testCall.settings.env.TMPDIR, /updates[\\/]stage-[^\\/]+[\\/]\.tmp$/);
+  assert.equal(testCall.settings.env.TMP, testCall.settings.env.TMPDIR);
+  const normal = await fixture(t, { sameDependencies: true, service: { freeSpace: () => 5000 * MB } });
+  await normal.service.update('bot');
+  assert.doesNotMatch(String(normal.calls.find(call => call.args[0] === 'test').settings.env.TMPDIR), /stage-/, 'com espaço, a pasta temporária do sistema continua valendo');
+});
+
+test('sem espaço nem na pasta temporária nem na de preparo: falha nomeando o motivo antes de rodar os testes', async t => {
+  const f = await fixture(t, { sameDependencies: true, service: { tempDir: () => '/pasta-temporaria-pequena', freeSpace: dir => /stage-/.test(dir) || dir === '/pasta-temporaria-pequena' ? 10 * MB : 5000 * MB } });
+  await assert.rejects(f.service.update('bot'), error => error.code === 'DISK_SPACE_LOW' && /para os testes/.test(error.message));
+  assert.equal(f.calls.some(call => call.args[0] === 'test'), false, 'não chegou a rodar a suíte');
+  assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
+});
+
+test('instalar dependências exige bastante espaço: avisa antes do npm ci, não no meio dele', async t => {
+  const f = await fixture(t, { service: { freeSpace: dir => /stage-/.test(dir) ? 300 * MB : 5000 * MB } });
+  await assert.rejects(f.service.update('bot'), error => error.code === 'DISK_SPACE_LOW' && /instalar as dependências/.test(error.message));
+  assert.equal(f.calls.some(call => call.args[0] === 'ci'), false);
+  assert.equal(await f.read('node_modules/old-marker'), 'old dependency', 'dependências instaladas intactas');
+});
+
+test('teste reprovado por ENOSPC vira DISK_SPACE_LOW (defeito do servidor, não do código) e o diagnóstico diz o espaço livre', async t => {
+  const report = { ok: false, exitCode: 1, signal: null, concurrency: 2, durationMs: 4000, memory: { limitMb: 512 }, counts: { pass: 9, fail: 1 },
+    failed: [{ file: 'test/ghost-player.test.js', name: 'x', line: 5, message: "ENOSPC: no space left on device, copyfile '<raiz>/src/a.js' -> '<tmp>/lobo-x/src/a.js'" }], unfinished: [] };
+  const f = await failingTests(t, { report, error: { code: 1, stdout: '', stderr: '' } });
+  await assert.rejects(f.service.update('bot'), error => error.code === 'DISK_SPACE_LOW' && /Libere espaço/.test(error.message));
+  const saved = JSON.parse(await f.read('updates/last-report.json'));
+  assert.equal(saved.code, 'DISK_SPACE_LOW'); assert.equal(saved.stage, 'testes críticos');
+  const { diagnosisLines } = require('../src/commands/update');
+  const text = diagnosisLines({ report: saved, tests: null, status: {}, remote: {} }).join('\n');
+  assert.match(text, /DISK_SPACE_LOW/); assert.match(text, /Espaço livre/);
+});
+
+test('limpeza segura: só apaga pastas lobo-* e stage-* antigas, nunca link simbólico, sessão ou backup', async t => {
+  const { cleanOwnTemporaries, pruneLogs, freeSpace } = require('../src/utils/safe-os');
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'lobo-limpeza-'));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const tmp = path.join(base, 'tmp'), updates = path.join(base, 'updates'), logs = path.join(base, 'logs'), outside = path.join(base, 'fora');
+  for (const dir of [tmp, updates, logs, outside]) await fs.mkdir(dir, { recursive: true });
+  const old = new Date(Date.now() - 3 * 3600_000);
+  for (const [dir, name] of [[tmp, 'lobo-ghost-velho'], [tmp, 'lobo-ghost-novo'], [tmp, 'outro-programa'], [updates, 'stage-velho'], [updates, 'backup-20260101-000000']]) {
+    await fs.mkdir(path.join(dir, name)); await fs.writeFile(path.join(dir, name, 'a.txt'), 'dado');
+  }
+  await fs.writeFile(path.join(outside, 'precioso.txt'), 'não apagar');
+  await fs.symlink(outside, path.join(tmp, 'lobo-link'));
+  for (const name of ['lobo-ghost-velho', 'outro-programa']) await fs.utimes(path.join(tmp, name), old, old);
+  await fs.utimes(path.join(tmp, 'lobo-link'), old, old).catch(() => {});
+  const removed = cleanOwnTemporaries({ tmp, updates, staleStages: true });
+  assert.deepEqual(removed.sort(), ['lobo-ghost-velho', 'stage-velho']);
+  assert.ok(fsSync.existsSync(path.join(tmp, 'lobo-ghost-novo')), 'recente: fica');
+  assert.ok(fsSync.existsSync(path.join(tmp, 'outro-programa')), 'não é do bot: fica');
+  assert.ok(fsSync.existsSync(path.join(updates, 'backup-20260101-000000')), 'backup: fica');
+  assert.ok(fsSync.existsSync(path.join(outside, 'precioso.txt')), 'o link simbólico nunca é seguido');
+  assert.deepEqual(cleanOwnTemporaries({ tmp, updates }), [], 'sem staleStages as pastas stage-* não são tocadas');
+
+  // logs: apaga só os diários antigos e gira o error.log grande
+  const oldLog = path.join(logs, 'lobo-2020-01-01.log'), freshLog = path.join(logs, 'lobo-2099-01-01.log');
+  await fs.writeFile(oldLog, 'x'); await fs.writeFile(freshLog, 'y'); await fs.utimes(oldLog, old.getTime() / 1000 - 40 * 86400, old.getTime() / 1000 - 40 * 86400);
+  await fs.writeFile(path.join(logs, 'error.log'), Buffer.alloc(6 * MB, 65)); await fs.writeFile(path.join(logs, 'notas.txt'), 'meu texto');
+  const result = pruneLogs(logs);
+  assert.deepEqual(result.removed, ['lobo-2020-01-01.log']); assert.deepEqual(result.rotated, ['error.log']);
+  assert.equal((await fs.stat(path.join(logs, 'error.log'))).size, 0); assert.equal((await fs.stat(path.join(logs, 'error.log.1'))).size, 6 * MB);
+  assert.ok(fsSync.existsSync(freshLog) && fsSync.existsSync(path.join(logs, 'notas.txt')), 'o que não é log do bot não é tocado');
+  assert.ok(freeSpace(base) > 0); assert.equal(freeSpace(path.join(base, 'nao-existe')), null);
 });
