@@ -13,8 +13,8 @@ Este documento segue o pedido "LOBO-BOT EVOLUTION" (17 seções).
 | 01 | Lobo Vivo | — | — | ✅ **A (entregue)** |
 | 02 | Gerenciamento ✅ C | `!abrirgrupo`, `!fechargrupo`, `!agendar`, `!advertir`/`!advertencias` (5 advertências), `!ativacoes`, painel web (`!painel`), `!audit`/`!snapshot` (LOBO SECURITY) | `!regras`/`!setregras`, `!historicoadm`, `!relatoriogrupo`, `!diagnosticogrupo` (permissões reais do bot), `!listabranca` de links, `!emergencia`, expiração de advertências, `!agendargrupo` | C |
 | 03 | Moderação contextual ✅ C | antispam, antiflood, antilink (3 tipos), antimarcação, LOBO SECURITY | Camada de sinais: conflito, golpe, assédio. Alertas só para admins, explicação do motivo e revisão humana antes de punição grave. Modos 1 a 4 | C |
-| 04 | Estúdio de figurinhas | `!s`/`!sticker`, `!sanim`, `!sfundo` (recorte, contorno), `!attp`/`!ttp`, `!qc`, `!roubar`, `!toimg`, `!figsom`, autofigurinha | Efeitos locais (FFmpeg/sharp, sem API): neon, contorno, pixel, blur, espelho, reverso, velocidade, zoom, colorir, qualidade, pacote, lote | G |
-| 05 | Biblioteca de figurinhas | `!figaleatoria`, `!legendafig` | Coleções pessoais e do grupo, favoritos, busca, etiquetas, ranking, duplicatas por hash. Só guarda com pedido explícito, com limite de espaço | G |
+| 04 | Estúdio de figurinhas ✅ G | `!s`/`!sticker`, `!sanim`, `!sfundo` (recorte, contorno), `!attp`/`!ttp`, `!qc`, `!roubar`, `!toimg`, `!figsom`, autofigurinha | Efeitos locais (FFmpeg/sharp, sem API): neon, contorno, pixel, blur, espelho, reverso, velocidade, zoom, colorir, qualidade, pacote, lote | G |
+| 05 | Biblioteca de figurinhas ✅ G | `!figaleatoria`, `!legendafig` | Coleções pessoais e do grupo, favoritos, busca, etiquetas, ranking, duplicatas por hash. Só guarda com pedido explícito, com limite de espaço | G |
 | 06 | Zoeira inteligente ✅ B | `!elogiar`, `!comemorar`, interações com consentimento (`!permitirinteracoes`), medidores. **Lobo Vivo**: tiradas por assunto, `!zoeira on/off` por pessoa | `!zoar`/`!trollagem` (com consentimento), `!piada`, `!narrar`, `!apelidofun` (voluntário), `!parabenizar`, `!memecontexto` | B |
 | 07 | Aniversários ✅ B | **Lobo Vivo**: parabéns quando alguém diz "hoje é meu aniversário" | Cadastro voluntário de dia e mês (sem ano), `!aniversariantes`, parabéns automático no dia via agendador central, `!cartaoaniversario` (imagem local), `!aniversariogrupo` | B |
 | 08 | Inteligência do grupo ✅ D | `!atividadegrupo`, `!topgp`, `!estatisticasjogos`, retrato diário da economia | Contadores agregados por hora e por comando (sem conteúdo): `!statsgrupo`, `!horariosgrupo`, `!topcomandos`, `!resumodia`, `!resumosemana`, `!crescimento`, `!metasgrupo` | D |
@@ -22,7 +22,7 @@ Este documento segue o pedido "LOBO-BOT EVOLUTION" (17 seções).
 | 10 | Ferramentas ✅ E | `!lembrete`, `!agendamentos`/`!desagendar`, `!moedas` (cotação), `!sorteio`, `!sortearmembro`, `!cep`, `!signo` | Locais e grátis: `!calcular`, `!converter`, `!qrcode`/`!lerqr`, `!equipes`, `!cronometro`/`!timer`, `!checklist`, `!lista`, `!calendario`. Com API gratuita: `!clima` (Open-Meteo, sem chave). Com custo: `!traduzir`, `!corrigir`, `!resumir`, `!ocr`, `!pdf` (avaliar caso a caso) | E |
 | 11 | Automações ✅ F | agendador central, `!agendar`, `!respostas` (autoresposta com mídia), figurinhas de som | `!avisoprogramado`, `!contagemregressiva`, `!horariosilencio`, `!autoreacao`, `!agendagrupo`, pausa geral de automações | F |
 | 12 | Organização comunitária ✅ F | `!voto` (`!enquete`/`!votacao`), `!eventolobo`, `!calendarioeventos`, `!torneio` | `!sugestao`/`!ideias`, `!evento` com `!confirmarpresenca`, `!organizarequipes`, `!resultado` | F |
-| 13 | Estúdio multimídia | `!montagem`, `!logos`, `!metadinha`, `!sfundo` (remove fundo) | Redimensionar, moldura, neon, criar GIF, capa, avatar, compactar vídeo, extrair frame (FFmpeg/sharp) | G |
+| 13 | Estúdio multimídia ✅ G | `!montagem`, `!logos`, `!metadinha`, `!sfundo` (remove fundo) | Redimensionar, moldura, neon, criar GIF, capa, avatar, compactar vídeo, extrair frame (FFmpeg/sharp) | G |
 | 14 | Assistente de IA | `!pergunta` (API Bronxys), `!transcrever` | Modos (professor, programador…), contexto curto e opcional, `!limparcontexto`, limite de uso por grupo e dia (custo) e fontes quando houver pesquisa | H |
 | 15 | Lobo Concierge ✅ B | **Lobo Vivo**: "lobo, como faço…?" mostra comandos reais, sem executar. **Fase B**: sinônimos novos, resposta por setor (`!menu …`) e aviso 🛡️ em comando de admin | Executar ações de admin a partir de uma frase, com confirmação e verificação de permissão | H |
 | 16 | Central de personalização | `!ativacoes` e painel web: setores, ativações por grupo. **Lobo Vivo** já usa essa central | Cada fase acrescenta suas chaves na mesma central, sem sistema paralelo | todas |
@@ -104,9 +104,25 @@ Guia completo em [AUTOMACOES-E-COMUNIDADE.md](AUTOMACOES-E-COMUNIDADE.md).
 - **Banco:** migração 39, só aditiva.
 - **Arquivos:** mais dois testes pequenos entraram em `nucleo.test.js`, e o total continua em 500.
 
+## Fase G: entregue
+
+Guia completo em [ESTUDIO-FIGURINHAS.md](ESTUDIO-FIGURINHAS.md). Tudo roda localmente (sharp e FFmpeg): sem API, sem chave, sem custo, uma tarefa pesada por vez.
+
+- **Estúdio de figurinhas:** `!figefeito` com neon, contorno, pixel, blur, espelho, zoom, colorir, reverso, velocidade e qualidade, em foto, figurinha (estática ou animada) e vídeo. `!figlote` (lote) transforma as próximas fotos e vídeos de quem pediu, com efeito opcional, também no privado. O "pacote" é o `!figbib pacote`.
+- **Biblioteca de figurinhas:** `!guardarfig` (só com pedido) e `!figbib`, com coleção pessoal e do grupo, favoritos, busca por etiqueta e coleção, ranking de uso, pacote, sorteio e apagar a própria coleção.
+  - Duplicata barrada pelo SHA-256.
+  - Limites: 60 figurinhas ou 6 MB por pessoa, 300 ou 30 MB por grupo e 1 MB por figurinha.
+  - Tudo preso ao chat.
+  - Central de ativações: `!figbibgrupo`.
+- **Estúdio multimídia:** `!fotoefeito` (neon e os outros efeitos de imagem), `!redimensionar`, `!moldura` (simples, polaroid, neon), `!capa`, `!avatar`, `!criargif`, `!compactar` e `!extrairframe`.
+- **Aprimorado, sem duplicar:** o `renderStickerVideo` do `!s` aceita filtros e degrau inicial; o `encodeStaticSticker` aceita escada de qualidade; a automação de figurinhas ganhou o lote.
+- **Banco:** migração 40, só aditiva.
+- **Arquivos:** 4 novos e 4 testes pequenos juntados em outros do mesmo tema. O total continua em 500.
+- **Não testado** em WhatsApp real nem na Bronxys, em especial o tempo de processamento num servidor pequeno e as fontes do texto da capa e da polaroid.
+
 ## Regras para as próximas fases
 
-- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase F são **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
+- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase G continuam **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
   - Cada fase precisa agrupar código em menos arquivos, ou o limite do atualizador precisa estar instalado em todos os servidores antes de passar disso.
   - A pasta `docs/` não conta.
 - **Custo de API**: tudo que for possível roda localmente (FFmpeg, sharp e falas próprias).

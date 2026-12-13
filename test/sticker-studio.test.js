@@ -463,10 +463,10 @@ test('!figsom: criar a partir de áudio ou vídeo, vincular, ouvir e remover com
   assert.ok(!text().includes('SQLITE_CORRUPT'));
 });
 
-test('registro: três comandos na categoria figurinhas e dois recursos por grupo', () => {
+test('registro: sete comandos na categoria figurinhas e três recursos por grupo', () => {
   const defined = [];
   register(definition => defined.push(definition));
-  assert.deepEqual(defined.map(item => item.name), ['roubar', 'legendafig', 'figsom']);
+  assert.deepEqual(defined.map(item => item.name), ['roubar', 'legendafig', 'figsom', 'figefeito', 'figlote', 'guardarfig', 'figbib']);
   assert.ok(defined.every(item => item.category === 'figurinhas' && typeof item.handler === 'function'));
   const interval = global.setInterval;
   global.setInterval = (...args) => interval(...args).unref();
@@ -480,6 +480,13 @@ test('registro: três comandos na categoria figurinhas e dois recursos por grupo
   assert.equal(features.feature('autofig').id, 'autofigurinha');
   assert.equal(features.feature('figurinhasom').default, true);
   assert.equal(features.feature('autofigurinha').bulkSafe, false);
+  assert.equal(features.feature('figbibgrupo').default, true, 'membros guardam na coleção do grupo, salvo se o admin desligar');
+  assert.equal(features.feature('colecaogrupo').id, 'figbibgrupo');
+  assert.equal(registry.get('figbibgrupo').category, 'figurinhas', 'o liga/desliga fica no menu de figurinhas, sem crescer o !menu adm');
+  for (const [alias, name] of [['efeitofig', 'figefeito'], ['lotefig', 'figlote'], ['salvarfig', 'guardarfig'], ['minhasfigs', 'figbib'], ['efeitofoto', 'fotoefeito'], ['resize', 'redimensionar'], ['thumb', 'capa'], ['togif', 'criargif'], ['comprimir', 'compactar'], ['frame', 'extrairframe']])
+    assert.equal(registry.get(alias).name, name, alias);
+  for (const name of ['fotoefeito', 'redimensionar', 'moldura', 'capa', 'avatar', 'criargif', 'compactar', 'extrairframe'])
+    assert.equal(registry.get(name).category, 'midia', name);
 });
 
 test('!s com vídeo repassa a duração e avisa quando passa de 30 segundos', async t => {
@@ -496,4 +503,418 @@ test('!s com vídeo repassa a duração e avisa quando passa de 30 segundos', as
   assert.equal(sent.filter(item => item.payload.sticker).length, 2);
   assert.match(sent.at(-1).payload.text, /passa de 30 segundos/);
   assert.ok(!sent.some((item, index) => index < sent.length - 1 && /passa de 30/.test(item.payload.text || '')));
+});
+
+// ── Fase G: estúdio e biblioteca de figurinhas, estúdio multimídia ──
+const fx = require('../src/media/effects');
+const { chain } = require('../src/media/sticker-video');
+const { createLibrary, LIMITS, MAX_STICKER_BYTES: LIBRARY_MAX } = require('../src/stickers/library');
+const { createMediaStudio } = require('../src/commands/media-studio');
+const { createHash } = require('node:crypto');
+
+const sha = bytes => createHash('sha256').update(bytes).digest();
+const halves = (width = 320, height = 200) => sharp({ create: { width, height, channels: 3, background: '#ff0000' } })
+  .composite([{ input: { create: { width: width / 2, height, channels: 3, background: '#0000ff' } }, left: width / 2, top: 0 }]).jpeg({ quality: 95 }).toBuffer();
+const cutout = () => sharp(Buffer.from('<svg width="300" height="300" xmlns="http://www.w3.org/2000/svg"><circle cx="150" cy="150" r="100" fill="#e0a030"/></svg>')).png().toBuffer();
+const scenery = () => sharp({ create: { width: 640, height: 420, channels: 3, background: '#5a8fbf' } })
+  .composite([{ input: Buffer.from('<svg width="640" height="420" xmlns="http://www.w3.org/2000/svg"><rect y="260" width="640" height="160" fill="#3d7a3d"/><circle cx="480" cy="110" r="60" fill="#ffd34d"/></svg>') }]).jpeg().toBuffer();
+async function animation(colors, delay = 80, size = 64) {
+  const frames = await Promise.all(colors.map(color => sharp({ create: { width: size, height: size, channels: 4, background: color } }).png().toBuffer()));
+  return sharp(frames, { join: { animated: true } }).webp({ delay: colors.map(() => delay), loop: 0 }).toBuffer();
+}
+async function pixelAt(image, x, y, options = {}) {
+  const { data, info } = await sharp(image, options).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const i = (y * info.width + x) * 4;
+  return { r: data[i], g: data[i + 1], b: data[i + 2], a: data[i + 3] };
+}
+async function clip(directory, seconds = 2, name = 'clip.mp4') {
+  const ffmpeg = require('fluent-ffmpeg');
+  ffmpeg.setFfmpegPath(require('@ffmpeg-installer/ffmpeg').path);
+  const file = path.join(directory, name);
+  await run(ffmpeg().input('testsrc=size=320x240:rate=15').inputFormat('lavfi').inputOptions(['-t', String(seconds)]).outputOptions(['-pix_fmt', 'yuv420p']), file);
+  return file;
+}
+// Texto sem a formatação do WhatsApp (*negrito*, `mono`, _itálico_) para comparar só o conteúdo.
+const texts = sent => sent.filter(item => item.payload.text).map(item => item.payload.text.replace(/[*`_]/gu, ''));
+const media = sent => sent.filter(item => !item.payload.react && !item.payload.text);
+
+test('Fase G: efeitos validam opção, cor e apelidos antes de baixar qualquer mídia', () => {
+  assert.deepEqual(fx.parseEffect(['neon']), { id: 'neon', option: fx.COLORS.ciano });
+  assert.deepEqual(fx.parseEffect(['Contorno', 'preto']), { id: 'contorno', option: '#111111' });
+  assert.equal(fx.parseEffect(['neon', '#F0A']).option, '#ff00aa');
+  assert.equal(fx.parseEffect(['lento']).option, 0.5);
+  assert.equal(fx.parseEffect(['rapido']).option, 2);
+  assert.equal(fx.parseEffect(['velocidade', '1,5x']).option, 1.5);
+  assert.equal(fx.parseEffect(['pixel', '12']).option, 12);
+  assert.equal(fx.parseEffect(['desfocar']).id, 'blur');
+  assert.equal(fx.parseEffect(['zoom']).option, 'auto');
+  assert.equal(fx.parseEffect(['espelho', 'vertical']).option, 'vertical');
+  assert.equal(fx.parseEffect(['colorir', 'PB']).option, 'pb');
+  assert.equal(fx.parseEffect(['colorir', 'sépia']).option, 'sepia');
+  assert.equal(fx.parseEffect(['qualidade']).option, 'leve');
+  for (const bad of [['brilhar'], ['pixel', '99'], ['blur', 'muito'], ['velocidade', '9'], ['zoom', '1'], ['colorir'], ['colorir', 'furta-cor'], ['qualidade', 'ultra'], []])
+    assert.throws(() => fx.parseEffect(bad), error => /^EFFECT_/.test(error.code), bad.join(' '));
+  assert.equal(fx.describeEffect(fx.parseEffect(['velocidade', '2'])), 'velocidade 2x');
+  assert.equal(fx.describeEffect(fx.parseEffect(['reverso'])), 'reverso');
+});
+
+test('Fase G: figurinha estática com efeitos de verdade (sharp), sempre 512x512 e dentro do limite', async () => {
+  const shape = await cutout(), photo = await halves();
+  for (const name of ['neon', 'contorno', 'pixel', 'blur 10', 'espelho', 'espelho vertical', 'zoom', 'zoom 2', 'colorir pb', 'colorir sepia', 'colorir negativo', 'colorir rosa', 'qualidade alta']) {
+    for (const source of [shape, photo]) {
+      const webp = await fx.staticSticker(source, fx.parseEffect(name.split(' ')));
+      const meta = await sharp(webp).metadata();
+      assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 512, 512], name);
+      assert.ok(webp.length <= 100 * 1024, name + ': ' + webp.length);
+    }
+  }
+  // Contorno: a primeira parte visível de cima para baixo é a borda branca; o fundo continua transparente.
+  const outlined = await fx.staticSticker(shape, fx.parseEffect(['contorno']));
+  const { data } = await sharp(outlined).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const top = [...Array(512).keys()].find(y => data[(y * 512 + 256) * 4 + 3] > 200);
+  const edge = data.subarray((top * 512 + 256) * 4, (top * 512 + 256) * 4 + 4);
+  assert.ok(edge[0] > 220 && edge[1] > 220 && edge[2] > 220, 'borda branca: ' + [...edge]);
+  assert.equal((await pixelAt(outlined, 5, 5)).a, 0);
+  // Espelho: o vermelho (esquerda) vai para a direita.
+  const mirrored = await fx.staticSticker(photo, fx.parseEffect(['espelho']));
+  const left = await pixelAt(mirrored, 40, 256), right = await pixelAt(mirrored, 470, 256);
+  assert.ok(left.b > 180 && left.r < 80 && right.r > 180 && right.b < 80, JSON.stringify({ left, right }));
+  // Preto e branco e negativo mexem só na cor.
+  const gray = await pixelAt(await fx.staticSticker(photo, fx.parseEffect(['colorir', 'pb'])), 40, 256);
+  assert.ok(Math.abs(gray.r - gray.g) < 8 && Math.abs(gray.g - gray.b) < 8, JSON.stringify(gray));
+  const negative = await pixelAt(await fx.staticSticker(photo, fx.parseEffect(['colorir', 'negativo'])), 40, 256);
+  assert.ok(negative.r < 80 && negative.g > 180 && negative.b > 180, JSON.stringify(negative));
+  // Neon numa foto: fundo escuro com traços coloridos nas bordas.
+  const neon = await fx.staticSticker(await scenery(), fx.parseEffect(['neon', 'rosa']));
+  const dark = await pixelAt(neon, 100, 200);
+  assert.ok(dark.r < 40 && dark.g < 40 && dark.b < 50 && dark.a > 200, 'fundo escuro: ' + JSON.stringify(dark));
+  // Qualidade leve gera um arquivo menor que a alta.
+  const noise = await sharp(Buffer.from(Array.from({ length: 256 * 256 * 3 }, (_, i) => (i * 2654435761) % 251)), { raw: { width: 256, height: 256, channels: 3 } }).png().toBuffer();
+  const high = await fx.staticSticker(noise, fx.parseEffect(['qualidade', 'alta'])), light = await fx.staticSticker(noise, fx.parseEffect(['qualidade', 'leve']));
+  assert.ok(light.length < high.length, `${light.length} < ${high.length}`);
+  await assert.rejects(fx.staticSticker(shape, fx.parseEffect(['reverso'])), error => error.code === 'EFFECT_MOTION');
+});
+
+test('Fase G: figurinha animada — reverso, velocidade, cor quadro a quadro e limite de quadros', async () => {
+  const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'], anim = await animation(colors);
+  const reversed = await fx.animatedSticker(anim, fx.parseEffect(['reverso']));
+  const meta = await sharp(reversed, { animated: true }).metadata();
+  assert.equal(meta.pages, 4);
+  const first = await pixelAt(reversed, 256, 256, { page: 0 });
+  assert.ok(first.r > 200 && first.g > 200 && first.b < 60, 'primeiro quadro agora é o amarelo: ' + JSON.stringify(first));
+  assert.ok(readStickerMetadata(reversed).animated);
+  assert.deepEqual((await sharp(await fx.animatedSticker(anim, fx.parseEffect(['velocidade', '2'])), { animated: true }).metadata()).delay, [40, 40, 40, 40]);
+  assert.deepEqual((await sharp(await fx.animatedSticker(anim, fx.parseEffect(['lento'])), { animated: true }).metadata()).delay, [160, 160, 160, 160]);
+  // Rápido demais: quadros abaixo de 20 ms são juntados, sem perder o ritmo total.
+  assert.deepEqual(fx.retime(['a', 'b', 'c', 'd'], [30, 30, 30, 30], 4), { frames: ['a', 'c'], delays: [20, 20] });
+  assert.deepEqual(fx.retime(['a', 'b'], [100, 100], 0.5), { frames: ['a', 'b'], delays: [200, 200] });
+  const tinted = await fx.animatedSticker(anim, fx.parseEffect(['colorir', 'pb']));
+  const gray = await pixelAt(tinted, 256, 256, { page: 2 });
+  assert.ok(Math.abs(gray.r - gray.b) < 8, JSON.stringify(gray));
+  assert.equal((await sharp(await fx.animatedSticker(anim, fx.parseEffect(['zoom'])), { animated: true }).metadata()).pages, 4);
+  const long = await animation(Array.from({ length: fx.MAX_FRAMES + 1 }, (_, i) => (i % 2 ? '#000000' : '#ffffff')), 40, 16);
+  await assert.rejects(fx.animatedSticker(long, fx.parseEffect(['reverso'])), error => error.code === 'EFFECT_FRAMES');
+});
+
+test('Fase G: vídeo com efeitos no FFmpeg de verdade, filtros na ordem certa e degrau inicial', async t => {
+  const { directory } = bench(t);
+  assert.equal(chain({ fps: 15, size: 512 }), 'fps=15,scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:-1:-1:color=0x00000000');
+  assert.equal(chain({ fps: 12, size: 448 }, { before: 'hflip', middle: 'boxblur=4:1', after: 'reverse' }),
+    'hflip,fps=12,scale=448:448:force_original_aspect_ratio=decrease,boxblur=4:1,pad=448:448:-1:-1:color=0x00000000,reverse');
+  const calls = [];
+  await renderStickerVideo('in', path.join(directory, 'x.webp'), { seconds: 2, ladderStart: 4, filters: { before: 'vflip' }, encoder: async (input, output, step) => { calls.push(step); fs.writeFileSync(output, Buffer.alloc(10)); } });
+  assert.deepEqual([calls[0].fps, calls[0].filters], [LADDER[4].fps, { before: 'vflip' }]);
+  calls.length = 0;
+  await renderStickerVideo('in', path.join(directory, 'y.webp'), { seconds: 2, encoder: async (input, output, step) => { calls.push(step); fs.writeFileSync(output, Buffer.alloc(10)); } });
+  assert.ok(!('filters' in calls[0]), 'sem efeito, o !s continua igual');
+  assert.equal(fx.videoFilters(fx.parseEffect(['reverso'])).maxSeconds, 10);
+  assert.equal(fx.videoFilters(fx.parseEffect(['lento'])).maxSeconds, 15);
+  assert.equal(fx.videoFilters(fx.parseEffect(['velocidade', '4'])).maxSeconds, 60);
+  const video = await clip(directory, 2);
+  const frames = {};
+  for (const name of ['reverso', 'velocidade 2', 'neon rosa', 'espelho', 'blur 8', 'pixel 8', 'zoom 2', 'colorir sepia', 'colorir verde', 'contorno', 'qualidade leve']) {
+    const output = path.join(directory, 'fx.webp');
+    const rendered = await fx.videoSticker(video, output, fx.parseEffect(name.split(' ')), { seconds: 2 });
+    const meta = readStickerMetadata(fs.readFileSync(output));
+    assert.ok(meta.animated && meta.frames >= 2, name + ': ' + meta.frames);
+    assert.ok(rendered.bytes <= BUDGET_BYTES, name);
+    frames[name] = meta.frames;
+  }
+  assert.ok(frames['velocidade 2'] < frames.reverso, 'acelerado tem metade dos quadros: ' + JSON.stringify(frames));
+});
+
+test('Fase G: estúdio multimídia — redimensionar, moldura, capa, avatar e efeito na foto', async () => {
+  const photo = await halves(), dims = async result => { const meta = await sharp(result.image).metadata(); return [meta.width, meta.height, result.mimetype]; };
+  assert.deepEqual(await dims(await fx.resizeImage(photo, ['quadrado'])), [1080, 1080, 'image/jpeg']);
+  assert.deepEqual(await dims(await fx.resizeImage(photo, ['50%'])), [160, 100, 'image/jpeg']);
+  assert.deepEqual(await dims(await fx.resizeImage(photo, ['800'])), [800, 500, 'image/jpeg']);
+  assert.deepEqual(await dims(await fx.resizeImage(photo, ['300x300'])), [300, 300, 'image/jpeg']);
+  const story = await fx.resizeImage(photo, ['story', 'inteira']);
+  assert.deepEqual(await dims(story), [1080, 1920, 'image/jpeg']);
+  assert.ok((await pixelAt(story.image, 20, 960)).r > 150, 'foto inteira no meio');
+  assert.equal((await fx.resizeImage(await cutout(), ['quadrado'])).mimetype, 'image/png', 'transparência mantida');
+  for (const bad of [[], ['5%'], ['99999x10'], ['abc'], ['10x10']]) await assert.rejects(fx.resizeImage(photo, bad), error => error.code === 'EFFECT_OPTION', bad.join(' '));
+  const plain = await dims(await fx.frameImage(photo, []));
+  assert.ok(plain[0] > 320 && plain[1] > 200 && plain[0] - 320 === plain[1] - 200);
+  const polaroid = await dims(await fx.frameImage(photo, ['polaroid', '<b>Férias</b>', '&', 'amigos']));
+  assert.ok(polaroid[1] - 200 > polaroid[0] - 320, 'polaroid tem a borda de baixo maior');
+  assert.equal((await fx.frameImage(photo, ['neon', 'roxo'])).mimetype, 'image/jpeg');
+  assert.deepEqual(await dims(await fx.coverImage(photo, 'Noite de jogos | sábado <20h>')), [1280, 720, 'image/jpeg']);
+  await assert.rejects(fx.coverImage(photo, ' | só subtítulo'), error => error.code === 'EFFECT_OPTION');
+  assert.deepEqual(await dims(await fx.avatarImage(photo, [])), [640, 640, 'image/jpeg']);
+  const round = await fx.avatarImage(photo, ['redondo', 'dourado']);
+  assert.equal(round.mimetype, 'image/png');
+  assert.equal((await pixelAt(round.image, 3, 3)).a, 0, 'canto transparente');
+  assert.equal((await pixelAt(round.image, 320, 320)).a, 255);
+  const ring = await pixelAt(round.image, 320, 12);
+  assert.ok(ring.r > 200 && ring.g > 150 && ring.b < 120, 'aro dourado: ' + JSON.stringify(ring));
+  const neon = await fx.photoEffect(await scenery(), fx.parseEffect(['neon']));
+  assert.equal(neon.mimetype, 'image/jpeg');
+  await assert.rejects(fx.photoEffect(photo, fx.parseEffect(['qualidade'])), error => error.code === 'EFFECT_OPTION');
+  await assert.rejects(fx.photoEffect(photo, fx.parseEffect(['reverso'])), error => error.code === 'EFFECT_MOTION');
+});
+
+test('Fase G: GIF, vídeo compactado e quadro do vídeo com o FFmpeg de verdade', async t => {
+  const { directory } = bench(t);
+  const video = await clip(directory, 3);
+  const isMp4 = file => fs.readFileSync(file).toString('latin1', 4, 8) === 'ftyp';
+  const gif = path.join(directory, 'g.mp4');
+  assert.deepEqual(await fx.videoToGif(video, gif, { seconds: 3 }), { seconds: 3, truncated: false });
+  assert.ok(isMp4(gif));
+  assert.equal((await fx.videoToGif(video, path.join(directory, 'g2.mp4'), { seconds: 25 })).truncated, true);
+  const fromSticker = path.join(directory, 'g3.mp4');
+  assert.ok(Math.abs((await fx.animatedToGif(await animation(['#ff0000', '#00ff00', '#0000ff'], 100), fromSticker)).seconds - 0.3) < 0.01);
+  assert.ok(isMp4(fromSticker));
+  const small = path.join(directory, 'c.mp4');
+  const sizes = await fx.compressVideo(video, small, { level: 'leve', seconds: 3 });
+  assert.ok(sizes.before > 0 && sizes.after > 0 && isMp4(small));
+  await assert.rejects(fx.compressVideo(video, small, { level: 'ultra' }), error => error.code === 'EFFECT_OPTION');
+  await assert.rejects(fx.compressVideo(video, small, { seconds: 999 }), error => error.code === 'EFFECT_LONG');
+  const still = await fx.extractFrame(video, path.join(directory, 'f.jpg'), { second: 1, seconds: 3 });
+  assert.deepEqual([still.second, (await sharp(still.image).metadata()).width], [1, 320]);
+  assert.equal((await fx.extractFrame(video, path.join(directory, 'f2.jpg'), { seconds: 3 })).second, 1, 'sem segundo: um quadro do começo');
+  await assert.rejects(fx.extractFrame(video, path.join(directory, 'f3.jpg'), { second: 9, seconds: 3 }), error => error.code === 'EFFECT_RANGE');
+  await assert.rejects(fx.extractFrame(video, path.join(directory, 'f4.jpg'), { second: 9 }), error => error.code === 'EFFECT_RANGE');
+  assert.deepEqual([fx.parseSecond('1:20'), fx.parseSecond('2,5'), fx.parseSecond('7s'), fx.parseSecond('')], [80, 2.5, 7, null]);
+  assert.throws(() => fx.parseSecond('ontem'), error => error.code === 'EFFECT_OPTION');
+});
+
+test('Fase G: biblioteca — duplicatas, isolamento, permissões, limites, favoritos e ranking', t => {
+  const { api } = database(t);
+  let clock = 1000;
+  const lib = createLibrary(api, { now: () => ++clock });
+  const a = Buffer.from('figurinha-a'), b = Buffer.from('figurinha-b');
+  const group = lib.save(GROUP, USER, { scope: 'grupo', collection: 'Memes Bons', tags: ['#Bom-Dia', 'engraçado'], data: a });
+  assert.deepEqual([group.duplicate, group.sticker.scope, group.sticker.collection, group.sticker.tags], [false, 'grupo', 'memes-bons', ['bom-dia', 'engracado']]);
+  assert.equal(lib.save(GROUP, FRIEND, { scope: 'grupo', data: a }).duplicate, true, 'mesmo hash na mesma coleção');
+  assert.equal(lib.has(GROUP, FRIEND, 'grupo', createHash('sha256').update(a).digest('hex')).id, group.sticker.id);
+  const mine = lib.save(GROUP, USER, { data: b, collection: 'minhas' });
+  assert.equal(lib.save(GROUP, FRIEND, { data: b }).duplicate, false, 'coleções pessoais são separadas');
+  assert.equal(mine.sticker.scope, 'pessoal');
+  // Isolamento: outro grupo não vê nada; a coleção pessoal de um não aparece para o outro.
+  assert.throws(() => lib.use(OTHER, USER, group.sticker.id), error => error.code === 'FIGBIB_MISSING');
+  assert.throws(() => lib.use(GROUP, FRIEND, mine.sticker.id), error => error.code === 'FIGBIB_MISSING');
+  assert.equal(lib.list(GROUP, FRIEND, { scope: 'pessoal' }).total, 1);
+  assert.deepEqual(lib.search(GROUP, FRIEND, 'bom').map(item => item.id), [group.sticker.id]);
+  assert.deepEqual(lib.search(GROUP, FRIEND, 'minhas'), []);
+  assert.deepEqual(lib.search(GROUP, FRIEND, 'b%m'), [], 'curinga do LIKE não vale como busca');
+  assert.throws(() => lib.search(GROUP, USER, '%%'), error => error.code === 'FIGBIB_SEARCH');
+  assert.throws(() => lib.search(GROUP, USER, 'a'), error => error.code === 'FIGBIB_SEARCH');
+  // Uso, ranking e favoritos.
+  assert.equal(lib.use(GROUP, FRIEND, group.sticker.id).uses, 1);
+  assert.ok(lib.use(GROUP, FRIEND, group.sticker.id).data.equals(a));
+  assert.deepEqual(lib.ranking(GROUP).map(item => [item.id, item.uses]), [[group.sticker.id, 2]]);
+  assert.deepEqual(lib.ranking(OTHER), []);
+  lib.favorite(GROUP, FRIEND, group.sticker.id);
+  lib.favorite(GROUP, FRIEND, group.sticker.id);
+  assert.equal(lib.favorites(GROUP, FRIEND).length, 1);
+  assert.equal(lib.favorites(OTHER, FRIEND).length, 0);
+  // Permissões: na coleção do grupo, quem guardou ou um admin; na pessoal, só o dono.
+  assert.throws(() => lib.remove(GROUP, FRIEND, group.sticker.id), error => error.code === 'FIGBIB_PERMISSION');
+  assert.throws(() => lib.tag(GROUP, FRIEND, group.sticker.id, ['x']), error => error.code === 'FIGBIB_PERMISSION');
+  assert.deepEqual(lib.tag(GROUP, USER, group.sticker.id, ['#festa']).tags, ['festa']);
+  assert.equal(lib.move(GROUP, FRIEND, group.sticker.id, 'admins', { admin: true }).collection, 'admins');
+  assert.equal(lib.remove(GROUP, FRIEND, group.sticker.id, { admin: true }).id, group.sticker.id);
+  assert.equal(lib.favorites(GROUP, FRIEND).length, 0, 'favorito some junto');
+  // Pacote, sorteio e apagar a própria coleção.
+  assert.deepEqual(lib.pack(GROUP, USER, 'minhas').items.map(item => item.id), [mine.sticker.id]);
+  assert.throws(() => lib.pack(GROUP, USER, 'nada'), error => error.code === 'FIGBIB_MISSING');
+  assert.throws(() => lib.random(OTHER, USER), error => error.code === 'FIGBIB_EMPTY');
+  assert.equal(lib.random(GROUP, USER, { scope: 'pessoal' }).id, mine.sticker.id);
+  assert.deepEqual(lib.wipe(GROUP, USER), { removed: 1, favorites: 0 });
+  assert.equal(lib.list(GROUP, FRIEND, { scope: 'pessoal' }).total, 1, 'a coleção de outra pessoa continua');
+  // Validação e limites de quantidade, espaço e tamanho.
+  assert.throws(() => lib.save(GROUP, USER, { data: Buffer.from('x'), collection: '!' }), error => error.code === 'FIGBIB_NAME');
+  assert.throws(() => lib.save(GROUP, USER, { data: Buffer.from('x'), tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }), error => error.code === 'FIGBIB_TAG');
+  assert.throws(() => lib.save(GROUP, USER, { data: Buffer.alloc(LIBRARY_MAX + 1) }), error => error.code === 'FIGBIB_SIZE');
+  for (let i = 0; i < LIMITS.pessoal.count; i++) lib.save(OTHER, USER, { data: Buffer.from('n' + i) });
+  assert.throws(() => lib.save(OTHER, USER, { data: Buffer.from('demais') }), error => error.code === 'FIGBIB_FULL');
+  for (let i = 0; i < 6; i++) lib.save(GROUP, USER, { data: Buffer.alloc(LIBRARY_MAX, i + 1) });
+  assert.throws(() => lib.save(GROUP, USER, { data: Buffer.from('mais um') }), error => error.code === 'FIGBIB_SPACE');
+  assert.equal(lib.overview(GROUP, USER).pessoal.count, 6);
+});
+
+test('Fase G: !figefeito, !guardarfig e !figbib pelo WhatsApp', async t => {
+  const { api } = database(t);
+  const { sent, sock, directory } = bench(t);
+  const toggles = new Set(['figbibgrupo']), downloads = [];
+  const handlers = createStudioHandlers({
+    temporaryRoot: directory, library: () => createLibrary(api), enabled: (jid, id) => toggles.has(id),
+    download: async node => { downloads.push(node); return node.bytes; },
+  });
+  const sticker = await webp(), image = await png();
+  const stickerMsg = (bytes = sticker) => quoted({ stickerMessage: { bytes, fileSha256: sha(bytes), fileLength: bytes.length } });
+  // !figefeito
+  await handlers.effect(sock, context(quoted({ imageMessage: { bytes: image } }), ['contorno', 'rosa']));
+  const made = sent.at(-1).payload.sticker;
+  assert.equal((await sharp(made).metadata()).width, 512);
+  assert.ok(readStickerMetadata(made).packname, 'assinada como o !s');
+  await handlers.effect(sock, context(quoted({ conversation: 'oi' }), []));
+  assert.match(texts(sent).at(-1), /neon[\s\S]*reverso/);
+  await handlers.effect(sock, context(quoted({ imageMessage: { bytes: image } }), ['reverso']));
+  assert.match(texts(sent).at(-1), /animadas e vídeos/);
+  await handlers.effect(sock, context(quoted({ conversation: 'oi' }), ['neon']));
+  assert.match(texts(sent).at(-1), /Responda a uma foto, vídeo ou figurinha/);
+  await handlers.effect(sock, context(quoted({ imageMessage: { bytes: image } }), ['brilhar']));
+  assert.match(texts(sent).at(-1), /Efeito desconhecido/);
+  await handlers.effect(sock, context(quoted({ stickerMessage: { bytes: await animation(['#ff0000', '#00ff00']), isAnimated: true } }), ['reverso']));
+  assert.ok(readStickerMetadata(sent.at(-1).payload.sticker).animated);
+  // !guardarfig: pessoal por padrão; duplicata reconhecida sem baixar de novo.
+  await handlers.keep(sock, context(stickerMsg(), [], { senderLevel: 0 }));
+  assert.match(texts(sent).at(-1), /FIGURINHA GUARDADA[\s\S]*#1 • 👤 geral[\s\S]*1\/60/);
+  const before = downloads.length;
+  await handlers.keep(sock, context(stickerMsg(), [], { senderLevel: 0 }));
+  assert.match(texts(sent).at(-1), /JÁ ESTAVA GUARDADA/);
+  assert.equal(downloads.length, before);
+  await handlers.keep(sock, context(quoted({ imageMessage: { bytes: image } }), []));
+  assert.match(texts(sent).at(-1), /Responda a uma figurinha/);
+  const other = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#aa3344ff' } }).webp().toBuffer();
+  await handlers.keep(sock, context(stickerMsg(other), ['grupo', 'memes', '#bomdia'], { senderLevel: 0, sender: FRIEND }));
+  assert.match(texts(sent).at(-1), /#2 • 👥 memes • #bomdia/);
+  toggles.delete('figbibgrupo');
+  const third = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#1122ffff' } }).webp().toBuffer();
+  await handlers.keep(sock, context(stickerMsg(third), ['grupo'], { senderLevel: 0 }));
+  assert.match(texts(sent).at(-1), /só administradores guardam/);
+  await handlers.keep(sock, context(stickerMsg(third), ['grupo'], { senderLevel: 1 }));
+  assert.match(texts(sent).at(-1), /#3 • 👥 geral/);
+  await handlers.keep(sock, context(stickerMsg(third), ['grupo'], { jid: USER, isGroup: false }));
+  assert.match(texts(sent).at(-1), /dentro dos grupos/);
+  // !figbib
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), [], { senderLevel: 0 }));
+  assert.match(texts(sent).at(-1), /Sua coleção: 1\/60[\s\S]*Do grupo: 2\/300/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['2'], { sender: FRIEND }));
+  assert.ok(sent.at(-1).payload.sticker.equals(other));
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['1'], { sender: FRIEND }));
+  assert.match(texts(sent).at(-1), /Não encontrei a figurinha #1/, 'a coleção pessoal é só de quem guardou');
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['1'], { jid: OTHER }));
+  assert.match(texts(sent).at(-1), /Não encontrei/, 'outro grupo não vê');
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['ver', 'grupo']));
+  assert.match(texts(sent).at(-1), /#3[\s\S]*#2/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['buscar', 'bomdia']));
+  assert.match(texts(sent).at(-1), /#2/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['favoritar', '2']));
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['favoritos']));
+  assert.match(texts(sent).at(-1), /SEUS FAVORITOS[\s\S]*#2/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['ranking']));
+  assert.match(texts(sent).at(-1), /1\. #2 • 👥 memes • #bomdia • ▶️ 1/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['pacote', 'memes']));
+  assert.equal(readStickerMetadata(sent.at(-1).payload.sticker).packname, '🐺 memes');
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['remover', '2'], { senderLevel: 0 }));
+  assert.match(texts(sent).at(-1), /Só quem guardou/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['remover', '2'], { senderLevel: 1 }));
+  assert.match(texts(sent).at(-1), /FIGURINHA REMOVIDA/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['apagartudo']));
+  assert.match(texts(sent).at(-1), /apagartudo confirmar/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['apagartudo', 'confirmar']));
+  assert.match(texts(sent).at(-1), /1 figurinha\(s\) e 0 favorito/);
+  await handlers.shelf(sock, context(quoted({ conversation: 'x' }), ['inventar']));
+  assert.match(texts(sent).at(-1), /figbib \[N\|ver/);
+});
+
+test('Fase G: !figlote — só as fotos de quem pediu, com efeito, até o limite, também no privado', async t => {
+  const { sent, sock, directory } = bench(t);
+  let clock = 1_000_000;
+  const jobs = [];
+  const auto = createStickerAutomation({
+    enabled: () => false, now: () => clock, temporaryRoot: directory, download: async node => node.bytes,
+    limiter: { run: task => { jobs.push(task()); return true; } }, log: () => {},
+  });
+  const handlers = createStudioHandlers({ automation: () => auto });
+  const image = await png();
+  const photoFrom = (sender, extra = {}, caption) => ({ key: { id: nextId() }, message: { imageMessage: { bytes: image, ...(caption ? { caption } : {}) } }, ...extra, _ctx: { jid: GROUP, sender, isGroup: true, body: caption || '', ...extra } });
+  const deliver = async item => { const result = await auto.handle(sock, item, item._ctx); await Promise.all(jobs.splice(0)); return result; };
+  await handlers.batch(sock, context(quoted({ conversation: 'x' }), ['contorno']));
+  assert.match(texts(sent).at(-1), /LOTE ABERTO[\s\S]*contorno/);
+  assert.equal(await deliver(photoFrom(USER)), true);
+  assert.equal((await sharp(sent.at(-1).payload.sticker).metadata()).width, 512);
+  assert.equal(await deliver(photoFrom(FRIEND)), false, 'foto de outra pessoa não entra no lote');
+  assert.equal(await deliver(photoFrom(USER, {}, '!s')), false, 'foto com comando fica para o comando');
+  await handlers.batch(sock, context(quoted({ conversation: 'x' }), ['status']));
+  assert.match(texts(sent).at(-1), /Faltam 9[\s\S]*contorno/);
+  // Limite do lote: ao acabar, avisa e fecha.
+  auto.startBatch(GROUP, FRIEND, { count: 2 });
+  await deliver(photoFrom(FRIEND));
+  await deliver(photoFrom(FRIEND));
+  assert.match(texts(sent).at(-1), /Lote concluído: 2 figurinha/);
+  assert.equal(auto.batchFor(GROUP, FRIEND), null);
+  // No privado também funciona; e expira sozinho.
+  auto.startBatch(USER, USER);
+  assert.equal(await deliver({ key: { id: nextId() }, message: { imageMessage: { bytes: image } }, _ctx: { jid: USER, sender: USER, isGroup: false } }), true);
+  clock += 3 * 60_000 + 1;
+  assert.equal(await deliver({ key: { id: nextId() }, message: { imageMessage: { bytes: image } }, _ctx: { jid: USER, sender: USER, isGroup: false } }), false);
+  await handlers.batch(sock, context(quoted({ conversation: 'x' }), ['parar']));
+  assert.match(texts(sent).at(-1), /Você não tinha um lote aberto/);
+  await handlers.batch(sock, context(quoted({ conversation: 'x' }), ['brilhar']));
+  assert.match(texts(sent).at(-1), /Efeito desconhecido/);
+});
+
+test('Fase G: estúdio multimídia pelo WhatsApp: respostas, arquivo, GIF, compactação e erros', async t => {
+  const { sent, sock, directory } = bench(t);
+  const logs = [];
+  const studio = createMediaStudio({ temporaryRoot: directory, download: async node => { if (node.broken) throw Error('falha interna xyz'); return node.bytes; }, log: entry => logs.push(entry) });
+  const image = await halves(), video = fs.readFileSync(await clip(directory, 2));
+  const ask = (content, args, extra) => context(quoted(content), args, extra);
+  const last = () => media(sent).at(-1).payload;
+  await studio.photoEffect(sock, ask({ conversation: 'x' }, []));
+  assert.match(texts(sent).at(-1), /fotoefeito neon/);
+  assert.doesNotMatch(texts(sent).at(-1), /reverso|qualidade/);
+  await studio.photoEffect(sock, ask({ imageMessage: { bytes: image } }, ['neon']));
+  assert.deepEqual([last().mimetype, last().caption], ['image/jpeg', '✨ neon #22e5ff']);
+  await studio.photoEffect(sock, ask({ imageMessage: { bytes: image } }, ['pixel', 'arquivo']));
+  assert.deepEqual([last().fileName, last().mimetype], ['efeito.jpg', 'image/jpeg']);
+  assert.ok(sent.some(item => item.payload.react?.text === '✅'));
+  await studio.resize(sock, ask({ imageMessage: { bytes: image } }, ['quadrado']));
+  assert.equal((await sharp(last().image).metadata()).width, 1080);
+  await studio.resize(sock, ask({ imageMessage: { bytes: image } }, []));
+  assert.match(texts(sent).at(-1), /story 1080x1920/);
+  await studio.frame(sock, ask({ imageMessage: { bytes: image } }, ['polaroid', 'Oi']));
+  assert.equal(last().caption, '🖼️ Moldura pronta');
+  await studio.cover(sock, ask({ imageMessage: { bytes: image } }, []));
+  assert.match(texts(sent).at(-1), /capa TÍTULO \| subtítulo/);
+  await studio.cover(sock, ask({ imageMessage: { bytes: image } }, ['Festa', '|', 'hoje']));
+  assert.equal((await sharp(last().image).metadata()).width, 1280);
+  await studio.avatar(sock, ask({ imageMessage: { bytes: image } }, ['redondo']));
+  assert.equal(last().mimetype, 'image/png');
+  await studio.gif(sock, ask({ videoMessage: { bytes: video, seconds: 2 } }, []));
+  assert.deepEqual([last().gifPlayback, last().mimetype], [true, 'video/mp4']);
+  await studio.gif(sock, ask({ stickerMessage: { bytes: await animation(['#ff0000', '#0000ff']), isAnimated: true } }, []));
+  assert.equal(last().gifPlayback, true);
+  await studio.gif(sock, ask({ imageMessage: { bytes: image } }, []));
+  assert.match(texts(sent).at(-1), /vídeo ou a uma figurinha animada/);
+  await studio.compress(sock, ask({ videoMessage: { bytes: video, seconds: 2 } }, ['ultra']));
+  assert.match(texts(sent).at(-1), /leve, media ou alta/);
+  await studio.compress(sock, ask({ videoMessage: { bytes: video, seconds: 400 } }, []));
+  assert.match(texts(sent).at(-1), /até 3 minutos/);
+  const count = media(sent).length;
+  await studio.compress(sock, ask({ videoMessage: { bytes: video, seconds: 2 } }, ['leve']));
+  if (media(sent).length > count) assert.match(last().caption, /→ .*nível leve/);
+  else assert.match(texts(sent).at(-1), /JÁ ESTÁ COMPACTO/);
+  await studio.still(sock, ask({ videoMessage: { bytes: video, seconds: 2 } }, ['1']));
+  assert.deepEqual([last().mimetype, last().caption], ['image/jpeg', '🖼️ Quadro em 1s']);
+  await studio.still(sock, ask({ videoMessage: { bytes: video, seconds: 2 } }, ['9']));
+  assert.match(texts(sent).at(-1), /escolha um segundo menor/);
+  await studio.avatar(sock, ask({ imageMessage: { broken: true } }, []));
+  assert.match(texts(sent).at(-1), /Não consegui concluir agora/);
+  assert.doesNotMatch(texts(sent).at(-1), /xyz/, 'erro interno não aparece para o usuário');
+  assert.equal(logs.length, 1);
 });

@@ -19,14 +19,20 @@ const LADDER = Object.freeze([
   { fps: 5, size: 256, quality: 18 },
 ].map(Object.freeze));
 
-function ffmpegEncoder(input, output, { fps, size, quality, seconds }) {
+// `filters` (opcional, efeitos do !figefeito): `before` roda no vídeo original, `middle`
+// depois da escala e `after` já no quadro final de 512 (ex.: reverse, com pouca memória).
+function chain({ fps, size }, { before, middle, after } = {}) {
+  return [before, `fps=${fps}`, `scale=${size}:${size}:force_original_aspect_ratio=decrease`, middle, `pad=${size}:${size}:-1:-1:color=0x00000000`, after].filter(Boolean).join(',');
+}
+
+function ffmpegEncoder(input, output, { fps, size, quality, seconds, filters }) {
   const ffmpeg = require('fluent-ffmpeg');
   ffmpeg.setFfmpegPath(require('@ffmpeg-installer/ffmpeg').path);
   return new Promise((resolve, reject) => {
     ffmpeg(input)
       .inputOptions(['-t', String(seconds)])
       .outputOptions([
-        '-vf', `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=decrease,pad=${size}:${size}:-1:-1:color=0x00000000`,
+        '-vf', chain({ fps, size }, filters),
         '-loop', '0', '-an', '-vsync', '0', '-quality', String(quality), '-compression_level', '4', '-preset', 'default',
       ])
       .toFormat('webp')
@@ -35,25 +41,26 @@ function ffmpegEncoder(input, output, { fps, size, quality, seconds }) {
   });
 }
 
-async function renderStickerVideo(input, output, { seconds, maxSeconds = MAX_SECONDS, budget = BUDGET_BYTES, encoder = ffmpegEncoder, ladder = LADDER } = {}) {
+async function renderStickerVideo(input, output, { seconds, maxSeconds = MAX_SECONDS, budget = BUDGET_BYTES, encoder = ffmpegEncoder, ladder = LADDER, filters, ladderStart = 0 } = {}) {
   const known = Number.isFinite(seconds) && seconds > 0;
   const duration = Math.min(known ? seconds : maxSeconds, maxSeconds);
-  let index = 0;
+  const extra = filters ? { filters } : {};
+  let index = Math.min(Math.max(0, ladderStart), ladder.length - 1);
   if (duration > PROBE_SECONDS) {
     const probe = output + '.probe.webp';
     try {
       for (; index < ladder.length - 1; index++) {
-        await encoder(input, probe, { ...ladder[index], seconds: PROBE_SECONDS });
+        await encoder(input, probe, { ...ladder[index], seconds: PROBE_SECONDS, ...extra });
         if (fs.statSync(probe).size * (duration / PROBE_SECONDS) <= budget * PROBE_MARGIN) break;
       }
     } finally { fs.rmSync(probe, { force: true }); }
   }
   for (; index < ladder.length; index++) {
-    await encoder(input, output, { ...ladder[index], seconds: duration });
+    await encoder(input, output, { ...ladder[index], seconds: duration, ...extra });
     const bytes = fs.statSync(output).size;
     if (bytes <= budget) return { bytes, step: ladder[index], seconds: duration, truncated: known && seconds > maxSeconds };
   }
   throw Object.assign(Error('Vídeo pesado demais para virar figurinha; use um trecho menor.'), { code: 'STICKER_TOO_HEAVY' });
 }
 
-module.exports = { MAX_SECONDS, BUDGET_BYTES, PROBE_SECONDS, LADDER, renderStickerVideo };
+module.exports = { MAX_SECONDS, BUDGET_BYTES, PROBE_SECONDS, LADDER, renderStickerVideo, chain };
