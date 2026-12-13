@@ -34,6 +34,12 @@ Atualize com o bot parado usando `git pull --ff-only origin main` e inicie com `
 
 Integração modular própria baseada no catálogo CASES.js fornecido pelo usuário. O arquivo de exemplos não é executado nem copiado como um switch inteiro. Sessões, dados, moedas, grupos, jogos e identidade do bot não são alterados.
 
+## Chave embutida (bot 1) — reconhecimento automático, 12/12/2026
+
+O bot agora reconhece sozinho a chave `Lobo_Bot_v1` (identificação **bot 1**), embutida em `src/integrations/bronxys/key.js`. Não é mais preciso mandar `!apibronxys chave` depois de atualizar, reinstalar ou reconectar. Ordem de prioridade: `BRONXYS_API_KEY` no ambiente > `data/bronxys-api-key` salvo > chave embutida. O console mostra `🔑 Bronxys ✔ chave embutida (bot 1)` e o `!apibronxys status` informa a origem "chave embutida (bot 1)". Para trocar a chave, continue usando `!apibronxys chave NOVA_CHAVE` (vale o arquivo salvo) ou a variável de ambiente. `BRONXYS_DISABLE_EMBEDDED_KEY=1` desliga a chave embutida.
+
+**Atenção:** o repositório é público, então a chave embutida fica visível para qualquer pessoa. Se a cota começar a ser gasta por terceiros, gere uma nova chave no painel Bronxys e configure-a pelo ambiente ou pelo arquivo privado.
+
 ## Configuração privada
 
 O código público não inclui chave de API. O bot lê `BRONXYS_API_KEY` do ambiente ou, se vazia, o arquivo privado `data/bronxys-api-key`. Esse arquivo é ignorado pelo Git e preservado pelo atualizador. A variável de ambiente tem prioridade.

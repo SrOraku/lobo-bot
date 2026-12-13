@@ -545,6 +545,41 @@ test('registro real: comandos sem colisão, sugestões existem e a ativação na
   assert.equal(feature.default, false);
   assert.equal(feature.bulkSafe, false);
 });
+
+test('concierge por setor: sinônimos novos, menu certo e aviso de comando de admin, sem executar nada', async () => {
+  let ran = 0;
+  const handler = () => { ran++; };
+  const commands = [
+    { name: 'aniversario', aliases: ['niver'], description: 'Cadastrar seu aniversário (só dia e mês)', usage: '!aniversario [dd/mm|remover]', category: 'lazer', handler },
+    { name: 'zoar', aliases: ['trollagem'], description: 'Zoeira leve com quem topou brincar', usage: '!zoar @pessoa', category: 'diversao', handler },
+    { name: 'antilink', aliases: [], description: 'AntiLink geral', usage: '!antilink on/off', category: 'adm', handler },
+    { name: 'linkpermitido', aliases: [], description: 'Domínios que o AntiLink deixa passar', usage: '!linkpermitido add dominio', category: 'seguranca', minLevel: 1, handler },
+    { name: 'jogar', aliases: [], description: 'Escolher um minijogo', usage: '!jogar', category: 'jogos', handler },
+  ];
+  const f = fixture({ commands });
+  await f.say('lobo, como cadastro meu niver?');
+  assert.match(f.last(), /\*!aniversario\*/);
+  assert.match(f.last(), /Setor .*BRINCADEIRAS & LAZER.*!menu lazer/);
+  f.clock.at += MIN;
+  await f.say('lobo, quero fazer uma pegadinha');
+  assert.match(f.last(), /\*!zoar\*/);
+  f.clock.at += MIN;
+  await f.say('lobo, como libero um link?');
+  assert.match(f.last(), /\*!antilink\* — _AntiLink geral_ 🛡️ _\(ação de admin\)_/);
+  assert.match(f.last(), /\*!linkpermitido\*.*🛡️/);
+  f.clock.at += MIN;
+  await f.say('lobo, o que tem de jogos?');
+  assert.match(f.last(), /\*!jogar\*/);
+  assert.doesNotMatch(f.last().split('\n').find(text => text.includes('!jogar')), /🛡️/, 'comando comum não leva o aviso de admin');
+  assert.match(f.last(), /Setor 🎮 JOGOS:\* \*!menu jogos\*/);
+  f.clock.at += MIN;
+  await f.say('lobo, menu do dono');
+  assert.doesNotMatch(f.last(), /!menu dono/, 'o setor do dono nunca é sugerido');
+  f.clock.at += MIN;
+  await f.say('lobo, como faço pra xyzw qwerty?');
+  assert.match(f.last(), /Não achei um comando/, 'sem comando e sem setor, a resposta de sempre');
+  assert.equal(ran, 0, 'o concierge nunca executa o comando sugerido');
+});
 }
 
 // ══ Fase B: aniversários, datas comemorativas e zoeira inteligente (mesmo arquivo: limite de 500 arquivos do atualizador antigo) ══
