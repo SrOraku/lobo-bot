@@ -5,8 +5,10 @@ Esta expansão usa o jogo clássico de **100 lobos** (`!atacar`), sem substituir
 ## Comandos
 
 ```text
-!estrategia                     mostra a estratégia como antes
-!mudar estrategia ataque:40 defesa:35 contra:25
+!estrategia                     mostra a estratégia como antes (atalho: !e)
+!e 40 35 25                     muda a estratégia só com os números: ataque, defesa, contra-ataque
+!estrategia 40 35 25            idem (!e é só o atalho curto)
+!mudar estrategia ataque:40 defesa:35 contra:25   forma com nomes, continua valendo
 !estrategia salvar Lua Ofensiva  salva a distribuição atual
 !estrategia listar              lista suas formações neste chat
 !estrategia usar Lua Ofensiva    aplica uma formação salva
