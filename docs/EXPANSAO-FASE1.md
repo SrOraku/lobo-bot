@@ -231,7 +231,7 @@ Não houve teste desta expansão numa conversa real do WhatsApp. O transporte é
 
 Esta entrega não registra comandos falsos para funcionalidades futuras. As fases seguintes ainda não foram implementadas por esta Fase 1:
 
-- **Fase 2:** novos efeitos dos territórios, estruturas da guerra, dificuldade/IA estratégica da Alcateia Sombria, cargos e projetos de clã, expedições e chefes cooperativos.
+- **Fase 2:** novos efeitos dos territórios, estruturas da guerra, dificuldade/IA estratégica do Clã Sanguis Noctis, cargos e projetos de clã, expedições e chefes cooperativos.
 - **Fase 3:** empresas com contratação consentida, construções da cidade, mercado de itens entre jogadores e Colônias da Matilha.
 - **Fase 4:** Crônicas de Oraku, assistente/narrador e geração de imagens por provedor configurado.
 - **Especializações dos 100 lobos:** Guardião da Lua, Caçador Sombrio e demais especializações propostas não fazem parte das formações salvas desta fase. Não foram apresentadas como bônus já ativos.

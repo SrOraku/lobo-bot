@@ -18,7 +18,7 @@ console.log('🌹 Verificando banco de dados...');
 runMigrations(db);
 db = require('../isolation/sqlite').createScopedDatabase(db);
 
-// O jogador-fantasma do bot nunca entra nos rankings normais (só aparece em !perfil Grim).
+// O jogador-fantasma do bot nunca entra nos rankings normais (só aparece em !perfil vladren).
 const GHOST = require('../wolves/ghost-identity').JID;
 
 const stmts = {

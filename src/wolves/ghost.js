@@ -1,5 +1,6 @@
 'use strict';
-// Jogador-fantasma ("Grim"): um lobo controlado pelo bot em cada grupo.
+// NPC antagonista "Vladren Noctis" (antes "Grim", o jogador-fantasma): vampiro ancestral, líder do Clã Sanguis Noctis,
+// controlado só pelo bot em cada grupo. O nome do módulo e do comando (ghost / !fantasma) são identificadores internos.
 //  • existe só dentro da partição do grupo (carteira, lobos e histórico isolados);
 //  • é o alvo padrão do !atacar sem marcação;
 //  • ataca sozinho a cada 5 minutos quem está jogando no grupo;
@@ -9,7 +10,7 @@ const context = require('../isolation/context');
 const identity = require('./ghost-identity');
 const { logger } = require('../config/logger');
 
-const { JID, NICK, TITLE, STRATEGY, REBORN_WOLVES, RAID_EVERY_MS } = identity;
+const { JID, NICK, TITLE, LEGACY, STRATEGY, REBORN_WOLVES, RAID_EVERY_MS } = identity;
 const ACTIVE_GROUP_MS = 30 * 60 * 1000;   // só incursiona em grupo que teve conversa nos últimos 30 min
 const ACTIVE_PLAYER_MIN = 60;             // só mira em quem falou no grupo na última hora
 const MIN_TARGET_WOLVES = 20;             // não "termina" quem já está caído
@@ -20,8 +21,18 @@ const raw = () => db.db;
 const sql = text => raw().prepare(text);
 
 // ── presença no grupo atual ──
+// Cada grupo guarda a sua própria linha do fantasma. As criadas antes da reformulação vampírica ainda têm o nome
+// "Grim" e o título antigo; renomeia só esses dois campos, e só se ainda tiverem exatamente o valor antigo, na primeira
+// vez que o personagem é usado no grupo. XP, nível, lobos, vitórias, saldo e histórico não são tocados.
+function renameLegacy(user) {
+  if (user.name === LEGACY.nick) sql('UPDATE users SET name=? WHERE jid=? AND name=?').run(NICK, JID, LEGACY.nick);
+  if (user.rank === LEGACY.title) sql('UPDATE users SET rank=? WHERE jid=? AND rank=?').run(TITLE, JID, LEGACY.title);
+}
+
 function ensure() {
-  if (!db.getUser(JID)) {
+  const existing = db.getUser(JID);
+  if (existing) renameLegacy(existing);
+  else {
     db.upsertUser(JID, NICK);
     const { level, rank } = db.calcLevel(GHOST_XP);
     sql('UPDATE users SET xp=?,level=?,rank=?,gold=0 WHERE jid=?').run(GHOST_XP, level, TITLE || rank, JID);

@@ -57,14 +57,14 @@ async function perfil(sock, ctx) {
     ? ((strat.total_victories / strat.total_attacks) * 100).toFixed(1) : '0.0';
 
   if (require('../wolves/ghost-identity').isGhost(target)) {
-    const { NICK, TITLE } = require('../wolves/ghost-identity');
+    const { NICK, EMOJI, TITLE, CLAN } = require('../wolves/ghost-identity');
     const state = require('../wolves/ghost').status(jid);
     return sock.sendMessage(jid, {
-      text: card('👻 FICHA DO FANTASMA', [
+      text: card(`${EMOJI} FICHA DE VLADREN`, [
         `👤 *Nick:* ${mono(NICK)}`,
         `🏆 *Rank:* ${TITLE}`,
-        '🎭 *Status:* _Fantasma controlado pelo bot — fora dos rankings._',
-        `⏱️ *Incursões:* ${state.enabled ? `_ataca alguém do grupo a cada 5 minutos_ (${mono(state.raids)} até agora)` : '_adormecidas neste grupo_'}`,
+        `🎭 *Status:* _NPC antagonista autônomo, líder do ${CLAN} — fora dos rankings._`,
+        `⏱️ *Incursões:* ${state.enabled ? `_caça alguém do grupo a cada 5 minutos_ (${mono(state.raids)} até agora)` : '_em repouso neste grupo_'}`,
         '├─ ✦ *BATALHAS*',
         `⚔️ *Total:* ${mono(user.battles)}`,
         `🏆 *Vitórias:* ${mono(user.wins)} • *Derrotas:* ${mono(user.losses)}`,

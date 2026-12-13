@@ -17,7 +17,7 @@ function hasStash(db) {
   if(!stashReady.has(db))stashReady.set(db,Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='material_stash'").get()));
   return stashReady.get(db);
 }
-// Saúde atual da Floresta Viva do chat, só para leitura: a guerra usa para medir a força da Alcateia Sombria.
+// Saúde atual da Floresta Viva do chat, só para leitura: a guerra usa para medir a força do Clã Sanguis Noctis.
 // Nada é gravado aqui; sem floresta (ou com erro) a guerra segue com a força normal.
 function forestHealth(db,chat){
   try{

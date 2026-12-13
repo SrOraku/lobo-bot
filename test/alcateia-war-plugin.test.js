@@ -80,10 +80,15 @@ test('!guerra é um comando do plugin e aparece no catálogo da alcateia', async
   const entry = buildCatalog([], f.plugin.commands).find(command => command.name === 'guerra');
   assert.equal(entry.category, 'alcateia'); assert.ok(entry.details.includes('atacar N')); assert.ok(entry.details.includes('placar'));
   const map = await f.say(MEMBER, 'guerra');
-  assert.match(map, /GUERRA DE ALCATEIAS/); assert.match(map, /Alcateia Sombria/);
+  assert.match(map, /GUERRA DE ALCATEIAS/); assert.match(map, /Clã Sanguis Noctis/); assert.doesNotMatch(map, /Alcateia Sombria/);
+  // Narrativa: Vladren Noctis lidera o clã do bot. Só texto: nenhum número das regras mudou.
+  const rules = (await f.say(MEMBER, 'guerra regras')).replace(/[*`_]/g, '');
+  assert.match(rules, /O Clã Sanguis Noctis, liderado por Vladren Noctis, o Soberano da Noite Eterna, é controlado pelo bot e ataca todos os dias às 9h, 12h, 15h, 18h, 21h\./);
+  assert.match(rules, /O Clã Sanguis Noctis se alimenta da floresta doente: .* em 85 ou mais ele ataca 15% mais fraco; abaixo de 70, 10% mais forte; abaixo de 50, 25% mais forte\./);
+  assert.doesNotMatch(rules, /Alcateia Sombria|ela ataca|A Clã/);
 });
 
-test('o relógio faz a Alcateia Sombria atacar e avisa o grupo uma vez por ataque', async t => {
+test('o relógio faz o Clã Sanguis Noctis atacar e avisa o grupo uma vez por ataque', async t => {
   const f = await fixture(t, { prefix: '/' });
   assert.equal(await f.plugin.warTick(), 0, 'sem conexão nada é enviado');
   await f.plugin.onLoad(f.sock);
@@ -96,7 +101,7 @@ test('o relógio faz a Alcateia Sombria atacar e avisa o grupo uma vez por ataqu
   const notice = f.sent[0];
   assert.equal(notice.chatId, GROUP); assert.equal(notice.options, undefined, 'aviso espontâneo não responde a ninguém');
   const text = notice.content.text.replace(/[*`_]/g, '');
-  assert.match(text, /AVISO DE GUERRA/); assert.match(text, /A Alcateia Sombria atacou 🌕 Vale da Lua \(Lua\): defesa 35 → 26\./);
+  assert.match(text, /AVISO DE GUERRA/); assert.match(text, /O Clã Sanguis Noctis atacou 🌕 Vale da Lua \(Lua\): defesa 35 → 26\./);
   assert.match(text, /\/guerra defender N/, 'usa o prefixo configurado');
   assert.equal(f.database().games[GROUP].war.territories.vale.defense, 26);
   assert.equal(await f.plugin.warTick(), 0, 'o mesmo ataque não é anunciado de novo');

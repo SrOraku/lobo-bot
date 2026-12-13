@@ -57,7 +57,7 @@ test('o clã desfeito libera os territórios dele na guerra', () => {
   leaveClan(game, players[1], NOW + HOUR);
   assert.equal(game.war.territories.vale.owner, null);
   assert.ok(game.war.territories.vale.defense <= 40);
-  assert.equal(game.war.territories.floresta.owner, AI_KEY, 'territórios da Alcateia Sombria não mudam');
+  assert.equal(game.war.territories.floresta.owner, AI_KEY, 'territórios do Clã Sanguis Noctis não mudam');
 });
 
 test('quem sai espera 24 h para criar ou entrar em outro clã', () => {

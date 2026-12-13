@@ -138,7 +138,7 @@ test('leitura: clãs, jogadores, territórios e placar vêm do estado real do jo
   assert.equal(war.opened, true); assert.equal(war.territories.length, 7);
   const vale = war.territories.find(x => x.id === 'vale');
   assert.deepEqual([vale.name, vale.owner, vale.defense], ['Vale da Lua', { name: 'Lua', ai: false }, 35], 'território conquistado');
-  assert.deepEqual(war.territories.filter(x => x.owner?.ai).map(x => x.id).sort(), ['caverna', 'floresta', 'ruinas'], 'a Alcateia Sombria começa com três territórios');
+  assert.deepEqual(war.territories.filter(x => x.owner?.ai).map(x => x.id).sort(), ['caverna', 'floresta', 'ruinas'], 'o Clã Sanguis Noctis começa com três territórios');
   assert.ok(war.end > war.start && war.ranking.some(e => e.name === 'Lua' && e.points > 0) && war.ranking.some(e => e.ai));
   assert.ok(Array.isArray(v.battles) && v.banned.length === 0);
   const raw = JSON.stringify(v);

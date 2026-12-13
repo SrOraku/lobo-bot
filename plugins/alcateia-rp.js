@@ -141,8 +141,8 @@ function defaultLoadUpstream() {
 }
 
 /** Dependency injection keeps adapter tests independent of SQLite and Baileys. */
-// A cada 10 minutos a guerra de cada grupo é posta em dia: ataques da Alcateia
-// Sombria que venceram e o fechamento da semana. O que houver para avisar sai
+// A cada 10 minutos a guerra de cada grupo é posta em dia: ataques do Clã
+// Sanguis Noctis que venceram e o fechamento da semana. O que houver para avisar sai
 // em uma única mensagem por grupo.
 const WAR_TICK_MS = 10 * 60_000;
 
