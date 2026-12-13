@@ -187,6 +187,7 @@ function loadAllCommands() {
   require('../security/blacklist').register(r);
   require('../moderation/rules').register(r);
   require('../commands/sticker-studio').register(r);
+  require('../commands/media-studio').register(r);
   require('../fun/catalog').register(r);
   commandsLoaded=true;
 

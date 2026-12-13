@@ -78,8 +78,10 @@ async function processMessage(sock, msg) {
       if (body && !body.startsWith(PREFIX)) { try { require('../moderation/gestao').gestao().observe(sock, msg, { jid, sender, body }).catch(() => {}); } catch { /* moderação é auxiliar */ } }
     }
 
-    // Auto Figurinha e figurinhas de som: nunca atrasam nem derrubam o restante do fluxo.
-    if (isGroup) require('./sticker-automation').handleStickerAutomation(sock, msg, { jid, sender, pushName, body, user, isGroup, groupName: require('../utils/group-names').groupNames.nameOf(jid) }).catch(() => {});
+    // Auto Figurinha e figurinhas de som (grupos) e modo lote (!figlote, que também vale no
+    // privado, mas só para quem abriu um lote): nunca atrasam nem derrubam o restante do fluxo.
+    const stickerAutomation = require('./sticker-automation');
+    if (isGroup || stickerAutomation.hasBatch?.(jid, sender)) stickerAutomation.handleStickerAutomation(sock, msg, { jid, sender, pushName, body, user, isGroup, groupName: require('../utils/group-names').groupNames.nameOf(jid) }).catch(() => {});
 
     if (isGroup && /^\d+$/.test(body) && await require('../activations/interaction').interaction().handle(sock,
       { jid, sender, msg, isGroup, senderNumber, pushName }, body)) return;

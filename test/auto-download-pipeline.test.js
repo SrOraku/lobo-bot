@@ -13,7 +13,7 @@ const CHAT = '123@g.us';
 const SENDER = '5511999999999@s.whatsapp.net';
 
 function fixture(prefix = '$$') {
-  const state = { user: {}, antiLink: false, active: true, enabled: true, configured: true };
+  const state = { user: {}, antiLink: false, active: true, enabled: true, configured: true, batches: new Set() };
   const steps = [], downloads = [], commands = [], sent = [], errors = [], stickers = [];
   const sock = { sendMessage: async (jid, payload, options) => sent.push({ jid, payload, options }) };
   const automatic = createAutoDownload({
@@ -54,7 +54,10 @@ function fixture(prefix = '$$') {
     } },
     './autoDownload': { handleAutoDownload: automatic.handle },
     // Figurinhas automáticas: só registra a chamada; a ordem dos passos acima não muda.
-    './sticker-automation': { handleStickerAutomation: async (connection, msg, ctx) => { stickers.push({ ctx, afterProtection: steps.includes('protection') }); return false; } },
+    './sticker-automation': {
+      handleStickerAutomation: async (connection, msg, ctx) => { stickers.push({ ctx, afterProtection: steps.includes('protection') }); return false; },
+      hasBatch: (chat, user) => state.batches.has(chat + ':' + user),
+    },
     './autoReply': { handleAutoReply: async () => steps.push('reply') },
     './xp': { handleXP: async () => steps.push('xp') },
     '../activations/message-rules': rules,
@@ -205,6 +208,11 @@ test('figurinhas automáticas rodam depois da proteção, só em grupos e nunca 
   const priv = fixture();
   await priv.run(priv.message({ imageMessage: { mimetype: 'image/png' } }, 'private', { remoteJid: SENDER, participant: undefined }));
   assert.equal(priv.stickers.length, 0);
+  // No privado, só quem abriu um lote (!figlote) tem as fotos encaminhadas.
+  priv.state.batches.add(SENDER + ':' + SENDER);
+  await priv.run(priv.message({ imageMessage: { mimetype: 'image/png' } }, 'private-batch', { remoteJid: SENDER, participant: undefined }));
+  assert.equal(priv.stickers.length, 1);
+  assert.equal(priv.stickers[0].ctx.isGroup, false);
 
   const paused = fixture();
   paused.state.active = false;

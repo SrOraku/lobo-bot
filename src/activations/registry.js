@@ -161,6 +161,10 @@ add('figurinhasom', 'Figurinhas de som', 'sistemas',
     default: true, bulkSafe: true,
     description: 'Toca o som vinculado quando alguém envia uma figurinha cadastrada em !figsom.',
   });
+add('figbibgrupo', 'Coleção de figurinhas do grupo', 'sistemas', async () => false, {
+  default: true, bulkSafe: true, aliases: ['bibliotecagrupo', 'colecaogrupo'], menu: 'figurinhas',
+  description: 'Membros guardam figurinhas na coleção do grupo (!guardarfig grupo). Desligado, só administradores guardam nela.',
+});
 for (const id of [
   'jogos',
   'alcateia',

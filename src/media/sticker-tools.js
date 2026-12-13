@@ -61,10 +61,11 @@ function parseStickerArgs(args = []) {
 
 // Figurinhas estáticas acima de ~100 KB são recusadas ou recomprimidas pelo
 // WhatsApp; a qualidade cai em degraus até caber, preservando o alpha.
-async function encodeStaticSticker(input, { raw, maxBytes = MAX_STICKER_BYTES } = {}) {
+// `steps` permite começar mais leve (!figefeito qualidade media/leve).
+async function encodeStaticSticker(input, { raw, maxBytes = MAX_STICKER_BYTES, steps = QUALITY_STEPS } = {}) {
   const sharp = require('sharp');
   let last;
-  for (const quality of QUALITY_STEPS) {
+  for (const quality of steps) {
     last = await sharp(input, raw ? { raw } : { limitInputPixels: 25000000 })
       .webp({ quality, alphaQuality: quality >= 72 ? 100 : 90, effort: 4, smartSubsample: true })
       .toBuffer();
