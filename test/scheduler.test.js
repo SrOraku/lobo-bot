@@ -217,3 +217,17 @@ test('comandos !lembrete, !agendamentos e !desagendar', async t => {
   await commands.agendamentos(sock, ctx([]));
   assert.match(replies.at(-1), /Nenhum agendamento ativo/);
 });
+
+test('automações pausadas (!automacoes pausar): repetição não sai, mas segue armada; lembrete pessoal sai', async t => {
+  const w = world(t);
+  let paused = true;
+  const s = w.make({ paused: chat => paused && chat === GROUP }); s.attach(w.sock); s.start();
+  s.add({ chat: GROUP, kind: 'mensagem', cron: '0 8 * * *', text: 'Bom dia, matilha!', createdBy: BIA });
+  s.add({ chat: GROUP, kind: 'lembrete', at: T0 + HOUR, text: 'remédio', createdBy: ANA });
+  await w.advance(DAY);
+  assert.equal(w.sent.length, 1); assert.match(w.sent[0].message.text, /remédio/);
+  assert.equal(s.list(GROUP).length, 1, 'a repetição continua ativa');
+  paused = false;
+  await w.advance(DAY);
+  assert.equal(w.sent.length, 2); assert.match(w.sent[1].message.text, /Bom dia, matilha!/);
+});

@@ -74,6 +74,8 @@ async function processMessage(sock, msg) {
       const blocked = await handleProtection(sock, msg, { jid, sender, body, isGroup });
       if (blocked) return;
       if (groupSwitch) return await dispatch(user);
+      // Moderação contextual (desligada por padrão): só sinaliza; punição depende de revisão humana.
+      if (body && !body.startsWith(PREFIX)) { try { require('../moderation/gestao').gestao().observe(sock, msg, { jid, sender, body }).catch(() => {}); } catch { /* moderação é auxiliar */ } }
     }
 
     // Auto Figurinha e figurinhas de som: nunca atrasam nem derrubam o restante do fluxo.
@@ -84,7 +86,11 @@ async function processMessage(sock, msg) {
 
     if (isGroup && body) await handleXP(sock, msg, { jid, sender, body, user });
     if (isGroup && body && !body.startsWith(PREFIX) && await require('./autoDownload').handleAutoDownload(sock,msg,{jid,sender,body,isGroup,user,pushName,senderNumber})) return;
-    if (isGroup && body && !body.startsWith(PREFIX)) await handleAutoReply(sock, msg, { jid, sender, body });
+    if (isGroup && body && !body.startsWith(PREFIX)) {
+      let resting = false;
+      try { const routines = require('../automation/rotinas'); resting = routines.resting(jid); routines.routines().react(sock, msg, { jid, body }).catch(() => {}); } catch { /* automações são auxiliares */ }
+      if (!resting) await handleAutoReply(sock, msg, { jid, sender, body });
+    }
     if(isGroup&&body&&!body.startsWith(PREFIX)){
       const result=await require('../games/gartic').gartic().guess(sock,{jid,sender,pushName,msg},body);
       if(result){await sock.sendMessage(jid,{text:result},{quoted:msg});return;}

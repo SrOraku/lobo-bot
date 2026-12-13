@@ -170,6 +170,24 @@ async function startBot() {
     // Parabéns automáticos de aniversário (cadastro voluntário) e aniversário do grupo: nunca derrubam o bot.
     try { const party = require('./persona/comunidade').celebrations(); party.attach(currentSocket); party.start(); }
     catch (error) { logger.error({ component: 'comemoracoes', code: error.code || 'CELEBRATIONS_START_FAILED' }, 'Falha ao ligar as comemorações.'); }
+    // Gestão do grupo: agenda de abrir/fechar, expiração de advertências e histórico dos comandos administrativos.
+    try {
+      const gestao = require('./moderation/gestao'), engine = gestao.gestao(); engine.attach(currentSocket); engine.start();
+      if (!globalThis[Symbol.for('lobo.gestao.listener')]) { globalThis[Symbol.for('lobo.gestao.listener')] = true; const { bus, EVENTS } = require('./core/eventBus'); bus.on(EVENTS.COMMAND_EXECUTED, gestao.recordCommand); }
+    } catch (error) { logger.error({ component: 'gestao', code: error.code || 'GESTAO_START_FAILED' }, 'Falha ao ligar a gestão do grupo.'); }
+    // Automações e comunidade: contagens regressivas e lembretes de eventos.
+    try { const routines = require('./automation/rotinas').routines(); routines.attach(currentSocket); routines.start(); }
+    catch (error) { logger.error({ component: 'rotinas', code: error.code || 'ROUTINES_START_FAILED' }, 'Falha ao ligar as automações do grupo.'); }
+    // Estatísticas do grupo: só contadores agregados, gravados uma vez por minuto.
+    try {
+      const stats = require('./stats/grupo').groupStats(); stats.attach(currentSocket); stats.start();
+      if (!globalThis[Symbol.for('lobo.stats.listener')]) {
+        globalThis[Symbol.for('lobo.stats.listener')] = true;
+        const { bus, EVENTS } = require('./core/eventBus');
+        bus.on(EVENTS.MESSAGE_RECEIVED, event => { try { stats.message(event); } catch { /* estatística é auxiliar */ } });
+        bus.on(EVENTS.COMMAND_EXECUTED, event => { try { stats.command(event); } catch { /* estatística é auxiliar */ } });
+      }
+    } catch (error) { logger.error({ component: 'stats', code: error.code || 'STATS_START_FAILED' }, 'Falha ao ligar as estatísticas do grupo.'); }
     // Se acabamos de reiniciar por uma atualização, quem pediu recebe a confirmação do commit que está de fato rodando.
     try { await require('./updater/service').deliverRestartNotice(currentSocket); }
     catch (error) { logger.warn({ component: 'updater', code: error.code || 'RESTART_NOTICE_FAILED' }, 'Não foi possível confirmar a atualização ao dono.'); }
@@ -277,6 +295,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   logConnection(`Encerrando conexão (${signal}). Preservando a sessão.`);
   try { await require('./web').stop(); } catch { /* o painel não pode atrasar o encerramento */ }
+  try { if (globalThis[Symbol.for('lobo.stats.listener')]) require('./stats/grupo').groupStats().stop(); } catch { /* estatística é auxiliar */ }
   try { await lifecycle.stop(); } catch (error) { logger.error({ code: error.code || 'SHUTDOWN_CREDS_FAILED' }, 'Não foi possível concluir o salvamento da sessão.'); }
   for (const plugin of require('./core/pluginLoader').loadedPlugins.values()) {
     try { await plugin.onUnload?.(); } catch (error) { logger.error({ code: error.code || error.name }, 'Falha ao finalizar plugin.'); }

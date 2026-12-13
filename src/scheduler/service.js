@@ -44,7 +44,7 @@ function brt(ms, { year = false } = {}) {
 }
 
 function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
-  allowed = () => true, log = () => {}, render = defaultRender } = {}) {
+  allowed = () => true, paused = () => false, log = () => {}, render = defaultRender } = {}) {
   const timers = new Map();
   let socket = null, started = false;
   const sql = text => db.prepare(text);
@@ -86,7 +86,7 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
     const once = item.kind === 'lembrete';
     // O atraso conta do horário original, não da última tentativa.
     const late = current - (once ? Number(item.run_at) : at);
-    if (!allowed(item.chat_jid)) {
+    if (!allowed(item.chat_jid) || (!once && paused(item.chat_jid))) {
       // Bot pausado no grupo: o lembrete é descartado e a repetição segue para o próximo horário.
       if (once) close(id, current, 'pausado');
       else { sql('UPDATE schedules SET last_run_at=? WHERE id=?').run(at, id); arm({ ...item, last_run_at: at }); }
@@ -291,6 +291,7 @@ function scheduler() {
       if (!chat.endsWith('@g.us')) return true;
       try { return require('../activations/store').getStore().get(chat).bot !== false; } catch { return true; }
     },
+    paused: chat => { try { return require('../automation/rotinas').paused(chat); } catch { return false; } },
     log: entry => { try { require('../config/logger').logger.error({ component: 'scheduler', ...entry }, 'Falha ao enviar agendamento.'); } catch { /* sem logger */ } },
   });
   return shared;
