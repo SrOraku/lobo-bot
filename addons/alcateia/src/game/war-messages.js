@@ -1,6 +1,6 @@
 // Textos da Guerra de Alcateias: respostas do !guerra e avisos no grupo.
 import { panel, progress, mono } from '../presentation.js';
-import { TERRITORIES, WAR, AI_NAME, formatWait as rawWait } from './war.js';
+import { TERRITORIES, WAR, AI_NAME, AI_LEADER, AI_LEADER_TITLE, formatWait as rawWait } from './war.js';
 
 // Durações sempre em monoespaçado, inteiras ("5d 13h"), como os outros números do jogo.
 const formatWait = ms => mono(rawWait(ms));
@@ -19,10 +19,10 @@ function rankingLines(ranking) {
 }
 
 const FOREST_EFFECT = Object.freeze({
-  enfraquecida: 'a Alcateia Sombria ataca 15% mais fraca',
-  normal: 'a Alcateia Sombria ataca com a força normal',
-  fortalecida: 'a Alcateia Sombria ataca 10% mais forte',
-  furiosa: 'a Alcateia Sombria ataca 25% mais forte',
+  enfraquecida: 'o Clã Sanguis Noctis ataca 15% mais fraco',
+  normal: 'o Clã Sanguis Noctis ataca com a força normal',
+  fortalecida: 'o Clã Sanguis Noctis ataca 10% mais forte',
+  furiosa: 'o Clã Sanguis Noctis ataca 25% mais forte',
 });
 function forestLine(forest, prefix) {
   return `🌲 Floresta Viva ${forest.health}/100: ${FOREST_EFFECT[forest.level]}${forest.level === 'enfraquecida' ? '.' : ` (cuide dela: ${prefix}floresta).`}`;
@@ -88,11 +88,11 @@ function rankingText(result, prefix) {
 function rulesText(prefix) {
   return panel('REGRAS DA GUERRA', [
     `🐺 As alcateias (clãs) deste grupo disputam ${TERRITORIES.length} territórios durante a semana.`,
-    `🌑 A ${AI_NAME} é controlada pelo bot e ataca todos os dias às ${WAR.aiHours.join('h, ')}h.`,
+    `🌑 O ${AI_NAME}, liderado por ${AI_LEADER}, o ${AI_LEADER_TITLE}, é controlado pelo bot e ataca todos os dias às ${WAR.aiHours.join('h, ')}h.`,
     `⚔️ ${prefix}guerra atacar N — tira defesa de um território; ao zerar, ele passa a ser da sua alcateia.`,
     `🛡️ ${prefix}guerra defender N — reforça um território da sua alcateia (ou da aliada).`,
     `🤝 Alcateias aliadas (${prefix}clan alianca) não atacam os territórios uma da outra. Ao romper, há 2 h de trégua entre elas.`,
-    `🌲 A ${AI_NAME} se alimenta da floresta doente: com a Floresta Viva (${prefix}floresta) em 85 ou mais ela ataca 15% mais fraca; abaixo de 70, 10% mais forte; abaixo de 50, 25% mais forte.`,
+    `🌲 O ${AI_NAME} se alimenta da floresta doente: com a Floresta Viva (${prefix}floresta) em 85 ou mais ele ataca 15% mais fraco; abaixo de 70, 10% mais forte; abaixo de 50, 25% mais forte.`,
     `⏳ Cada jogador faz uma ação de guerra a cada ${formatWait(WAR.actionCooldown)}.`,
     `🏆 Pontos: dano causado • +${WAR.capturePoints} por conquista • metade do reforço • +${WAR.holdPoints} por território mantido no fechamento.`,
     '📅 Toda segunda-feira, 00h, o placar fecha, o mapa recomeça e o prêmio é pago.',
@@ -112,7 +112,7 @@ export function warText(result, prefix = '!') {
     case 'rules': return rulesText(prefix);
     case 'announce':
       return panel('AVISOS DA GUERRA', [result.announce
-        ? `🔔 Avisos ligados: o grupo será avisado quando a ${AI_NAME} atacar e quando a semana fechar.`
+        ? `🔔 Avisos ligados: o grupo será avisado quando o ${AI_NAME} atacar e quando a semana fechar.`
         : '🔕 Avisos desligados neste grupo. A guerra continua normalmente.']);
     default: throw new Error('Resposta desconhecida da guerra.');
   }
@@ -128,8 +128,8 @@ export function warAnnouncement(events, prefix = '!') {
       if (!territory || !event.owner) continue;
       attacked = true;
       lines.push(event.captured
-        ? `🌑 A ${AI_NAME} tomou ${territory.emoji} ${territory.name} da alcateia ${clean(event.owner)}!`
-        : `🌑 A ${AI_NAME} atacou ${territory.emoji} ${territory.name} (${clean(event.owner)}): defesa ${event.before} → ${event.after}.`);
+        ? `🌑 O ${AI_NAME} tomou ${territory.emoji} ${territory.name} da alcateia ${clean(event.owner)}!`
+        : `🌑 O ${AI_NAME} atacou ${territory.emoji} ${territory.name} (${clean(event.owner)}): defesa ${event.before} → ${event.after}.`);
     } else if (event.type === 'week-result') {
       closed = true;
       lines.push('🏆 _A semana de guerra terminou!_', ...podiumLines(event.summary),

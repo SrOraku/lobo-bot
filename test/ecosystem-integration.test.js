@@ -455,7 +455,7 @@ test('painel e crônica mostram o festival e o festival que ainda pode vir', asy
   assert.match(page({ kind: 'festival_fim', detail: 'aurora' }, '#'), /Aurora Gélida terminou/);
 });
 
-test('a floresta do chat chega à guerra: saudável enfraquece a Alcateia Sombria, doente fortalece', async t => {
+test('a floresta do chat chega à guerra: saudável enfraquece o Clã Sanguis Noctis, doente fortalece', async t => {
   const f = await fixture(t, { game: true });
   const war = await import('../addons/alcateia/src/game/war.js');
   assert.deepEqual([90, 75, 60, 30, undefined].map(value => war.forestFactor(value).factor), [0.85, 1, 1.1, 1.25, 1]);

@@ -1,5 +1,6 @@
 'use strict';
-// !fantasma — mostra o jogador-fantasma do bot (Grim) e deixa admins ligarem/desligarem as incursões do grupo.
+// !fantasma — apresenta Vladren Noctis, o Soberano da Noite Eterna (NPC do bot, antes Grim), e deixa admins ligarem/desligarem as incursões do grupo.
+// O nome do comando e do módulo continuam "fantasma": são identificadores internos.
 const { card, mono, command, progress } = require('../ui/text');
 const { LEVELS } = require('../middlewares/permissions');
 const { getNumber } = require('../utils/helpers');
@@ -15,13 +16,13 @@ async function fantasma(sock, ctx) {
 
   if (ON.has(word) || OFF.has(word)) {
     if ((ctx.senderLevel ?? 0) < LEVELS.GROUP_ADMIN)
-      return sock.sendMessage(jid, { text: '❌ *Ação inválida!* _Só administradores podem ligar ou desligar as incursões do fantasma._' }, { quoted: msg });
+      return sock.sendMessage(jid, { text: '❌ *Ação inválida!* _Só administradores podem ligar ou desligar as incursões de ' + ghost.NICK + '._' }, { quoted: msg });
     const enabled = ON.has(word);
     ghost.setEnabled(jid, enabled, ctx.sender);
     return sock.sendMessage(jid, {
       text: enabled
-        ? `👻 *${ghost.NICK} acordou!* _Ele volta a atacar alguém ativo do grupo a cada 5 minutos._`
-        : `😴 *${ghost.NICK} foi dormir.* _Sem incursões automáticas neste grupo. Ele ainda aceita duelos com_ ${command('!atacar')}.`
+        ? `${ghost.EMOJI} *${ghost.NICK} despertou!* _Ele volta a caçar alguém ativo do grupo a cada 5 minutos._`
+        : `🌑 *${ghost.NICK} voltou ao seu descanso.* _Sem incursões automáticas neste grupo. Ele ainda aceita duelos com_ ${command('!atacar')}.`
     }, { quoted: msg });
   }
 
@@ -30,18 +31,18 @@ async function fantasma(sock, ctx) {
   const alive = strat?.wolves_alive ?? 100;
   const next = state.enabled
     ? (state.lastRaidAt ? `_próxima por volta de ${new Date(state.lastRaidAt + ghost.RAID_EVERY_MS).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}_` : '_a próxima conversa do grupo o desperta_')
-    : '_adormecido neste grupo_';
+    : '_em repouso neste grupo_';
   const last = state.lastTarget ? `\n🎯 *Última vítima:* @${getNumber(state.lastTarget)}` : '';
   await sock.sendMessage(jid, {
-    text: card('👻 O FANTASMA DO BOT', [
-      `🐺 *${ghost.NICK}* — _${ghost.TITLE.replace('👻 ', '')} controlado pelo bot_`,
+    text: card(`${ghost.EMOJI} VLADREN NOCTIS`, [
+      `🩸 *${ghost.TITLE_TEXT}* — _vampiro ancestral e líder do ${ghost.CLAN}_`,
       `❤️ *Lobos vivos:* ${mono(alive)}/${mono(100)} ${progress(alive, 100)}`,
       `🌑 *Incursões:* ${mono(state.raids)} • ${next}${last}`,
       '├─ ✦ *COMO USAR*',
-      `▸ ${command('!atacar')} — _sem marcar ninguém, você enfrenta o ${ghost.NICK}._`,
-      `▸ ${command('!perfil grim')} — _ficha completa dele (fora dos rankings)._`,
+      `▸ ${command('!atacar')} — _sem marcar ninguém, você enfrenta ${ghost.NICK}._`,
+      `▸ ${command('!perfil vladren')} — _ficha completa dele (fora dos rankings)._`,
       `▸ ${command('!fantasma off')} / ${command('!fantasma on')} — _admins pausam ou liberam as incursões._`,
-    ], { tip: '_Ele ataca a cada 5 minutos. Fique de olho nos lobos!_' }),
+    ], { tip: '_Ele caça por conta própria a cada 5 minutos. Proteja a sua matilha!_' }),
     mentions: state.lastTarget ? [state.lastTarget] : [],
   }, { quoted: msg });
 }

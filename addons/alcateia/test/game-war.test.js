@@ -40,7 +40,7 @@ test('a semana da guerra vira na segunda-feira, 00h de Brasília', () => {
   assert.deepEqual(weekBounds(weekOf(NOW)), { start: MONDAY, end: MONDAY + 7 * DAY });
 });
 
-test('mapa inicial: sete territórios, três com a Alcateia Sombria e nenhum clã pode usar a chave dela', () => {
+test('mapa inicial: sete territórios, três com o Clã Sanguis Noctis e nenhum clã pode usar a chave dele', () => {
   const { game } = world();
   const war = ensureWar(game, NOW);
   assert.equal(TERRITORIES.length, 7);
@@ -122,7 +122,7 @@ test('boosts ativos da loja aumentam a força na guerra', () => {
   assert.equal(attackTerritory(game, players[1], '2', at(0.5)).damage, 38);
 });
 
-test('a Alcateia Sombria dorme até alguém jogar e depois ataca nos horários marcados', () => {
+test('o Clã Sanguis Noctis dorme até alguém jogar e depois ataca nos horários marcados', () => {
   const { game, players, key } = world({ clans: { Lua: [1] }, stats: { 1: { wolves: 60, attack: 40, defense: 10, counter: 10 } } });
   ensureWar(game, NOW);
   assert.deepEqual(advanceWar(game, NOW + 3 * DAY, () => 0.5), [], 'sem jogadores na guerra ela não age');
@@ -206,7 +206,7 @@ test('fechamento semanal: bônus por território, pódio dos jogadores e prêmio
     [2, 'Garras', 90 + WAR.holdPoints, 150, 1],
     [3, 'Presas', 53, 75, 1],
   ]);
-  // A Alcateia Sombria aparece na classificação, mas não ocupa vaga de prêmio.
+  // O Clã Sanguis Noctis aparece na classificação, mas não ocupa vaga de prêmio.
   assert.equal(typeof result.summary.ai.position, 'number');
   const gained = n => game.players[jid(n)].coins - before[n];
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(gained), [300, 300, 0, 150, 0, 75, 0, 0]);
@@ -246,13 +246,28 @@ test('semana sem pontos de jogadores recomeça em silêncio', () => {
   assert.equal(game.war.weekId, weekOf(MONDAY + 7 * DAY + 1)); assert.deepEqual(game.war.history, []); assert.deepEqual(game.war.outbox, []);
 });
 
-test('placar ordena por pontos e inclui a Alcateia Sombria', () => {
+test('placar ordena por pontos e inclui o Clã Sanguis Noctis', () => {
   const { game, players } = world({ clans: { Lua: [1], Garras: [3] }, stats: { 1: { wolves: 60, attack: 40, defense: 10, counter: 10 } } });
   attackTerritory(game, players[1], 'vale', at(0.5));
   attackTerritory(game, players[3], 'pico', at(0.5));
   const board = ranking(game, game.war);
   assert.deepEqual(board.map(entry => [entry.position, entry.name, entry.ai, entry.territories]), [[1, 'Lua', false, 1], [2, 'Garras', false, 0], [3, AI_NAME, true, 3]]);
   assert.ok(board[0].points > board[1].points && board[1].points > board[2].points);
+});
+
+test('identidade vampírica: o nome do clã é só de exibição; o estado salvo continua usando a chave @sombra', () => {
+  assert.equal(AI_KEY, '@sombra');
+  assert.equal(AI_NAME, 'Clã Sanguis Noctis');
+  const { game, players } = world({ clans: { Lua: [1] }, stats: { 1: { wolves: 60, attack: 40, defense: 10, counter: 10 } } });
+  ensureWar(game, NOW);
+  // Estado de uma partida criada antes da reformulação já tem o dono '@sombra' e nenhum nome: continua válido.
+  assert.equal(Object.values(game.war.territories).filter(state => state.owner === AI_KEY).length, 3);
+  attackTerritory(game, players[1], '2', at(0.5));
+  const second = attackTerritory(game, players[1], '2', { now: NOW + WAR.actionCooldown, rng: () => 0.5 }); // respeita o cooldown de 20 min
+  assert.equal(second.previousOwner, AI_NAME, 'a mensagem mostra o nome novo');
+  const saved = JSON.stringify(game.war);
+  assert.ok(!/Sanguis|Sombria|Noctis|Vladren/.test(saved), 'nenhum nome do clã ou do líder é gravado no estado do jogo, nem depois de uma conquista');
+  assert.ok(Object.values(game.war.territories).filter(state => state.owner === AI_KEY).length <= 3, 'a chave interna continua sendo a única referência');
 });
 
 test('avisos: só administradores ligam ou desligam, e desligado não entrega nada', () => {

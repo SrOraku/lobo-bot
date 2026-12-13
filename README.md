@@ -59,7 +59,7 @@ A Floresta Viva, a genética dos lobos, a oficina da Cidade RP, as batalhas da A
 * Novas missões de floresta, oficina e expedição, dentro dos mesmos tetos diários e semanais. O resgate agora paga até o teto em qualquer ordem.
 * **Fase 2:** encomendas no `!mercado` (`pedir`, `pedidos`, `entregar`), com as moedas guardadas até a entrega e reputação para a profissão afim; `!jornada` mostra o caminho de cada jogador e o próximo passo; quatro conquistas que nunca destravavam agora funcionam, e há quatro conquistas do ecossistema; o dono acompanha a saúde da economia com `!saudewok` e na aba Economia do painel web.
 
-* **Fase 3:** alianças entre alcateias (`!clan alianca`): aliados não se atacam na guerra e reforçam os territórios um do outro; romper dá 2 h de trégua e 24 h de espera. A saúde da Floresta Viva muda a força da Alcateia Sombria (floresta saudável a enfraquece). Cada estação tem um festival na floresta (Noite dos Vaga-lumes, Revoada Dourada, Aurora Gélida, Florada da Lua) que rende mais um material, dentro do teto diário.
+* **Fase 3:** alianças entre alcateias (`!clan alianca`): aliados não se atacam na guerra e reforçam os territórios um do outro; romper dá 2 h de trégua e 24 h de espera. A saúde da Floresta Viva muda a força do Clã Sanguis Noctis (floresta saudável o enfraquece). Cada estação tem um festival na floresta (Noite dos Vaga-lumes, Revoada Dourada, Aurora Gélida, Florada da Lua) que rende mais um material, dentro do teto diário.
 
 Nada foi apagado ou reiniciado: saldos, itens, inventários e lobos continuam iguais. Regras, números, equilíbrio econômico, testes e o roteiro das próximas fases: [docs/ECOSSISTEMA.md](docs/ECOSSISTEMA.md).
 
@@ -117,7 +117,7 @@ A atualização prepara e verifica os arquivos antes de substituir o código, ma
 
 ## RP e WOK Coin
 
-> **Guerra de Alcateias:** `!guerra` abre a disputa semanal de territórios entre os clãs do grupo, com a Alcateia Sombria (controlada pelo bot) atacando todos os dias e prêmio em WoK coin para as três melhores. [Regras](addons/alcateia/JOGO.md#guerra-de-alcateias).
+> **Guerra de Alcateias:** `!guerra` abre a disputa semanal de territórios entre os clãs do grupo, com o Clã Sanguis Noctis (liderado por Vladren Noctis e controlado pelo bot) atacando todos os dias e prêmio em WoK coin para as três melhores. [Regras](addons/alcateia/JOGO.md#guerra-de-alcateias).
 
 O bot existente continua com seus comandos, sessão e banco de dados. O plugin adiciona **64 profissões, família, 19 itens e uma carteira WOK Coin compartilhada entre o novo RP e o novo 100 Lobisomens Estratégia**. Os duelos foram retirados; o ataque direto continua.
 
@@ -277,15 +277,15 @@ module.exports = {
 | Comando | Descrição |
 |---------|-----------|
 | `!mudar estrategia ataque:X defesa:Y contra:Z` | Distribuir 100 lobos |
-| `!atacar @usuário` | Batalha! Sem marcar ninguém, você enfrenta o fantasma **Grim** |
+| `!atacar @usuário` | Batalha! Sem marcar ninguém, você enfrenta o vampiro **Vladren Noctis** |
 | `!lobos` | Ver sua matilha |
 | `!curarlobos` | Curar (200 Gold) |
 | `!ranklobos` | Ranking |
 | `!infolobos` | Guia completo |
-| `!fantasma [on/off]` | Status do **Grim**, o lobo-fantasma controlado pelo bot (admins ligam/desligam as incursões) |
-| `!perfil grim` | Ficha do fantasma (`!perfil <nick>` também acha qualquer jogador) |
+| `!fantasma [on/off]` | Apresenta **Vladren Noctis**, o Soberano da Noite Eterna, NPC do bot (admins ligam/desligam as incursões). O nome do comando continua `!fantasma`; `!vladren` e `!grim` também funcionam |
+| `!perfil vladren` | Ficha de Vladren Noctis (`!perfil grim` continua valendo; `!perfil <nick>` também acha qualquer jogador) |
 
-> 👻 **Grim** ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Perder para Grim custa 5% do saldo do jogador, arredondados para cima, até 50 WoK Coins. Nos duelos entre jogadores, a derrota custa metade do prêmio da vitória, limitada ao saldo disponível. A regra vale tanto no ataque quanto na defesa. O escudo econômico protege a carteira e o empate preserva os saldos. Cada grupo tem o seu próprio Grim.
+> 🦇 **Vladren Noctis**, o Soberano da Noite Eterna, é um vampiro ancestral e NPC antagonista autônomo do bot, líder do Clã Sanguis Noctis. Não é jogador humano nem pertence a ninguém. Ele ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Perder para Vladren custa 5% do saldo do jogador, arredondados para cima, até 50 WoK Coins. Nos duelos entre jogadores, a derrota custa metade do prêmio da vitória, limitada ao saldo disponível. A regra vale tanto no ataque quanto na defesa. O escudo econômico protege a carteira e o empate preserva os saldos. Cada grupo tem a sua própria ficha de Vladren. _(Ele se chamava Grim: a reformulação mudou só nome, título e textos, nunca as mecânicas, os atributos nem os dados guardados.)_
 
 ---
 

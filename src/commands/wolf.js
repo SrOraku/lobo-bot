@@ -148,9 +148,9 @@ function resolveOpponent(sock, ctx) {
   return null;
 }
 
-// Jogador-fantasma do bot (Grim): aparece no lugar do @ nas mensagens, porque não é uma conta de WhatsApp.
+// NPC antagonista do bot (Vladren Noctis, antes Grim): aparece no lugar do @ nas mensagens, porque não é uma conta de WhatsApp.
 const ghostOf = () => require('../wolves/ghost-identity');
-const tagOf = jid => ghostOf().isGhost(jid) ? `👻 ${ghostOf().NICK}` : `@${getNumber(jid)}`;
+const tagOf = jid => ghostOf().isGhost(jid) ? `${ghostOf().EMOJI} ${ghostOf().NICK}` : `@${getNumber(jid)}`;
 const realOnly = list => list.filter(jid => !ghostOf().isGhost(jid));
 
 async function atacar(sock, ctx) {
@@ -169,7 +169,7 @@ async function atacar(sock, ctx) {
   if (!defender && !(ctx.args || []).length) defender = ghostOf().JID;
   if (!defender) {
     return refuse({
-      text: `❌ *Ação Inválida!* _Marque seu oponente, responda a uma mensagem dele ou envie o número._\n> 💡 *Use assim:* ${command('!atacar @usuário')} _ou só_ ${command('!atacar')} _para enfrentar o fantasma_ *${ghostOf().NICK}*.`
+      text: `❌ *Ação Inválida!* _Marque seu oponente, responda a uma mensagem dele ou envie o número._\n> 💡 *Use assim:* ${command('!atacar @usuário')} _ou só_ ${command('!atacar')} _para enfrentar o vampiro_ *${ghostOf().NICK}*.`
     });
   }
   const battleChat = require('../isolation/context').current() || jid;
@@ -344,10 +344,10 @@ async function atacar(sock, ctx) {
     : `⚖️ *Empate!* _As duas matilhas se igualaram._`;
 
   const moonLabel = moonEffects().battleLabel;
-  const battleExtras = [...(moonLabel ? [moonLabel] : []), ...(totemActivated ? ['🏺 Totem da Ressurreição ativado! Matilha restaurada com 25 lobos.'] : []), ...(reborn ? [`👻 *${ghostOf().NICK}* renasceu das sombras com ${mono(ghostOf().REBORN_WOLVES)} lobos.`] : [])];
+  const battleExtras = [...(moonLabel ? [moonLabel] : []), ...(totemActivated ? ['🏺 Totem da Ressurreição ativado! Matilha restaurada com 25 lobos.'] : []), ...(reborn ? [`${ghostOf().EMOJI} *${ghostOf().NICK}* renasceu das sombras com ${mono(ghostOf().REBORN_WOLVES)} lobos.`] : [])];
 
   await sock.sendMessage(jid, {
-    text: card(raid ? '👻 INCURSÃO DO FANTASMA' : '⚔️ RESULTADO DA BATALHA', [
+    text: card(raid ? `${ghostOf().EMOJI} INCURSÃO DE VLADREN` : '⚔️ RESULTADO DA BATALHA', [
       `🗡️ *${tagOf(sender)}*\n${wolfHud(result.atkWolvesAfter)}\n*Perdas:* ${mono(`-${result.defDamage}`)} lobos`,
       `🛡️ *${tagOf(defender)}*\n${wolfHud(result.defWolvesAfter)}\n*Perdas:* ${mono(`-${result.atkDamage}`)} lobos`,
       block('RESULTADO', [winnerText, prizeLine, lossLine, flavor(result.winner === 'attacker' ? 'win' : 'loss'), ...battleExtras]),
@@ -479,7 +479,7 @@ async function infoJogo(sock, ctx) {
       ]),
       block('COMANDOS', [
         `▸ ${command('!mudar estrategia ataque:X defesa:Y contra:Z')}\n_Define sua estratégia de batalha._`,
-        `▸ ${command('!atacar @usuário')}\n_Ataca outro jogador: marque a pessoa, responda a uma mensagem dela ou envie o número. Sem marcar ninguém, você enfrenta o fantasma_ *${ghostOf().NICK}* _(_${command('!fantasma')}_)._`,
+        `▸ ${command('!atacar @usuário')}\n_Ataca outro jogador: marque a pessoa, responda a uma mensagem dela ou envie o número. Sem marcar ninguém, você enfrenta o vampiro_ *${ghostOf().NICK}* _(_${command('!fantasma')}_)._`,
         `▸ ${command('!lobos')} — _Ver sua matilha._`,
         `▸ ${command('!estrategia')} — _Ver estratégia atual._`,
         `▸ ${command('!curarlobos')} — _Curar lobos._\n*Custo:* ${mono(`${CURE_COST} WoK coin`)}`,

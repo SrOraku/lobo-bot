@@ -17,7 +17,11 @@ const BRT_OFFSET = -3 * HOUR;
 // Dono reservado da alcateia do bot. Nomes de clã não aceitam "@", então
 // nenhum clã de jogadores consegue usar esta chave.
 export const AI_KEY = '@sombra';
-export const AI_NAME = 'Alcateia Sombria';
+// Nome de exibição do adversário do bot (antes "Alcateia Sombria"): o Clã Sanguis Noctis, liderado por Vladren Noctis.
+// O que o identifica no estado do jogo é AI_KEY, que não muda; AI_NAME só aparece nas mensagens.
+export const AI_NAME = 'Clã Sanguis Noctis';
+export const AI_LEADER = 'Vladren Noctis';
+export const AI_LEADER_TITLE = 'Soberano da Noite Eterna';
 
 export const TERRITORIES = Object.freeze([
   { id: 'vale', name: 'Vale da Lua', emoji: '🌕' },
@@ -31,7 +35,7 @@ export const TERRITORIES = Object.freeze([
 
 export const WAR = Object.freeze({
   maxDefense: 100,
-  aiStartDefense: 60, // territórios que começam com a Alcateia Sombria
+  aiStartDefense: 60, // territórios que começam com o Clã Sanguis Noctis
   freeStartDefense: 40, // territórios livres no início da semana
   captureDefense: 35, // defesa de um território recém-conquistado
   actionCooldown: 20 * 60_000, // um ataque ou reforço por jogador a cada 20 min
@@ -40,7 +44,7 @@ export const WAR = Object.freeze({
   // Prêmio semanal em WoK coin para cada membro que participou, por colocação.
   prizes: Object.freeze([300, 150, 75]),
   prizeMembers: 10, // no máximo 10 membros premiados por alcateia
-  // A Alcateia Sombria ataca nestes horários de Brasília, todos os dias.
+  // O Clã Sanguis Noctis ataca nestes horários de Brasília, todos os dias.
   aiHours: Object.freeze([9, 12, 15, 18, 21]),
   aiDifficulty: 0.7, // força em relação à média dos jogadores: fácil, mas nem tanto
   aiSmartChance: 0.65, // chance de escolher o alvo mais fraco do líder
@@ -71,7 +75,7 @@ export function weekBounds(weekId) {
 }
 
 function freshTerritories() {
-  // A Alcateia Sombria começa com três territórios alternados; o resto fica livre.
+  // O Clã Sanguis Noctis começa com três territórios alternados; o resto fica livre.
   return Object.fromEntries(TERRITORIES.map((territory, index) => {
     const ai = index % 2 === 1;
     return [territory.id, { owner: ai ? AI_KEY : null, defense: ai ? WAR.aiStartDefense : WAR.freeStartDefense }];
@@ -231,7 +235,7 @@ export function reinforceTerritory(game, player, target, { now, rng }) {
   return { type: 'war', view: 'defend', territory, amount: effective, before, after: state.defense, clan: clan.name, points, total: score.points, player: player.name, ally: allied ? ally.name : null };
 }
 
-/** Placar da semana: clãs que pontuaram e a Alcateia Sombria. */
+/** Placar da semana: clãs que pontuaram e o Clã Sanguis Noctis. */
 export function ranking(game, war) {
   const entries = Object.entries(war.scores)
     .filter(([key, score]) => Object.hasOwn(game.clans, key) && score.points > 0)
@@ -246,7 +250,7 @@ function pushOutbox(war, event) {
   if (war.outbox.length > WAR.outboxSize) war.outbox.splice(0, war.outbox.length - WAR.outboxSize);
 }
 
-// A Alcateia Sombria se alimenta da floresta doente: com a Floresta Viva do grupo saudável ela perde força; com a
+// O Clã Sanguis Noctis se alimenta da floresta doente: com a Floresta Viva do grupo saudável ele perde força; com a
 // floresta em crise, ganha. Sem floresta no chat, força normal. A saúde vem do adaptador SQLite (game.universalForest),
 // só para leitura.
 export function forestFactor(health) {
@@ -257,8 +261,8 @@ export function forestFactor(health) {
   return { factor: 1.25, level: 'furiosa' };
 }
 
-// Força da Alcateia Sombria: acompanha a média dos jogadores que estão em
-// alcateias, com desconto. Assim ela incomoda qualquer grupo sem atropelar.
+// Força do Clã Sanguis Noctis: acompanha a média dos jogadores que estão em
+// alcateias, com desconto. Assim ele incomoda qualquer grupo sem atropelar.
 function aiPower(game, rng) {
   const fighters = Object.values(game.players).filter(player => !player.banned && clanOf(game, player));
   const average = fighters.length
@@ -304,7 +308,7 @@ function aiTurn(game, war, at, rng) {
   return event;
 }
 
-// Horários de ataque da Alcateia Sombria no intervalo (from, to].
+// Horários de ataque do Clã Sanguis Noctis no intervalo (from, to].
 function aiSlots(from, to) {
   const slots = [];
   const firstDay = Math.floor((from + BRT_OFFSET) / DAY), lastDay = Math.floor((to + BRT_OFFSET) / DAY);
@@ -354,7 +358,7 @@ function closeWeek(game, war, now) {
 
 /**
  * Põe a guerra em dia: fecha a semana vencida e executa os ataques da
- * Alcateia Sombria que já deveriam ter acontecido. Pode ser chamada a qualquer
+ * Clã Sanguis Noctis que já deveriam ter acontecido. Pode ser chamada a qualquer
  * momento; chamar de novo no mesmo instante não muda nada.
  */
 export function advanceWar(game, now, rng = Math.random) {

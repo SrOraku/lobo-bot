@@ -1,5 +1,5 @@
 'use strict';
-// Jogador-fantasma do bot (Grim): alvo padrão do !atacar, incursões de 5 em 5 minutos,
+// Vladren Noctis (NPC antagonista do bot, antes Grim): alvo padrão do !atacar, incursões de 5 em 5 minutos,
 // fora dos rankings e visível em !perfil <nick>. Roda numa cópia temporária, com banco próprio.
 process.env.LOBO_NO_ARENA_SWEEPER = '1';
 const test = require('node:test');
@@ -47,13 +47,15 @@ function install(t) {
   return { ...mods, sock, sent, inChat, msg, ctx, text, player, active, resetCooldowns, clear: () => { sent.length = 0; } };
 }
 
-test('o fantasma tem nick curto e criativo e não é uma pessoa real', t => {
+test('Vladren Noctis tem nome e título próprios, mantém os apelidos antigos e não é uma pessoa real', t => {
   const f = install(t), { identity } = f;
-  assert.equal(identity.NICK, 'Grim');
-  assert.ok(identity.NICK.length <= 5);
+  assert.equal(identity.NICK, 'Vladren Noctis');
+  assert.equal(identity.TITLE, '🦇 Soberano da Noite Eterna');
+  assert.equal(identity.CLAN, 'Clã Sanguis Noctis');
+  assert.ok(identity.NICK.length <= 20, 'o nome precisa caber nos cards de 26 colunas');
   assert.ok(/^9{14}@s\.whatsapp\.net$/.test(identity.JID), 'código +999 não existe: nunca colide com uma pessoa');
-  for (const alias of ['grim', 'GRIM', 'Lob', 'fantasma', 'Lobo Fantasma', 'Fenrir', 'sombra']) assert.equal(identity.matchNick(alias), true, alias);
-  for (const other of ['lobo', 'ana', '', 'grimaldo']) assert.equal(identity.matchNick(other), false, other);
+  for (const alias of ['vladren', 'Vladren Noctis', 'VLADREN', 'grim', 'GRIM', 'Lob', 'fantasma', 'Lobo Fantasma', 'Fenrir', 'sombra']) assert.equal(identity.matchNick(alias), true, alias);
+  for (const other of ['lobo', 'ana', '', 'grimaldo', 'vladrenzinho', 'noctis']) assert.equal(identity.matchNick(other), false, other);
   assert.equal(identity.isGhost(identity.JID), true);
   assert.equal(identity.isGhost(identity.JID.replace('@', ':3@')), true);
   assert.equal(identity.isGhost(ANA), false);
@@ -65,7 +67,7 @@ test('!atacar sem marcar ninguém ataca o fantasma', async t => {
   await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA)));
   const text = f.text();
   assert.match(text, /BATALHA INICIADA/);
-  assert.match(text, /👻 Grim/);
+  assert.match(text, /🦇 Vladren Noctis/);
   assert.match(text, /RESULTADO DA BATALHA/);
   assert.doesNotMatch(text, /Marque seu oponente/);
   // o fantasma nunca é marcado como se fosse uma conta de WhatsApp
@@ -73,18 +75,21 @@ test('!atacar sem marcar ninguém ataca o fantasma', async t => {
   const log = f.inChat(CHAT, () => f.db.db.prepare('SELECT attacker,defender FROM battle_log').all());
   assert.deepEqual(log, [{ attacker: ANA, defender: f.identity.JID }]);
   const ghost = f.inChat(CHAT, () => f.db.getUser(f.identity.JID));
-  assert.equal(ghost.name, 'Grim');
+  assert.equal(ghost.name, 'Vladren Noctis');
   assert.equal(ghost.rank, f.identity.TITLE);
 });
 
-test('!atacar com texto que não é ninguém continua pedindo o oponente, e "grim" chama o fantasma', async t => {
+test('!atacar com texto que não é ninguém continua pedindo o oponente, e "grim" e "vladren" chamam o vampiro', async t => {
   const f = install(t);
   f.player(ANA, 'Ana');
   await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA, ['fulano'])));
   assert.match(f.text(), /Marque seu oponente/);
-  assert.match(f.text(), /Grim/);
+  assert.match(f.text(), /vampiro\* \*Vladren Noctis|vampiro_ \*Vladren Noctis/);
   f.clear();
   await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA, ['grim'])));
+  assert.match(f.text(), /RESULTADO DA BATALHA/);
+  f.clear(); f.resetCooldowns();
+  await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA, ['vladren'])));
   assert.match(f.text(), /RESULTADO DA BATALHA/);
 });
 
@@ -99,7 +104,7 @@ test('quem marca outra pessoa continua duelando com ela (o fantasma é só o pad
   assert.equal(f.inChat(CHAT, () => f.db.getUser(f.identity.JID)), undefined, 'sem uso, o fantasma nem precisa existir');
 });
 
-test('vencer Grim paga o prêmio pequeno; perder ao atacá-lo desconta no máximo 50 moedas', async t => {
+test('vencer Vladren paga o prêmio pequeno; perder ao atacá-lo desconta no máximo 50 moedas', async t => {
   const f = install(t);
   f.player(ANA, 'Ana', { gold: 1000 });
   f.inChat(CHAT, () => { f.ghost.ensure(); f.db.updateWolvesAlive(f.identity.JID, 1); });
@@ -113,7 +118,7 @@ test('vencer Grim paga o prêmio pequeno; perder ao atacá-lo desconta no máxim
   f.inChat(CHAT, () => { f.db.updateWolvesAlive(f.identity.JID, 100); f.db.updateWolvesAlive(ANA, 1); });
   const before = f.inChat(CHAT, () => f.db.getUser(ANA).gold);
   await f.inChat(CHAT, () => f.wolf.atacar(f.sock, f.ctx(ANA)));
-  assert.match(f.text(), /Defesa vitoriosa de 👻 Grim/);
+  assert.match(f.text(), /Defesa vitoriosa de 🦇 Vladren Noctis/);
   assert.equal(f.inChat(CHAT, () => f.db.getUser(ANA).gold), before - 50);
   const loss = f.inChat(CHAT, () => f.db.db.prepare('SELECT amount FROM gold_transactions WHERE from_jid=?').all(ANA));
   assert.deepEqual(loss, [{ amount: 50 }]);
@@ -152,16 +157,19 @@ test('o fantasma não aparece nos rankings normais, mas aparece em !perfil nick'
     await f.stats.rankGeral(f.sock, f.ctx(ANA));
     await f.gold.rankGold(f.sock, f.ctx(ANA));
   });
-  assert.doesNotMatch(f.text(), /Grim/);
+  assert.doesNotMatch(f.text(), /Grim|Vladren/);
   assert.match(f.text(), /Ana/);
 
-  for (const nick of ['grim', 'GRIM', 'Lob', 'fantasma']) {
+  for (const nick of ['vladren', 'Vladren Noctis', 'grim', 'GRIM', 'Lob', 'fantasma']) {
     f.clear();
     await f.inChat(CHAT, () => f.stats.perfil(f.sock, f.ctx(ANA, [nick])));
     const card = f.text();
-    assert.match(card, /FICHA DO FANTASMA/, nick);
-    assert.match(card, /Grim/);
+    assert.match(card, /FICHA DE VLADREN/, nick);
+    assert.match(card, /Vladren Noctis/);
+    assert.match(card, /Soberano da Noite Eterna/);
+    assert.match(card, /NPC antagonista autônomo, líder do Clã Sanguis Noctis/);
     assert.match(card, /fora dos rankings/);
+    assert.doesNotMatch(card, /Grim|👻|Lobo Fantasma/);
     assert.deepEqual(f.sent[0].content.mentions || [], [], 'sem marcação falsa');
   }
 });
@@ -193,8 +201,8 @@ test('incursão: o fantasma ataca alguém ativo, com um único aviso no grupo', 
   const result = await f.ghost.raid(f.sock, CHAT, { now: 1_000_000 });
   assert.deepEqual(result, { ok: true, target: ANA });
   assert.equal(f.sent.length, 1, 'só o resultado: sem aviso de início nem erros');
-  assert.match(f.text(), /INCURSÃO DO FANTASMA/);
-  assert.match(f.text(), /👻 Grim/);
+  assert.match(f.text(), /INCURSÃO DE VLADREN/);
+  assert.match(f.text(), /🦇 Vladren Noctis/);
   assert.deepEqual(f.sent[0].content.mentions, [ANA]);
   assert.equal(f.sent[0].options?.quoted, undefined, 'nada de citar mensagem inexistente');
   const log = f.inChat(CHAT, () => f.db.db.prepare('SELECT attacker,defender FROM battle_log').all());
@@ -227,7 +235,7 @@ test('incursão respeita escudo, grupo desligado e falta de alvo', async t => {
   assert.equal((await f.ghost.raid(f.sock, CHAT, { now: 5_000_000 })).ok, true);
 });
 
-test('perder ao defender uma incursão de Grim desconta 5% do saldo neste grupo', async t => {
+test('perder ao defender uma incursão de Vladren desconta 5% do saldo neste grupo', async t => {
   const f = install(t);
   f.player(ANA, 'Ana', { gold: 801, wolves: f.ghost.MIN_TARGET_WOLVES });
   f.player(ANA, 'Ana', { gold: 100, chat: OTHER_CHAT });
@@ -269,7 +277,7 @@ test('em duelos PvP quem perde como atacante ou defensor paga metade do prêmio 
   }
 });
 
-test('derrotas contra Grim respeitam carteira vazia e escudo econômico ativo', async t => {
+test('derrotas contra Vladren respeitam carteira vazia e escudo econômico ativo', async t => {
   const f = install(t);
   f.active(ANA);
   for (const gold of [0, 400]) {
@@ -308,20 +316,24 @@ test('!fantasma mostra o status e só admin liga/desliga as incursões', async t
   assert.equal(f.registry.registry.get('fantasma').category, 'lobo');
 
   await f.inChat(CHAT, () => f.command.fantasma(f.sock, f.ctx(ANA)));
-  assert.match(f.text(), /O FANTASMA DO BOT/);
+  assert.match(f.text(), /VLADREN NOCTIS/);
+  assert.match(f.text(), /Soberano da Noite Eterna/);
+  assert.match(f.text(), /líder do Clã Sanguis Noctis/);
+  assert.doesNotMatch(f.text(), /Grim|👻|FANTASMA DO BOT/);
   assert.match(f.text(), /!atacar/);
+  for (const alias of ['grim', 'vladren']) assert.equal(f.registry.registry.get(alias)?.name, 'fantasma', 'apelidos do comando: ' + alias);
   f.clear();
   await f.inChat(CHAT, () => f.command.fantasma(f.sock, f.ctx(ANA, ['off'])));
   assert.match(f.text(), /Só administradores/);
   assert.equal(f.inChat(CHAT, () => f.ghost.isEnabled(CHAT)), true);
   f.clear();
   await f.inChat(CHAT, () => f.command.fantasma(f.sock, f.ctx(ANA, ['off'], { senderLevel: 1 })));
-  assert.match(f.text(), /foi dormir/);
+  assert.match(f.text(), /Vladren Noctis voltou ao seu descanso/);
   assert.equal(f.inChat(CHAT, () => f.ghost.isEnabled(CHAT)), false);
   assert.equal(f.inChat(OTHER_CHAT, () => f.ghost.isEnabled(OTHER_CHAT)), true, 'só este grupo foi desligado');
   f.clear();
   await f.inChat(CHAT, () => f.command.fantasma(f.sock, f.ctx(ANA, ['ligar'], { senderLevel: 1 })));
-  assert.match(f.text(), /acordou/);
+  assert.match(f.text(), /Vladren Noctis despertou/);
   assert.equal(f.inChat(CHAT, () => f.ghost.isEnabled(CHAT)), true);
 });
 
@@ -348,4 +360,88 @@ test('o ataque automático é de 5 em 5 minutos', t => {
   assert.match(source, /unref/);
   assert.match(source, /LOBO_NO_ARENA_SWEEPER/);
   void f;
+});
+
+// ── Reformulação vampírica: Grim → Vladren Noctis ──
+test('fantasma criado antes da reformulação é renomeado sem perder nada, grupo a grupo', async t => {
+  const f = install(t);
+  const { JID, LEGACY, NICK, TITLE } = f.identity;
+  const legacyRow = chat => f.inChat(chat, () => {
+    f.db.upsertUser(JID, LEGACY.nick);
+    f.db.db.prepare('UPDATE users SET xp=?,level=?,rank=?,gold=?,battles=?,wins=?,losses=? WHERE jid=?').run(777777, 70, LEGACY.title, 1234, 40, 25, 15, JID);
+    f.db.upsertStrategy(JID, 50, 25, 25);
+    f.db.updateWolvesAlive(JID, 63);
+    f.db.upsertUser(ANA, 'Ana');
+  });
+  legacyRow(CHAT);
+  const before = f.inChat(CHAT, () => ({ user: { ...f.db.getUser(JID) }, strategy: { ...f.db.getStrategy(JID) } }));
+  assert.equal(before.user.name, 'Grim');
+
+  f.inChat(CHAT, () => f.ghost.prepare());
+  const after = f.inChat(CHAT, () => ({ user: { ...f.db.getUser(JID) }, strategy: { ...f.db.getStrategy(JID) } }));
+  assert.equal(after.user.name, NICK);
+  assert.equal(after.user.rank, TITLE);
+  // Só nome e título mudam: XP, nível, saldo, histórico de batalhas e estratégia ficam exatamente como estavam.
+  const { name: _n, rank: _r, ...restBefore } = before.user;
+  const { name: _n2, rank: _r2, ...restAfter } = after.user;
+  assert.deepEqual(restAfter, restBefore);
+  assert.deepEqual(after.strategy, before.strategy);
+
+  f.inChat(CHAT, () => f.ghost.prepare());
+  assert.deepEqual(f.inChat(CHAT, () => ({ ...f.db.getUser(JID) })), after.user, 'rodar de novo não muda mais nada');
+
+  // Outro grupo ainda com a linha antiga continua intacto até o fantasma ser usado lá (isolamento por grupo).
+  legacyRow(OTHER_CHAT);
+  assert.equal(f.inChat(OTHER_CHAT, () => f.db.getUser(JID).name), 'Grim');
+  assert.equal(f.inChat(CHAT, () => f.db.getUser(JID).name), NICK);
+  f.inChat(OTHER_CHAT, () => f.ghost.prepare());
+  assert.equal(f.inChat(OTHER_CHAT, () => f.db.getUser(JID).name), NICK);
+});
+
+test('renomear o fantasma não mexe em jogador humano chamado Grim nem em título personalizado', async t => {
+  const f = install(t);
+  const { JID, LEGACY, NICK } = f.identity;
+  f.inChat(CHAT, () => {
+    f.db.upsertUser(BETO, 'Grim');
+    f.db.upsertUser(JID, LEGACY.nick);
+    f.db.db.prepare('UPDATE users SET rank=? WHERE jid=?').run('Rank personalizado', JID);
+    f.ghost.prepare();
+  });
+  assert.equal(f.inChat(CHAT, () => f.db.getUser(BETO).name), 'Grim', 'quem se chama Grim continua Grim');
+  assert.equal(f.inChat(CHAT, () => f.db.getUser(JID).name), NICK);
+  assert.equal(f.inChat(CHAT, () => f.db.getUser(JID).rank), 'Rank personalizado', 'título que não é o antigo não é sobrescrito');
+  const found = f.inChat(CHAT, () => f.ghost.findByNick('Grim'));
+  assert.equal(found, JID, 'o apelido antigo continua levando ao fantasma, como antes');
+});
+
+test('o nome do líder e do clã é o mesmo no fantasma e na guerra, e a chave interna não mudou', async t => {
+  const f = install(t);
+  const war = await import('../addons/alcateia/src/game/war.js');
+  assert.equal(war.AI_NAME, f.identity.CLAN);
+  assert.equal(war.AI_LEADER, f.identity.NICK);
+  assert.equal(war.AI_LEADER_TITLE, f.identity.TITLE_TEXT);
+  assert.equal(war.AI_KEY, '@sombra', 'identificador interno do estado do jogo: não pode mudar');
+  assert.equal(f.identity.JID, '99999999999999@s.whatsapp.net', 'identificador interno do personagem: não pode mudar');
+});
+
+test('nenhum texto do bot ainda chama o fantasma de Grim nem o clã de Alcateia Sombria', () => {
+  const root = path.resolve(__dirname, '..');
+  const files = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) { if (entry.name !== 'assets' && entry.name !== 'node_modules') walk(file); }
+      else if (/\.(js|mjs|txt)$/.test(entry.name)) files.push(file);
+    }
+  };
+  for (const dir of ['src', 'addons/alcateia/src', 'plugins']) walk(path.join(root, dir));
+  const left = [];
+  for (const file of files) {
+    if (file.endsWith(path.join('wolves', 'ghost-identity.js'))) continue; // guarda o nome antigo de propósito (LEGACY)
+    fs.readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+      const code = line.replace(/(^|\s)\/\/.*$/, '$1'); // comentários podem citar o nome antigo
+      if (/Alcateia Sombria|\bGrim\b|Lobo Fantasma|FANTASMA DO BOT/.test(code)) left.push(path.relative(root, file) + ':' + (index + 1));
+    });
+  }
+  assert.deepEqual(left, []);
 });

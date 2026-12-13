@@ -154,7 +154,7 @@ O ranking de clãs considera, nesta ordem: mais vitórias, mais WOK Coins acumul
 
 ## Guerra de Alcateias
 
-As alcateias (clãs) de um mesmo grupo disputam sete territórios durante a semana. Há sempre uma adversária a mais: a **Alcateia Sombria**, controlada pelo bot, que ataca todos os dias. Cada grupo tem a sua própria guerra.
+As alcateias (clãs) de um mesmo grupo disputam sete territórios durante a semana. Há sempre um adversário a mais: o **Clã Sanguis Noctis**, uma linhagem vampírica ancestral liderada por **Vladren Noctis**, o Soberano da Noite Eterna. Ele é controlado pelo bot e ataca todos os dias. Cada grupo tem a sua própria guerra.
 
 ```text
 !guerra                 mapa, placar e tempo restante
@@ -165,7 +165,7 @@ As alcateias (clãs) de um mesmo grupo disputam sete territórios durante a sema
 !guerra avisos on/off   liga ou desliga os avisos no grupo (administradores)
 ```
 
-**Territórios.** Vale da Lua, Floresta Negra, Pico do Uivo, Ruínas Antigas, Pântano Sombrio, Caverna de Cristal e Colina dos Ancestrais. No começo da semana, três pertencem à Alcateia Sombria (defesa 60) e quatro estão livres (defesa 40). A defesa vai de 0 a 100.
+**Territórios.** Vale da Lua, Floresta Negra, Pico do Uivo, Ruínas Antigas, Pântano Sombrio, Caverna de Cristal e Colina dos Ancestrais. No começo da semana, três pertencem ao Clã Sanguis Noctis (defesa 60) e quatro estão livres (defesa 40). A defesa vai de 0 a 100.
 
 **Ações.** É preciso estar em uma alcateia (`!clan criar Nome` ou `!clan entrar Nome`). Cada jogador faz uma ação de guerra a cada 20 minutos, à escolha:
 
@@ -176,9 +176,9 @@ Boosts ativos da loja contam. A guerra não usa HP nem o tempo de espera das bat
 
 **Pontos.** Dano causado vale ponto a ponto; cada conquista dá +50; reforçar rende metade do valor reforçado; cada território mantido no fechamento da semana dá +30.
 
-**Alcateia Sombria.** Ataca às 9h, 12h, 15h, 18h e 21h (horário de Brasília). A força dela é 70% da força média dos jogadores que estão em alcateias — fácil, mas nem tanto: um grupo que joga um pouco vence, um grupo parado perde território. Em 65% das vezes ela mira o território mais fraco de quem lidera o placar. Os territórios dela recuperam 6 de defesa por turno, até 70. Ela só começa a atacar depois que alguém do grupo faz uma ação de guerra, e para se ninguém jogar por 7 dias.
+**Clã Sanguis Noctis.** Ataca às 9h, 12h, 15h, 18h e 21h (horário de Brasília). A força dele é 70% da força média dos jogadores que estão em alcateias — fácil, mas nem tanto: um grupo que joga um pouco vence, um grupo parado perde território. Em 65% das vezes ele mira o território mais fraco de quem lidera o placar. Os territórios dele recuperam 6 de defesa por turno, até 70. Ele só começa a atacar depois que alguém do grupo faz uma ação de guerra, e para se ninguém jogar por 7 dias.
 
-**Avisos no grupo.** Quando a Alcateia Sombria ataca ou toma um território de jogadores, o bot avisa o grupo; ataques a territórios livres são silenciosos. O fechamento da semana também é anunciado. Administradores podem desligar com `!guerra avisos off`; a guerra continua normalmente. Grupos com o bot pausado não recebem avisos.
+**Avisos no grupo.** Quando o Clã Sanguis Noctis ataca ou toma um território de jogadores, o bot avisa o grupo; ataques a territórios livres são silenciosos. O fechamento da semana também é anunciado. Administradores podem desligar com `!guerra avisos off`; a guerra continua normalmente. Grupos com o bot pausado não recebem avisos.
 
 **Fechamento e prêmio.** Toda segunda-feira, 00h de Brasília, o placar fecha, o prêmio é pago e o mapa recomeça. As três alcateias de jogadores mais bem colocadas recebem WoK coin **para cada membro que fez ao menos uma ação na semana**, até 10 membros por alcateia:
 
@@ -188,7 +188,7 @@ Boosts ativos da loja contam. A guerra não usa HP nem o tempo de espera das bat
 | 2º | 150 WoK coin |
 | 3º | 75 WoK coin |
 
-A Alcateia Sombria aparece na classificação, mas não ocupa vaga de prêmio. Quem saiu da alcateia ou está banido do jogo não recebe. O perfil do clã guarda os títulos, pódios e conquistas de todas as semanas.
+O Clã Sanguis Noctis aparece na classificação, mas não ocupa vaga de prêmio. Quem saiu da alcateia ou está banido do jogo não recebe. O perfil do clã guarda os títulos, pódios e conquistas de todas as semanas.
 
 ## Evento lunar
 
