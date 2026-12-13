@@ -69,7 +69,10 @@ function register(def) {
 }
 
 // Executar comando pelo nome
-async function executeCommand(commandName, sock, ctx) {
+// chained: comando disparado por outro já aceito (ex.: !confirmar do concierge). Só pula o anti-flood de
+// 1,5 s entre comandos, que barraria o segundo em silêncio; permissão, ativações e LOBO SECURITY seguem iguais.
+// Não há caminho de mensagem que ligue essa opção: só o código do bot passa o quarto argumento.
+async function executeCommand(commandName, sock, ctx, { chained = false } = {}) {
   const pluginCommands = require('./pluginLoader').getPluginCommands();
   const resolved = require('../commands/shortcuts').resolveInput(commandName,ctx.args,name=>registry.has(name)||!!pluginCommands[name], [...new Set([...registry.values()].map(cmd=>cmd.name).concat(Object.keys(pluginCommands)))]);
   commandName = resolved.command;
@@ -94,7 +97,7 @@ async function executeCommand(commandName, sock, ctx) {
   }
 
   // Rate limit
-  const rl = checkRateLimit(ctx.sender);
+  const rl = chained ? { allowed: true } : checkRateLimit(ctx.sender);
   if (!rl.allowed) {
     if (rl.reason === 'flood') {
       return sock.sendMessage(ctx.jid, {
@@ -164,12 +167,12 @@ function getByCategory(category) {
 }
 
 const economicQueue = new (require('./keyed-queue').KeyedQueue)();
-function execute(commandName,sock,ctx) {
+function execute(commandName,sock,ctx,options={}) {
   const plugins=require('./pluginLoader').getPluginCommands();
   const resolved=require('../commands/shortcuts').resolveInput(commandName,ctx.args,name=>registry.has(name)||!!plugins[name],[...new Set([...registry.values()].map(c=>c.name).concat(Object.keys(plugins)))]);
   const canonical=registry.get(resolved.command)?.name || resolved.command;
   const critical=new Set(['enviargold','comprar','daily','atacar','curarlobos','resetarlobos','mudar','titulo']);
-  const run=()=>executeCommand(resolved.command,sock,{...ctx,args:resolved.args});
+  const run=()=>executeCommand(resolved.command,sock,{...ctx,args:resolved.args},{chained:options.chained===true});
   return (critical.has(canonical) || registry.get(resolved.command)?.concurrency==='chat') ? economicQueue.run(ctx.jid,run) : run();
 }
 

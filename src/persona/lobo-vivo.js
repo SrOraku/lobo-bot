@@ -5,6 +5,7 @@
 //  • responde quando é marcado, quando respondem uma mensagem dele ou quando alguém começa com "lobo, ...";
 //  • conversa (!conversar), conta piadas, histórias e curiosidades, consola, comemora e dá bom dia/boa tarde/boa noite;
 //  • guia de comandos: "lobo, como faço uma figurinha?" mostra os comandos certos do próprio bot (nunca executa nada);
+//  • ações (Fase H): "lobo, fecha o grupo" vira proposta; só roda com !confirmar de quem pediu (concierge-acoes.js);
 //  • de vez em quando fala sozinho (curiosidade, pergunta pro grupo, sugestão de brincadeira) e reage a figurinhas.
 //
 // Limites (pedidos na especificação): desligado por padrão, liga pela central de ativações (!lobovivo on); frequência
@@ -75,7 +76,7 @@ function createStore(db, { now = Date.now } = {}) {
 
 // ── motor ──
 function createLoboVivo({ store, enabled, nickname = () => null, commandExists = () => true, commands = () => [], now = Date.now, random = Math.random,
-  prefix = () => '!', timeZone = 'America/Sao_Paulo', resting = () => false } = {}) {
+  prefix = () => '!', timeZone = 'America/Sao_Paulo', resting = () => false, actions = null } = {}) {
   const chats = new Map();      // estado em RAM por grupo: janelas de frequência e memória de conversa
   const pick = list => list[Math.floor(random() * list.length) % list.length];
   const state = chat => {
@@ -247,6 +248,9 @@ function createLoboVivo({ store, enabled, nickname = () => null, commandExists =
         if (mem.recent.length && now() - mem.recent[mem.recent.length - 1] < USER_COOLDOWN_MS) return false;
         if (mem.recent.length >= USER_PER_5MIN || within(chat.addressed, 10 * MINUTE) >= LIMITS.addressedPer10Min[i]) return false;
         mem.recent.push(now()); chat.addressed.push(now());
+        // Fase H: "lobo, fecha o grupo" vira proposta com confirmação (só admins; ver concierge-acoes.js).
+        const proposal = actions ? await actions().propose(sock, { jid, sender: me, msg, text: stripCall(body) }) : null;
+        if (proposal) { store.count(jid, 'talks'); await send(proposal); return true; }
         const canTease = settings.zoeira && mode.tease && !store.optedOut(jid, key);
         const { text } = converse({ chat: jid, key, pushName, text: stripCall(body), settings, groupName, canTease });
         store.count(jid, 'talks');
@@ -352,6 +356,7 @@ function loboVivo() {
     commands: () => [...new Set(registry().values())],
     nickname: (chat, key) => require('./comunidade').celebrationStore().nickname(chat, key),
     prefix: () => require('../config').get('PREFIX') || '!',
+    actions: () => require('./concierge-acoes').concierge(),
   });
   shared.store = store;
   return shared;
@@ -361,7 +366,7 @@ function loboVivo() {
 const ON = new Set(['on', 'ligar', 'ativar', 'liga', 'sim', '1']);
 const OFF = new Set(['off', 'desligar', 'desativar', 'desliga', 'nao', '0']);
 function createCommands({ lobo = loboVivo, resolveActor = (...a) => require('../activations/access').resolveActor(...a),
-  manager = () => require('../activations/manager').manager, now = Date.now } = {}) {
+  manager = () => require('../activations/manager').manager, now = Date.now, actions = () => require('./concierge-acoes').concierge() } = {}) {
   const { card, command } = require('../ui/text');
   const { LEVELS } = require('../middlewares/permissions');
   const reply = (sock, ctx, text) => sock.sendMessage(ctx.jid, { text }, { quoted: ctx.msg });
@@ -434,6 +439,8 @@ function createCommands({ lobo = loboVivo, resolveActor = (...a) => require('../
   async function conversar(sock, ctx) {
     const engine = lobo(), text = (ctx.args || []).join(' ').trim(), s = engine.store.get(ctx.jid);
     if (!text) return reply(sock, ctx, `💬 Fala comigo! Ex.: ${command(pre(ctx) + 'conversar me conta uma piada')} ou ${command(pre(ctx) + 'conversar como faço uma figurinha?')}`);
+    const proposal = actions ? await actions().propose(sock, { jid: ctx.jid, sender: ctx.sender, msg: ctx.msg, text }) : null;
+    if (proposal) return reply(sock, ctx, proposal);
     const key = memberKey(ctx, engine), mode = MODES[s.mode];
     const canTease = s.zoeira && mode.tease && !engine.store.optedOut(ctx.jid, key);
     const answer = engine.converse({ chat: ctx.jid, key, pushName: ctx.pushName, text, settings: s, groupName: ctx.groupName, canTease });

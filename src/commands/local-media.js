@@ -6,7 +6,22 @@ const {metadataFor}=require('../media/sticker-tools');
 const {inspect}=require('../activations/message-rules');
 const R=require('../core/response');
 const backgroundQueue=new (require('../core/keyed-queue').KeyedQueue)({maxKeys:1,maxPending:2});
-const FILTERS=Object.freeze({estourado:'volume=4,alimiter=limit=0.95',esquilo:'asetrate=48000*1.5,aresample=48000',grave:'asetrate=48000*0.75,aresample=48000',lento:'atempo=0.75'});
+// Filtros fixos (nunca texto livre do usuário no FFmpeg). Fase H: rápido, limpeza de ruído e velocidade de 0,5x a 2x.
+// A limpeza corta graves e agudos fora da voz e aplica o redutor de ruído por FFT (afftdn): num trecho só de ruído
+// branco o volume médio caiu de -30,8 dB para -46,4 dB no teste local; não faz milagre com vento ou música alta.
+const FILTERS=Object.freeze({estourado:'volume=4,alimiter=limit=0.95',esquilo:'asetrate=48000*1.5,aresample=48000',grave:'asetrate=48000*0.75,aresample=48000',lento:'atempo=0.75',rapido:'atempo=1.5',limpar:'highpass=f=80,lowpass=f=7600,afftdn=nf=-25'});
+const FILTER_ALIASES=Object.freeze({acelerado:'rapido',limpo:'limpar',semruido:'limpar',ruido:'limpar',limparruido:'limpar',limpeza:'limpar'});
+const fold=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+function audioFilter(args=[]){
+ const word=fold(args[0]),name=FILTER_ALIASES[word]||word;
+ if(Object.hasOwn(FILTERS,name))return FILTERS[name];
+ if(['velocidade','vel','speed'].includes(name)){
+  const value=Number(fold(args[1]).replace(',','.').replace(/x$/,''));
+  if(Number.isFinite(value)&&value>=0.5&&value<=2)return 'atempo='+(Math.round(value*100)/100);
+ }
+ return null;
+}
+const EFFECT_USAGE='Use !efeito estourado, esquilo, grave, lento, rapido, limpar ou velocidade 0.5 a 2 (ex.: !efeito velocidade 1.25) respondendo a um áudio.';
 function source(ctx){const direct=inspect(ctx.msg.message).message;const values=Object.values(direct);const context=(values.find(v=>v?.contextInfo?.quotedMessage)||values.find(v=>v?.contextInfo))?.contextInfo;return {message:inspect(context?.quotedMessage||direct).message,context,quoted:!!context?.quotedMessage};}
 function mediaNode(ctx,kind){return source(ctx).message[kind+'Message']||inspect(ctx.msg.message).message[kind+'Message'];}
 async function receive(ctx,kind){const node=mediaNode(ctx,kind);if(!node)throw Error('Responda à mídia compatível com este comando.');if(Number(node.fileLength)>16*1024*1024)throw Error('Limite de mídia: 16 MB.');const {downloadContentFromMessage}=await import('@whiskeysockets/baileys');const stream=await downloadContentFromMessage(node,kind);let size=0;const chunks=[];try{for await(const chunk of stream){size+=chunk.length;if(size>16*1024*1024)throw Error('Limite de mídia: 16 MB.');chunks.push(chunk);}}finally{stream.destroy();}return Buffer.concat(chunks);}
@@ -25,7 +40,7 @@ function createLocalMedia({read=receive,remove=createBackgroundRemover(),log=ent
  return name=>async(sock,ctx)=>{let directory,stage='prepare';const react=async text=>{let timer;if(ctx.msg?.key?.id)try{await Promise.race([sock.sendMessage(ctx.jid,{react:{text,key:ctx.msg.key}}),new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);}catch{/* Optional reaction. */}finally{clearTimeout(timer);}};
  try{
   const sharp=require('sharp');const s=source(ctx);
-  if(name==='efeito'&&!Object.hasOwn(FILTERS,ctx.args[0]))throw Error('Use !efeito estourado, esquilo, grave ou lento respondendo a um áudio.');
+  if(name==='efeito'&&!audioFilter(ctx.args))throw Error(EFFECT_USAGE);
   // A opção do !sfundo é validada antes de baixar a mídia ou ocupar a fila.
   const prefix=require('../config').get('PREFIX')||'!';
   const backgroundMode=name==='sfundo'?parseMode(ctx.args||[],prefix):null;
@@ -54,7 +69,7 @@ function createLocalMedia({read=receive,remove=createBackgroundRemover(),log=ent
   }else{
    fs.writeFileSync(input,await read(ctx,name==='tomp3'?'video':'audio'));
    const ffmpeg=require('fluent-ffmpeg');ffmpeg.setFfmpegPath(require('@ffmpeg-installer/ffmpeg').path);
-   await new Promise((resolve,reject)=>{const job=ffmpeg(input).noVideo().duration(180);if(name==='efeito')job.audioFilters(FILTERS[ctx.args[0]]).audioCodec('libopus').format('ogg');else job.audioCodec('libmp3lame').format('mp3');const timer=setTimeout(()=>job.kill('SIGKILL'),60000);job.on('end',()=>{clearTimeout(timer);resolve();}).on('error',error=>{clearTimeout(timer);reject(error);}).save(output);});
+   await new Promise((resolve,reject)=>{const job=ffmpeg(input).noVideo().duration(180);if(name==='efeito')job.audioFilters(audioFilter(ctx.args)).audioCodec('libopus').format('ogg');else job.audioCodec('libmp3lame').format('mp3');const timer=setTimeout(()=>job.kill('SIGKILL'),60000);job.on('end',()=>{clearTimeout(timer);resolve();}).on('error',error=>{clearTimeout(timer);reject(error);}).save(output);});
    payloads=[{audio:fs.readFileSync(output),mimetype:name==='tomp3'?'audio/mpeg':'audio/ogg; codecs=opus',ptt:name==='efeito'}];
   }
   stage='send';for(const payload of payloads)await sock.sendMessage(ctx.jid,payload,{quoted:ctx.msg});await react('✅');return {ok:true};
@@ -67,5 +82,5 @@ function createLocalMedia({read=receive,remove=createBackgroundRemover(),log=ent
  finally{if(directory){for(const file of fs.readdirSync(directory))fs.unlinkSync(path.join(directory,file));fs.rmdirSync(directory);}}
  };}
 async function hidetag(sock,ctx){const text=ctx.args.join(' ').trim();if(!text)return sock.sendMessage(ctx.jid,{text:R.usage('!hidetag texto','!hidetag Aviso da matilha')},{quoted:ctx.msg});const {requireGroupAdmin}=require('../middlewares/permissions');return requireGroupAdmin(async()=>{const meta=await sock.groupMetadata(ctx.jid);return sock.sendMessage(ctx.jid,{text,mentions:meta.participants.map(p=>p.id)},{quoted:ctx.msg});})(sock,ctx);}
-function register(r,registry){for(const [name,category,description,usage]of [['sfundo','figurinhas','Remove o fundo com recorte de precisão: figurinha, PNG, contorno, retrato ou cor','!sfundo [sticker|png|contorno|blur|cor]'],['toimg','figurinhas','Figurinha para PNG','!toimg'],['tomp3','midia','Extrair MP3 de vídeo','!tomp3'],['qc','figurinhas','Citação em figurinha','!qc'],['efeito','midia','Efeitos locais de voz','!efeito estourado/esquilo/grave/lento']]){const old=registry.get(name);r({...old,name,category,description,usage,replace:!!old,handler:createLocalMedia()(name),cost:5,concurrency:'chat'});}r({name:'hidetag',category:'adm',description:'Aviso com menções ocultas',usage:'!hidetag texto',groupOnly:true,minLevel:1,adminOnly:true,handler:hidetag});}
-module.exports={createLocalMedia,register,quoteSVG,FILTERS,mediaNode};
+function register(r,registry){for(const [name,category,description,usage]of [['sfundo','figurinhas','Remove o fundo com recorte de precisão: figurinha, PNG, contorno, retrato ou cor','!sfundo [sticker|png|contorno|blur|cor]'],['toimg','figurinhas','Figurinha para PNG','!toimg'],['tomp3','midia','Extrair MP3 de vídeo','!tomp3'],['qc','figurinhas','Citação em figurinha','!qc'],['efeito','midia','Efeitos locais de voz: vozes, velocidade (0,5x a 2x) e limpeza de ruído','!efeito estourado/esquilo/grave/lento/rapido/limpar | velocidade 0.5-2']]){const old=registry.get(name);r({...old,name,category,description,usage,replace:!!old,handler:createLocalMedia()(name),cost:5,concurrency:'chat'});}r({name:'hidetag',category:'adm',description:'Aviso com menções ocultas',usage:'!hidetag texto',groupOnly:true,minLevel:1,adminOnly:true,handler:hidetag});}
+module.exports={createLocalMedia,register,quoteSVG,FILTERS,audioFilter,mediaNode};
