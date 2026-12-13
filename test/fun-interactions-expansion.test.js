@@ -274,7 +274,7 @@ const BOT = '5543000000000:9@s.whatsapp.net', BOT_LID = '99887766554433:9@lid';
 const MIN = 60_000;
 const FORBIDDEN = /\b(nazist|hitler|terror|estupr|racis|negro\b|judeu|macumb|deficiente|retardad|burr[oa]\b|idiota|imbecil|gord[oa]\b|feios?\b)/i;
 
-function fixture({ enabled = true, random = () => 0, commands = [] } = {}) {
+function fixture({ enabled = true, random = () => 0, commands = [], silenced = () => false } = {}) {
   const db = new Database(':memory:');
   db.exec(migration.up);
   db.exec("CREATE TABLE fun_members(chat_jid TEXT, member_key TEXT, status TEXT, admin_blocked INTEGER DEFAULT 0)");
@@ -284,7 +284,7 @@ function fixture({ enabled = true, random = () => 0, commands = [] } = {}) {
   const store = createStore(db, { now });
   const on = new Set(enabled ? [CHAT, OTHER] : []);
   let roll = random;
-  const lobo = createLoboVivo({ store, enabled: jid => on.has(jid), now, random: () => roll(), commandExists: name => ['forca', 'quiz', 'menu'].includes(name), commands: () => commands });
+  const lobo = createLoboVivo({ store, enabled: jid => on.has(jid), now, random: () => roll(), commandExists: name => ['forca', 'quiz', 'menu'].includes(name), commands: () => commands, silenced });
   lobo.store = store;
   const sent = [];
   const sock = { user: { id: BOT, lid: BOT_LID }, sendMessage: async (jid, content, options) => { sent.push({ jid, content, options }); return { key: { id: 'B' + sent.length, fromMe: true, remoteJid: jid } }; } };
@@ -441,6 +441,17 @@ test('bom dia: uma resposta por pessoa por período e teto por hora; Lobo Silenc
   assert.equal(await f.say('', { msgType: 'stickerMessage' }), false);
   assert.equal(await f.say('lobo, oi', { sender: BETO }), true, 'silencioso ainda responde quando chamado');
   assert.equal(f.lobo.celebration(CHAT, 'Ana'), null, 'silencioso não comemora sozinho');
+});
+
+test('Fase F: no horário de silêncio ou com automações pausadas, o Lobo não fala sozinho, mas responde quando chamado', async () => {
+  let quiet = true;
+  const f = fixture({ silenced: () => quiet });
+  assert.equal(await f.say('bom dia, grupo'), false);
+  assert.equal(await f.say('', { msgType: 'stickerMessage' }), false);
+  assert.equal(f.sent.length, 0);
+  assert.equal(await f.say('lobo, oi'), true, 'chamado, ele responde');
+  quiet = false;
+  assert.equal(await f.say('bom dia, grupo', { sender: BETO, pushName: 'Beto' }), true);
 });
 
 test('figurinha: reação com emoji, com chance e espera de 3 minutos, sem mensagem nova', async () => {

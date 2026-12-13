@@ -49,7 +49,7 @@ function createScheduleCommands({ scheduler = () => service().scheduler(), resol
 
   async function agendamentos(sock, ctx) {
     const p = prefix();
-    const { brt, describeCron } = service();
+    const { brt, describeCron, describe } = service();
     const items = scheduler().list(ctx.jid);
     if (!items.length) return reply(sock, ctx, '⏰ AGENDAMENTOS', ['Nenhum agendamento ativo neste chat.', `> ⏰ Crie com ${command(p + 'lembrete 30m texto')}`]);
     const { id: me } = await resolve(sock, ctx);
@@ -59,7 +59,7 @@ function createScheduleCommands({ scheduler = () => service().scheduler(), resol
           ? `#${item.id} ⏰ ${brt(item.run_at)}`
           : `#${item.id} 🔁 ${describeCron(item.cron_expr)} • próxima ${brt(item.next)}`;
         const by = item.created_by === me ? 'por você' : tail(item.created_by) ? 'por ' + tail(item.created_by) : '';
-        return `${head}\n   _${short(item.payload)}_${by ? ' — ' + by : ''}`;
+        return `${head}\n   _${short(describe(item))}_${by ? ' — ' + by : ''}`;
       }),
       `> ❌ Cancelar: ${command(p + 'desagendar número')}`,
     ]);
@@ -74,7 +74,7 @@ function createScheduleCommands({ scheduler = () => service().scheduler(), resol
     const canManage = !!actor && (actor.owner === true || actor.admin === true || (actor.securityLevel || 0) >= 2);
     try {
       const item = scheduler().cancel(ctx.jid, Number(id), { actor: me, canManage });
-      return reply(sock, ctx, '⏰ AGENDAMENTO CANCELADO', [`✅ #${item.id} cancelado.`, `_${short(item.payload)}_`]);
+      return reply(sock, ctx, '⏰ AGENDAMENTO CANCELADO', [`✅ #${item.id} cancelado.`, `_${short(service().describe(item))}_`]);
     } catch (error) {
       if (!error?.code?.startsWith('SCHEDULE_')) throw error;
       return reply(sock, ctx, '⏰ DESAGENDAR', [`❌ ${error.message}`]);

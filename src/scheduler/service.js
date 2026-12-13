@@ -22,6 +22,15 @@ const LIMITS = Object.freeze({
   retry: 60_000, // sem conexão: tenta de novo em 1 minuto
 });
 
+// Variantes (Fase F): itens do mesmo agendador com aparência e regras próprias.
+//  • aviso: aviso programado de admin (uma vez);  • evento: lembrete de um !evento (uma vez);
+//  • contagem: contagem regressiva que sai todo dia até a data (repetida e termina sozinha).
+const VARIANTS = Object.freeze({ aviso: 'lembrete', evento: 'lembrete', contagem: 'mensagem' });
+const DAY = 86_400_000;
+/** Início do dia (00:00 de Brasília) que contém `ms`. */
+const brtDayStart = ms => ms - ((((ms + BRT_OFFSET) % DAY) + DAY) % DAY);
+function data(item) { try { const value = JSON.parse(item.payload); return value && typeof value === 'object' ? value : {}; } catch { return {}; } }
+
 function failure(message, code = 'SCHEDULE_INVALID') {
   return Object.assign(new Error(message), { code });
 }
@@ -43,8 +52,11 @@ function brt(ms, { year = false } = {}) {
   return `${parts.day}/${parts.month}${year ? '/' + parts.year : ''} ${parts.hour}:${parts.minute}`;
 }
 
+// `gate(chat, ms)` (Fase F): horário de silêncio e pausa geral das automações do grupo. Devolve null (pode enviar),
+// { reason: 'pausa' } ou { reason: 'silencio', until }. Não vale para lembretes pessoais.
 function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
-  allowed = () => true, log = () => {}, render = defaultRender } = {}) {
+  allowed = () => true, gate = () => null, log = () => {}, render = defaultRender,
+  eventInfo = (chat, id) => require('../persona/comunidade').eventReminder(chat, id) } = {}) {
   const timers = new Map();
   let socket = null, started = false;
   const sql = text => db.prepare(text);
@@ -92,10 +104,21 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
       else { sql('UPDATE schedules SET last_run_at=? WHERE id=?').run(at, id); arm({ ...item, last_run_at: at }); }
       return 'pausado';
     }
+    const automatic = !!item.variant || item.kind === 'mensagem';
+    // Contagem cujo dia já passou (bot desligado no dia): termina sem mandar número negativo.
+    if (item.variant === 'contagem' && brtDayStart(at) > brtDayStart(Number(data(item).target))) { close(id, current, 'concluido'); return 'concluido'; }
+    const hold = automatic ? gate(item.chat_jid, current) : null;
+    if (hold) {
+      // Uma vez só: sai quando o silêncio (ou a pausa com prazo) acabar, se isso não passar de 24 h do horário marcado.
+      if (once && hold.until > current && hold.until - Number(item.run_at) <= LIMITS.lateGrace) { arm(item, hold.until); return 'adiado'; }
+      if (once) { close(id, current, 'pausado'); return 'pausado'; }
+      sql('UPDATE schedules SET last_run_at=? WHERE id=?').run(at, id); arm({ ...item, last_run_at: at });
+      return 'pausado';
+    }
     let sent = false;
     if (socket) {
       try {
-        const message = render(item, { late: late > 5 * 60_000 });
+        const message = render(item, { late: late > 5 * 60_000, at, eventInfo });
         await socket.sendMessage(item.chat_jid, message);
         sent = true;
       } catch (error) { log({ code: error?.code || 'SCHEDULE_SEND_FAILED', id }); }
@@ -108,6 +131,8 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
     }
     // Repetição: um horário perdido não é reenviado; segue para o próximo.
     sql('UPDATE schedules SET last_run_at=? WHERE id=?').run(at, id);
+    // A contagem termina no próprio dia (o "chegou o dia" já saiu, ou falhou e não tem outro dia para sair).
+    if (item.variant === 'contagem' && brtDayStart(at) >= brtDayStart(Number(data(item).target))) { close(id, current, sent ? 'concluido' : 'falhou'); return sent ? 'enviado' : 'falhou'; }
     arm({ ...item, last_run_at: at });
     return sent ? 'enviado' : 'falhou';
   }
@@ -119,19 +144,24 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
     return value;
   }
 
-  /** Cria um lembrete (uma vez, em `at`) ou uma mensagem repetida (`cron`). */
-  function add({ chat, kind, at, cron, text, createdBy }) {
+  /**
+   * Cria um lembrete (uma vez, em `at`) ou uma mensagem repetida (`cron`). `variant` (aviso, evento, contagem) muda só a
+   * aparência e as regras; `extra` vai junto do texto, em JSON, para evento e contagem.
+   */
+  function add({ chat, kind, at, cron, text, createdBy, variant = null, extra = null }) {
     if (!/^\d+(?:-\d+)?@(?:g\.us|s\.whatsapp\.net|lid)$/.test(String(chat))) throw failure('Chat inválido.', 'SCHEDULE_CHAT');
     if (!['lembrete', 'mensagem'].includes(kind)) throw failure('Tipo de agendamento inválido.');
-    const payload = validateText(text);
+    if (variant !== null && VARIANTS[variant] !== kind) throw failure('Tipo de agendamento inválido.');
+    const textValue = validateText(text);
+    const payload = variant === 'evento' || variant === 'contagem' ? JSON.stringify({ ...(extra || {}), text: textValue }) : textValue;
     const current = now();
     let runAt = null, expression = null;
     if (kind === 'lembrete') {
       runAt = Number(at);
       if (!Number.isFinite(runAt) || runAt - current < LIMITS.minDelay) throw failure('O lembrete precisa ser para daqui a pelo menos 1 minuto.', 'SCHEDULE_TIME');
       if (runAt - current > LIMITS.maxAhead) throw failure('O lembrete pode ser para até um ano à frente.', 'SCHEDULE_TIME');
-      const mine = sql("SELECT COUNT(*) n FROM schedules WHERE active=1 AND chat_jid=? AND kind='lembrete' AND created_by=?").get(chat, String(createdBy || '')).n;
-      if (mine >= LIMITS.perUser) throw failure(`Você já tem ${LIMITS.perUser} lembretes ativos neste chat. Cancele um com !desagendar ID.`, 'SCHEDULE_LIMIT');
+      const mine = sql("SELECT COUNT(*) n FROM schedules WHERE active=1 AND chat_jid=? AND kind='lembrete' AND variant IS NULL AND created_by=?").get(chat, String(createdBy || '')).n;
+      if (!variant && mine >= LIMITS.perUser) throw failure(`Você já tem ${LIMITS.perUser} lembretes ativos neste chat. Cancele um com !desagendar ID.`, 'SCHEDULE_LIMIT');
     } else {
       expression = String(cron || '').trim();
       const first = nextCron(expression, current), second = nextCron(expression, first);
@@ -139,8 +169,8 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
     }
     if (sql('SELECT COUNT(*) n FROM schedules WHERE active=1 AND chat_jid=?').get(chat).n >= LIMITS.perChat)
       throw failure(`Este chat já tem ${LIMITS.perChat} agendamentos ativos. Cancele algum com !desagendar ID.`, 'SCHEDULE_LIMIT');
-    const info = sql('INSERT INTO schedules(chat_jid,kind,cron_expr,run_at,payload,created_by,created_at) VALUES(?,?,?,?,?,?,?)')
-      .run(chat, kind, expression, runAt, payload, createdBy ? String(createdBy) : null, current);
+    const info = sql('INSERT INTO schedules(chat_jid,kind,cron_expr,run_at,payload,created_by,created_at,variant) VALUES(?,?,?,?,?,?,?,?)')
+      .run(chat, kind, expression, runAt, payload, createdBy ? String(createdBy) : null, current, variant);
     const item = row(Number(info.lastInsertRowid));
     const next = started ? arm(item) : dueAt(item);
     return { ...item, next };
@@ -181,11 +211,42 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
     socket = null;
   }
 
-  return { add, list, cancel, start, attach, stop, fire, pending: () => timers.size };
+  /** Cancela sem checar autor (uso interno: um !evento cancelado leva junto o lembrete dele). */
+  function drop(chat, id) {
+    const item = row(Number(id));
+    if (!item || !item.active || item.chat_jid !== chat) return false;
+    close(item.id, now(), 'cancelado');
+    return true;
+  }
+
+  return { add, list, cancel, drop, start, attach, stop, fire, pending: () => timers.size };
 }
 
-function defaultRender(item, { late = false } = {}) {
+/** "Faltam 3 dias para X" no dia de `at` (Brasília). */
+function countdownLine(title, target, at) {
+  const days = Math.round((brtDayStart(Number(target)) - brtDayStart(at)) / DAY);
+  if (days <= 0) return `🎉 *Chegou o dia:* ${title}!`;
+  return `⏳ *${days === 1 ? 'Falta 1 dia' : `Faltam ${days} dias`}* para ${title}.`;
+}
+
+/** Texto curto de um item para as listas (!agendamentos, !agendagrupo). */
+function describe(item) {
+  if (item.variant === 'contagem') { const d = data(item); return `⏳ ${d.text || ''} (${brt(Number(d.target)).split(' ')[0]})`; }
+  if (item.variant === 'evento') { const d = data(item); return `📅 ${d.text || 'Lembrete de evento'}`; }
+  if (item.variant === 'aviso') return `📢 ${item.payload}`;
+  return item.payload;
+}
+
+function defaultRender(item, { late = false, at = Date.now(), eventInfo = () => null } = {}) {
   const { card } = require('../ui/text');
+  if (item.variant === 'aviso') return { text: card(late ? '📢 AVISO PROGRAMADO (ADIADO)' : '📢 AVISO PROGRAMADO', [item.payload], { formatNumbers: false }) };
+  if (item.variant === 'contagem') { const d = data(item); return { text: card('⏳ CONTAGEM REGRESSIVA', [countdownLine(d.text, d.target, at)], { formatNumbers: false }) }; }
+  if (item.variant === 'evento') {
+    const d = data(item);
+    let info = null;
+    try { info = eventInfo(item.chat_jid, d.event); } catch { /* evento indisponível */ }
+    return { text: card('📅 LEMBRETE DE EVENTO', info?.lines || [d.text || 'Evento do grupo daqui a pouco.'], { formatNumbers: false }), ...(info?.mentions?.length ? { mentions: info.mentions } : {}) };
+  }
   if (item.kind === 'lembrete') {
     const who = /^(\d{8,15})@s\.whatsapp\.net$/.exec(String(item.created_by || ''));
     return {
@@ -291,9 +352,10 @@ function scheduler() {
       if (!chat.endsWith('@g.us')) return true;
       try { return require('../activations/store').getStore().get(chat).bot !== false; } catch { return true; }
     },
+    gate: (chat, at) => { try { return require('../automation/central').automations().gate(chat, at); } catch { return null; } },
     log: entry => { try { require('../config/logger').logger.error({ component: 'scheduler', ...entry }, 'Falha ao enviar agendamento.'); } catch { /* sem logger */ } },
   });
   return shared;
 }
 
-module.exports = { createScheduler, scheduler, parseReminder, parseRepeat, describeCron, nextCron, brt, LIMITS, TIME_ZONE };
+module.exports = { createScheduler, scheduler, parseReminder, parseRepeat, describeCron, describe, countdownLine, nextCron, brt, brtMs, brtDayStart, LIMITS, TIME_ZONE, VARIANTS };

@@ -4,6 +4,8 @@ const db = require('../utils/database');
 async function handleAutoReply(sock, msg, { jid, sender, body }) {
   try {
     if (!require('../activations/manager').manager.isEnabled(jid,'autoresposta')) return;
+    // Horário de silêncio ou automações pausadas (Fase F): autorespostas e autoreações esperam.
+    try { if (require('../automation/central').automations().silenced(jid)) return; } catch { /* central indisponível: segue */ }
 
     if(await require('../automation/responses').createResponses(db).run(sock,msg,{jid,sender,body}))return;
     if(msg.key.fromMe)return;

@@ -326,9 +326,241 @@ function createCommunityCommands({ store, lobo, celebrations, manager = () => re
   return { aniversario, aniversariantes, cartaoaniversario, aniversariogrupo, aniversarioauto, datascomemorativas, comemoracao, zoar, sarcasmo, narrar, memecontexto, apelidofun, celebrations };
 }
 
+// ── 📋 Organização comunitária (Fase F, seção 12) ──
+//  • !evento: admins marcam (data, hora, local e vagas opcionais); lembrete 1 h antes pelo agendador central, com quem
+//    confirmou marcado; !confirmarpresenca / !desconfirmar; !resultado encerra o evento com o resultado.
+//  • !organizarequipes: o !equipes da Fase E sorteia os times entre os confirmados (!equipes evento N).
+//  • !sugestao / !ideias: caixa de sugestões ANÔNIMA para o grupo (quem sugeriu só é guardado para o limite e para
+//    poder retirar a própria sugestão); apoio de um voto por pessoa; admins marcam como aceita, recusada ou feita.
+// Tudo por grupo: nenhum comando enxerga evento ou sugestão de outro grupo.
+const DAY_MS = 86_400_000;
+const ORG = Object.freeze({ titleMax: 80, placeMax: 60, resultMax: 300, suggestionMax: 300, openEventsPerChat: 20, openSuggestionsPerChat: 50, openSuggestionsPerPerson: 3, maxPeople: 500, reminderBefore: 60 * MINUTE });
+const STATUS_LABEL = { aberta: '💡 aberta', aceita: '✅ aceita', recusada: '❌ recusada', feita: '🏁 feita' };
+
+function createOrganizationStore(db, { now = Date.now } = {}) {
+  const sql = text => db.prepare(text);
+  const going = 'SELECT COUNT(*) FROM event_attendance a WHERE a.event_id=e.id';
+  const event = (chat, id) => sql(`SELECT e.*,(${going}) going FROM community_events e WHERE e.chat_jid=? AND e.id=?`).get(chat, Number(id)) || null;
+  return {
+    event,
+    createEvent(chat, { title, place = null, startsAt, maxPeople = null, by }) {
+      if (sql("SELECT COUNT(*) n FROM community_events WHERE chat_jid=? AND status='aberto'").get(chat).n >= ORG.openEventsPerChat) throw Object.assign(Error(`Este grupo já tem ${ORG.openEventsPerChat} eventos abertos. Encerre algum com !resultado ou cancele.`), { code: 'ORG_LIMIT' });
+      return Number(sql('INSERT INTO community_events(chat_jid,title,place,starts_at,max_people,created_by,created_at) VALUES(?,?,?,?,?,?,?)').run(chat, title, place, startsAt, maxPeople, by || null, now()).lastInsertRowid);
+    },
+    setReminder: (chat, id, reminderId) => sql('UPDATE community_events SET reminder_id=? WHERE chat_jid=? AND id=?').run(reminderId, chat, id),
+    /** Abertos que começam depois de `from` (padrão: até 1 dia atrás, para ainda dar tempo do !resultado). */
+    openEvents: (chat, from = now() - DAY_MS) => sql(`SELECT e.*,(${going}) going FROM community_events e WHERE e.chat_jid=? AND e.status='aberto' AND e.starts_at>=? ORDER BY e.starts_at LIMIT 30`).all(chat, from),
+    upcoming: (chat, from, to) => sql(`SELECT e.*,(${going}) going FROM community_events e WHERE e.chat_jid=? AND e.status='aberto' AND e.starts_at BETWEEN ? AND ? ORDER BY e.starts_at`).all(chat, from, to),
+    attendees: (chat, id) => sql('SELECT a.user_jid FROM event_attendance a JOIN community_events e ON e.id=a.event_id WHERE e.chat_jid=? AND e.id=? ORDER BY a.at').all(chat, Number(id)).map(row => row.user_jid),
+    attend(chat, id, user) {
+      return db.transaction(() => {
+        const e = event(chat, id);
+        if (!e || e.status !== 'aberto') return { ok: false, reason: 'fechado' };
+        if (e.starts_at <= now()) return { ok: false, reason: 'comecou', event: e };
+        if (sql('SELECT 1 FROM event_attendance WHERE event_id=? AND user_jid=?').get(e.id, user)) return { ok: false, reason: 'ja', event: e };
+        if (e.max_people && e.going >= e.max_people) return { ok: false, reason: 'lotado', event: e };
+        sql('INSERT INTO event_attendance(event_id,user_jid,at) VALUES(?,?,?)').run(e.id, user, now());
+        return { ok: true, event: { ...e, going: e.going + 1 } };
+      }).immediate();
+    },
+    leave: (chat, id, user) => sql("DELETE FROM event_attendance WHERE user_jid=? AND event_id IN (SELECT id FROM community_events WHERE chat_jid=? AND id=? AND status='aberto')").run(user, chat, Number(id)).changes > 0,
+    mine: (chat, user) => sql("SELECT e.id FROM community_events e JOIN event_attendance a ON a.event_id=e.id WHERE e.chat_jid=? AND a.user_jid=? AND e.status='aberto' AND e.starts_at>? ORDER BY e.starts_at").all(chat, user, now()).map(row => row.id),
+    close: (chat, id, status, result = null) => sql("UPDATE community_events SET status=?,result=?,updated_at=? WHERE chat_jid=? AND id=? AND status='aberto'").run(status, result, now(), chat, Number(id)).changes > 0,
+    results: (chat, limit = 5) => sql("SELECT id,title,starts_at,result,updated_at FROM community_events WHERE chat_jid=? AND status='concluido' ORDER BY updated_at DESC LIMIT ?").all(chat, limit),
+    suggest(chat, author, text) {
+      return db.transaction(() => {
+        if (sql("SELECT COUNT(*) n FROM group_suggestions WHERE chat_jid=? AND author=? AND status='aberta'").get(chat, author).n >= ORG.openSuggestionsPerPerson) throw Object.assign(Error(`Você já tem ${ORG.openSuggestionsPerPerson} sugestões abertas neste grupo. Espere os admins responderem ou retire uma.`), { code: 'ORG_LIMIT' });
+        if (sql("SELECT COUNT(*) n FROM group_suggestions WHERE chat_jid=? AND status='aberta'").get(chat).n >= ORG.openSuggestionsPerChat) throw Object.assign(Error('A caixa de sugestões do grupo está cheia. Os admins precisam responder algumas primeiro.'), { code: 'ORG_LIMIT' });
+        return Number(sql('INSERT INTO group_suggestions(chat_jid,author,text,created_at) VALUES(?,?,?,?)').run(chat, author, text, now()).lastInsertRowid);
+      }).immediate();
+    },
+    suggestions: (chat, status = 'aberta', limit = 15) => sql('SELECT s.id,s.text,s.status,s.created_at,(SELECT COUNT(*) FROM suggestion_support u WHERE u.suggestion_id=s.id) support FROM group_suggestions s WHERE s.chat_jid=? AND s.status=? ORDER BY support DESC, s.id LIMIT ?').all(chat, status, limit),
+    suggestion: (chat, id) => sql('SELECT s.*,(SELECT COUNT(*) FROM suggestion_support u WHERE u.suggestion_id=s.id) support FROM group_suggestions s WHERE s.chat_jid=? AND s.id=?').get(chat, Number(id)) || null,
+    support(chat, id, user) {
+      const s = sql('SELECT id,author,status FROM group_suggestions WHERE chat_jid=? AND id=?').get(chat, Number(id));
+      if (!s || s.status !== 'aberta') return { ok: false, reason: 'fechada' };
+      if (s.author === user) return { ok: false, reason: 'propria' };
+      const added = sql('INSERT OR IGNORE INTO suggestion_support(suggestion_id,user_jid,at) VALUES(?,?,?)').run(s.id, user, now()).changes > 0;
+      return { ok: added, reason: added ? null : 'ja' };
+    },
+    setStatus: (chat, id, status) => sql('UPDATE group_suggestions SET status=?,updated_at=? WHERE chat_jid=? AND id=?').run(status, now(), chat, Number(id)).changes > 0,
+    withdraw: (chat, id, author) => sql("DELETE FROM group_suggestions WHERE chat_jid=? AND id=? AND author=? AND status='aberta'").run(chat, Number(id), author).changes > 0,
+  };
+}
+
+function createOrganizationCommands({ store, scheduler = () => require('../scheduler/service').scheduler(), history = () => require('../moderation/gestao').gestaoStore(), now = Date.now } = {}) {
+  const { card, command } = require('../ui/text');
+  const { LEVELS } = require('../middlewares/permissions');
+  const { brt, parseReminder } = require('../scheduler/service');
+  const reply = (sock, ctx, text, mentions = []) => sock.sendMessage(ctx.jid, { text, ...(mentions.length ? { mentions } : {}) }, { quoted: ctx.msg });
+  const pre = ctx => ctx.PREFIX || '!';
+  const isAdmin = ctx => (ctx.senderLevel ?? 0) >= LEVELS.GROUP_ADMIN;
+  const denied = (sock, ctx) => reply(sock, ctx, '❌ *Ação inválida!* _Só administradores do grupo podem fazer isso._');
+  // Sem marcações nem links: o bot não repete link de ninguém no grupo (o AntiLink continua valendo na mensagem original).
+  const clean = (text, max) => String(text || '').replace(/@\d{5,20}/g, '').replace(/(?:https?:\/\/|www\.)\S+/gi, '').replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const argText = ctx => String(ctx.argText ?? (ctx.args || []).join(' ')).trim();
+  const handle = jid => '@' + String(jid).split('@')[0];
+  const user = ctx => cleanJid(ctx.sender);
+  const log = (ctx, action, details) => { try { history().log(ctx.jid, { actor: ctx.sender, action, details }); } catch { /* histórico é auxiliar */ } };
+  const idOf = value => { const n = Number(String(value || '').replace(/^#/, '')); return Number.isSafeInteger(n) && n > 0 ? n : null; };
+  const vagas = e => (e.max_people ? `${e.going}/${e.max_people}` : String(e.going));
+  const line = e => `#${e.id} 🗓️ *${brt(e.starts_at)}* — ${e.title}${e.place ? ` 📍 ${e.place}` : ''} • ✅ ${vagas(e)}`;
+  // Sem número: o único evento aberto (ou o único em que a pessoa confirmou, para desconfirmar).
+  const pickEvent = (ctx, list) => idOf((ctx.args || [])[0]) || (list.length === 1 ? list[0] : null);
+
+  async function evento(sock, ctx) {
+    const p = pre(ctx), args = ctx.args || [], action = fold(args[0]);
+    const usage = `${command(p + 'evento criar 20/12 19:00 Churrasco | Casa da Ana | 30')}\n_(local e vagas são opcionais)_\n${command(p + 'evento 3')} • ${command(p + 'evento cancelar 3')}`;
+    if (!action) {
+      const list = store.openEvents(ctx.jid);
+      return reply(sock, ctx, card('📋 EVENTOS DO GRUPO', [list.length ? list.map(line).join('\n') : '_Nenhum evento marcado._',
+        `✅ ${command(p + 'confirmarpresenca número')} • ❎ ${command(p + 'desconfirmar número')}`, usage],
+        { tip: `_Admins criam. Lembrete 1 hora antes, marcando quem confirmou. Times: ${p}organizarequipes evento N. Encerrar: ${p}resultado N texto._`, formatNumbers: false }));
+    }
+    if (idOf(action)) {
+      const e = store.event(ctx.jid, action);
+      if (!e) return reply(sock, ctx, `❌ Não achei esse evento neste grupo. Veja a lista com ${command(p + 'evento')}.`);
+      const people = store.attendees(ctx.jid, e.id);
+      const status = e.status === 'cancelado' ? '🚫 cancelado' : e.status === 'concluido' ? '🏁 concluído' : e.starts_at > now() ? '🟢 aberto' : '⏳ começou';
+      return reply(sock, ctx, card(`📋 EVENTO #${e.id}`, [`🎯 *${e.title}*`, `🗓️ ${brt(e.starts_at)} (Brasília)${e.place ? `\n📍 ${e.place}` : ''}\n📌 ${status}`,
+        `✅ *Confirmados (${vagas(e)}):*\n${people.length ? people.slice(0, 60).map(jid => '   ▸ ' + handle(jid)).join('\n') : '   _ninguém ainda_'}`,
+        ...(e.result ? [`🏁 *Resultado:* ${e.result}`] : [])], { tip: e.status === 'aberto' && e.starts_at > now() ? `✅ Vai? ${command(p + 'confirmarpresenca ' + e.id)}` : undefined, formatNumbers: false }), people.slice(0, 60));
+    }
+    if (!isAdmin(ctx)) return denied(sock, ctx);
+    if (['criar', 'novo', 'marcar', 'add'].includes(action)) {
+      const [head, place, max] = args.slice(1).join(' ').split(/\s*\|\s*/);
+      let parsed;
+      try { parsed = parseReminder(head || ''); } catch (error) { if (!error?.code?.startsWith('SCHEDULE_')) throw error; return reply(sock, ctx, `❌ ${error.message}\n${usage}`); }
+      const title = clean(parsed.text, ORG.titleMax), maxPeople = max ? Number.parseInt(max, 10) : null;
+      if (!title) return reply(sock, ctx, `❌ Diga o nome do evento.\n${usage}`);
+      if (parsed.at <= now()) return reply(sock, ctx, '❌ O evento precisa ser no futuro.');
+      if (max && (!Number.isInteger(maxPeople) || maxPeople < 2 || maxPeople > ORG.maxPeople)) return reply(sock, ctx, `❌ Vagas: de 2 a ${ORG.maxPeople}.`);
+      let id;
+      try { id = store.createEvent(ctx.jid, { title, place: clean(place, ORG.placeMax) || null, startsAt: parsed.at, maxPeople, by: ctx.sender }); } catch (error) { if (error.code !== 'ORG_LIMIT') throw error; return reply(sock, ctx, `❌ ${error.message}`); }
+      let reminder = null;
+      if (parsed.at - now() > ORG.reminderBefore + MINUTE) {
+        try { reminder = scheduler().add({ chat: ctx.jid, kind: 'lembrete', variant: 'evento', at: parsed.at - ORG.reminderBefore, text: title, extra: { event: id }, createdBy: ctx.sender }); store.setReminder(ctx.jid, id, reminder.id); } catch { /* sem vaga no agendador: o evento existe mesmo assim */ }
+      }
+      log(ctx, 'EVENTO_CRIADO', `#${id} ${brt(parsed.at)} ${title}`);
+      return reply(sock, ctx, card('📋 EVENTO MARCADO', [`🎯 *${title}*`, `🗓️ ${brt(parsed.at)} (Brasília)${place && clean(place, ORG.placeMax) ? `\n📍 ${clean(place, ORG.placeMax)}` : ''}${maxPeople ? `\n👥 ${maxPeople} vagas` : ''}`,
+        reminder ? `⏰ _Lembrete no grupo 1 hora antes (#${reminder.id} no ${p}agendamentos)._` : '⏰ _Sem lembrete automático (começa em menos de 1 hora ou o agendador do grupo está cheio)._'],
+        { tip: `✅ Quem vai: ${command(p + 'confirmarpresenca ' + id)}`, formatNumbers: false }));
+    }
+    if (['cancelar', 'desmarcar', 'apagar'].includes(action)) {
+      const e = store.event(ctx.jid, args[1]);
+      if (!e || e.status !== 'aberto') return reply(sock, ctx, '❌ Não achei esse evento aberto neste grupo.');
+      store.close(ctx.jid, e.id, 'cancelado');
+      if (e.reminder_id) { try { scheduler().drop(ctx.jid, e.reminder_id); } catch { /* lembrete já saiu */ } }
+      log(ctx, 'EVENTO_CANCELADO', `#${e.id} ${e.title}`);
+      const people = store.attendees(ctx.jid, e.id);
+      return reply(sock, ctx, `🚫 *Evento #${e.id} cancelado:* ${e.title}${people.length ? `\n_Avisando quem tinha confirmado:_ ${people.slice(0, 60).map(handle).join(' ')}` : ''}`, people.slice(0, 60));
+    }
+    return reply(sock, ctx, usage);
+  }
+
+  async function confirmarpresenca(sock, ctx) {
+    const p = pre(ctx), me = user(ctx);
+    if (!me) return null;
+    const open = store.openEvents(ctx.jid, now()).map(e => e.id);
+    const id = pickEvent(ctx, open);
+    if (!id) return reply(sock, ctx, open.length ? `❓ Qual evento? ${open.map(n => command(p + 'confirmarpresenca ' + n)).join(' • ')}\n_Veja a lista com ${p}evento._` : `❌ Nenhum evento aberto neste grupo. Admins marcam com ${command(p + 'evento criar')}.`);
+    const r = store.attend(ctx.jid, id, me);
+    if (r.ok) return reply(sock, ctx, `✅ *Presença confirmada* em #${r.event.id} — ${r.event.title} (${brt(r.event.starts_at)}).\n👥 _${vagas(r.event)} confirmado(s). Mudou de ideia? ${p}desconfirmar ${r.event.id}_`);
+    const why = { fechado: 'Esse evento não está aberto neste grupo.', comecou: 'Esse evento já começou.', ja: 'Você já tinha confirmado. 😉', lotado: 'As vagas acabaram. 😕' };
+    return reply(sock, ctx, `❌ ${why[r.reason]}`);
+  }
+
+  async function desconfirmar(sock, ctx) {
+    const p = pre(ctx), me = user(ctx);
+    if (!me) return null;
+    const id = pickEvent(ctx, store.mine(ctx.jid, me));
+    if (!id) return reply(sock, ctx, `❓ De qual evento? Use ${command(p + 'desconfirmar número')} _(veja ${p}evento)_.`);
+    return reply(sock, ctx, store.leave(ctx.jid, id, me) ? `❎ *Presença retirada* do evento #${id}.` : '❌ Você não estava confirmado(a) nesse evento aberto.');
+  }
+
+  async function resultado(sock, ctx) {
+    const p = pre(ctx), args = ctx.args || [];
+    if (!args.length) {
+      const list = store.results(ctx.jid);
+      return reply(sock, ctx, card('🏁 RESULTADOS', [list.length ? list.map(e => `#${e.id} *${e.title}* (${brt(e.starts_at).split(' ')[0]})\n   ${e.result}`).join('\n') : '_Nenhum resultado registrado ainda._',
+        `${command(p + 'resultado 3 Lobos 3 x 1 Raposas')}`], { tip: '_Admins registram o resultado e o evento é encerrado._', formatNumbers: false }));
+    }
+    if (!isAdmin(ctx)) return denied(sock, ctx);
+    const e = store.event(ctx.jid, args[0]), text = clean(args.slice(1).join(' '), ORG.resultMax);
+    if (!e || e.status !== 'aberto') return reply(sock, ctx, `❌ Não achei esse evento aberto neste grupo. Veja com ${command(p + 'evento')}.`);
+    if (!text) return reply(sock, ctx, `❌ Escreva o resultado: ${command(p + 'resultado ' + e.id + ' Lobos 3 x 1 Raposas')}`);
+    store.close(ctx.jid, e.id, 'concluido', text);
+    if (e.reminder_id && e.starts_at > now()) { try { scheduler().drop(ctx.jid, e.reminder_id); } catch { /* lembrete já saiu */ } }
+    log(ctx, 'EVENTO_RESULTADO', `#${e.id} ${e.title}`);
+    const people = store.attendees(ctx.jid, e.id).slice(0, 60);
+    return reply(sock, ctx, card('🏁 RESULTADO', [`🎯 *${e.title}* (${brt(e.starts_at).split(' ')[0]})`, `🏆 ${text}`, ...(people.length ? [`👏 _Valeu, ${people.map(handle).join(' ')}!_`] : [])], { formatNumbers: false }), people);
+  }
+
+  async function sugestao(sock, ctx) {
+    const p = pre(ctx), me = user(ctx), text = clean(argText(ctx), ORG.suggestionMax);
+    if (!me) return null;
+    if (text.length < 5) return reply(sock, ctx, card('💡 CAIXA DE SUGESTÕES', [`${command(p + 'sugestao fazer um torneio de gartic no sábado')}`, `_A sugestão aparece sem o seu nome. Veja e apoie as outras com ${p}ideias._`], { formatNumbers: false }));
+    try {
+      const id = store.suggest(ctx.jid, me, text);
+      return reply(sock, ctx, `💡 *Sugestão #${id} registrada.*\n_Ela aparece no ${p}ideias sem o seu nome. Quem gostar apoia com ${p}ideias apoiar ${id}; para retirar: ${p}ideias retirar ${id}._`);
+    } catch (error) { if (error.code !== 'ORG_LIMIT') throw error; return reply(sock, ctx, `❌ ${error.message}`); }
+  }
+
+  async function ideias(sock, ctx) {
+    const p = pre(ctx), args = ctx.args || [], action = fold(args[0]), me = user(ctx);
+    const show = (status, title) => {
+      const list = store.suggestions(ctx.jid, status);
+      return reply(sock, ctx, card(title, [list.length ? list.map(s => `#${s.id} 👍 ${s.support} — ${s.text}`).join('\n') : '_Nada por aqui._',
+        `👍 ${command(p + 'ideias apoiar número')} • 💡 ${command(p + 'sugestao texto')}`, `_Admins: ${p}ideias aceitar|recusar|feita número • listas: ${p}ideias aceitas | feitas | recusadas_`], { tip: '_Sugestões anônimas: o grupo não vê quem sugeriu nem quem apoiou._', formatNumbers: false }));
+    };
+    if (!action) return show('aberta', '💡 IDEIAS DO GRUPO');
+    const lists = { aceitas: ['aceita', '✅ IDEIAS ACEITAS'], feitas: ['feita', '🏁 IDEIAS FEITAS'], recusadas: ['recusada', '❌ IDEIAS RECUSADAS'] };
+    if (lists[action]) return show(...lists[action]);
+    const id = idOf(args[1]);
+    if (['apoiar', 'apoio', 'curtir', '+1'].includes(action)) {
+      if (!id || !me) return reply(sock, ctx, `❌ Use ${command(p + 'ideias apoiar número')}.`);
+      const r = store.support(ctx.jid, id, me);
+      const why = { fechada: 'Essa sugestão não está aberta neste grupo.', propria: 'Não dá para apoiar a própria sugestão. 😄', ja: 'Você já apoiou essa.' };
+      return reply(sock, ctx, r.ok ? `👍 *Apoio registrado* na sugestão #${id} (agora com ${store.suggestion(ctx.jid, id).support}).` : `❌ ${why[r.reason]}`);
+    }
+    if (['retirar', 'remover', 'apagar'].includes(action)) {
+      if (!id || !me) return reply(sock, ctx, `❌ Use ${command(p + 'ideias retirar número')}.`);
+      return reply(sock, ctx, store.withdraw(ctx.jid, id, me) ? `🗑️ *Sugestão #${id} retirada.*` : '❌ Só dá para retirar uma sugestão sua que ainda esteja aberta.');
+    }
+    const verdicts = { aceitar: 'aceita', aceita: 'aceita', recusar: 'recusada', recusada: 'recusada', feita: 'feita', concluir: 'feita', reabrir: 'aberta' };
+    if (verdicts[action]) {
+      if (!isAdmin(ctx)) return denied(sock, ctx);
+      const s = id && store.suggestion(ctx.jid, id);
+      if (!s) return reply(sock, ctx, '❌ Não achei essa sugestão neste grupo.');
+      store.setStatus(ctx.jid, id, verdicts[action]);
+      log(ctx, 'SUGESTAO_' + verdicts[action].toUpperCase(), `#${id}`);
+      return reply(sock, ctx, `${STATUS_LABEL[verdicts[action]]} — *sugestão #${id}:* ${s.text}`);
+    }
+    return show('aberta', '💡 IDEIAS DO GRUPO');
+  }
+
+  return { evento, confirmarpresenca, desconfirmar, resultado, sugestao, ideias };
+}
+
 // ── instância do bot ──
-let sharedStore = null, sharedCelebrations = null;
+let sharedStore = null, sharedCelebrations = null, sharedOrganization = null;
 const celebrationStore = () => sharedStore || (sharedStore = createCelebrationStore(require('../utils/database').db));
+const organizationStore = () => sharedOrganization || (sharedOrganization = createOrganizationStore(require('../utils/database').db));
+/** Para o !agendagrupo: eventos abertos entre `from` e `to`. */
+const upcomingEvents = (chat, from, to) => organizationStore().upcoming(chat, from, to);
+/** Texto do lembrete de evento (agendador central, 1 h antes). null se o evento não está mais aberto. */
+function eventReminder(chat, id, { store = organizationStore(), now = Date.now } = {}) {
+  const e = store.event(chat, id);
+  if (!e || e.status !== 'aberto') return null;
+  const { brt } = require('../scheduler/service'), prefix = require('../config').get('PREFIX') || '!';
+  const people = store.attendees(chat, e.id).slice(0, 60), minutes = Math.max(1, Math.round((e.starts_at - now()) / MINUTE));
+  return {
+    lines: [`⏰ *${minutes >= 55 ? 'Começa em 1 hora' : `Começa em ${minutes} min`}:* ${e.title}`, `🗓️ ${brt(e.starts_at)}${e.place ? `\n📍 ${e.place}` : ''}`,
+      `✅ *${e.max_people ? `${e.going}/${e.max_people}` : e.going} confirmado(s)*${people.length ? ': ' + people.map(jid => '@' + jid.split('@')[0]).join(' ') : ''}`,
+      `_Ainda dá tempo: ${prefix}confirmarpresenca ${e.id}_`],
+    mentions: people,
+  };
+}
 function celebrations() {
   if (sharedCelebrations) return sharedCelebrations;
   sharedCelebrations = createCelebrations({
@@ -336,7 +568,9 @@ function celebrations() {
     allowed: chat => {
       try {
         const manager = require('../activations/manager').manager;
-        return require('../activations/store').getStore().isBotEnabled(chat) && manager.isEnabled(chat, 'aniversarioauto');
+        // No horário de silêncio ou com as automações pausadas, o parabéns espera: a checagem roda a cada 10 minutos.
+        return require('../activations/store').getStore().isBotEnabled(chat) && manager.isEnabled(chat, 'aniversarioauto')
+          && !require('../automation/central').automations().silenced(chat);
       } catch { return false; }
     },
     log: entry => { try { require('../config/logger').logger.warn({ component: 'comemoracoes', ...entry }, 'Falha ao enviar comemoração.'); } catch { /* sem logger */ } },
@@ -358,7 +592,15 @@ function registerCommunityCommands(r) {
   def('sarcasmo', 'diversao', 'Resposta sarcástica (sem ofensa) para um texto', '!sarcasmo <texto>', c.sarcasmo, { cooldown: 3 });
   def('narrar', 'diversao', 'Narração épica de uma frase', '!narrar <texto>', c.narrar, { aliases: ['narracao'], cooldown: 3 });
   def('memecontexto', 'diversao', 'Meme em texto com a sua frase (use | para dois lados)', '!memecontexto <texto> [| texto]', c.memecontexto, { aliases: ['memetexto'], cooldown: 3 });
+  const o = createOrganizationCommands({ store: organizationStore() });
+  def('evento', 'grupo', 'Eventos do grupo: marcar, ver e cancelar', '!evento criar 20/12 19:00 Churrasco | local | vagas', o.evento, { aliases: ['eventogrupo', 'criarevento'] });
+  def('confirmarpresenca', 'grupo', 'Confirmar presença num evento do grupo', '!confirmarpresenca [número]', o.confirmarpresenca, { aliases: ['confirmar', 'presenca', 'vou'] });
+  def('desconfirmar', 'grupo', 'Retirar a presença de um evento', '!desconfirmar [número]', o.desconfirmar, { aliases: ['naovou'] });
+  def('resultado', 'grupo', 'Registrar o resultado e encerrar um evento', '!resultado 3 Lobos 3 x 1 Raposas', o.resultado, { aliases: ['resultados'] });
+  def('sugestao', 'grupo', 'Mandar uma sugestão anônima para o grupo', '!sugestao <ideia>', o.sugestao, { aliases: ['sugestão', 'sugerir'], cooldown: 10_000 });
+  def('ideias', 'grupo', 'Ver, apoiar e responder sugestões do grupo', '!ideias [apoiar N|aceitar N|recusar N|feita N]', o.ideias, { aliases: ['ideia', 'sugestoes'] });
   def('apelidofun', 'diversao', 'Sugestões e escolha do seu apelido divertido', '!apelidofun [definir nome|remover]', c.apelidofun, { aliases: ['apelidodivertido'] });
 }
 
-module.exports = { createCelebrationStore, createCelebrations, createCommunityCommands, registerCommunityCommands, celebrations, celebrationStore, parseBirthday, commemorativeDates, easter, brtParts, birthdayCard };
+module.exports = { createCelebrationStore, createCelebrations, createCommunityCommands, registerCommunityCommands, celebrations, celebrationStore, parseBirthday, commemorativeDates, easter, brtParts, birthdayCard,
+  createOrganizationStore, createOrganizationCommands, organizationStore, upcomingEvents, eventReminder, ORG };

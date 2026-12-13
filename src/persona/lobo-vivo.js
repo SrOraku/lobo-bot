@@ -75,7 +75,7 @@ function createStore(db, { now = Date.now } = {}) {
 
 // ── motor ──
 function createLoboVivo({ store, enabled, nickname = () => null, commandExists = () => true, commands = () => [], now = Date.now, random = Math.random,
-  prefix = () => '!', timeZone = 'America/Sao_Paulo' } = {}) {
+  prefix = () => '!', timeZone = 'America/Sao_Paulo', silenced = () => false } = {}) {
   const chats = new Map();      // estado em RAM por grupo: janelas de frequência e memória de conversa
   const pick = list => list[Math.floor(random() * list.length) % list.length];
   const state = chat => {
@@ -255,6 +255,8 @@ function createLoboVivo({ store, enabled, nickname = () => null, commandExists =
       }
 
       if (mode.spontaneity <= 0) return false; // Lobo Silencioso: só fala quando chamado.
+      // Horário de silêncio ou automações pausadas (!horariosilencio, !automacoes): nada espontâneo; chamado, ele responde.
+      if (silenced(jid)) return false;
 
       if (!body && /sticker/i.test(msgType || '') && settings.react) {
         if (now() - chat.lastReact >= 3 * MINUTE && random() < LIMITS.reactChance[i] * mode.spontaneity) {
@@ -350,6 +352,7 @@ function loboVivo() {
     commands: () => [...new Set(registry().values())],
     nickname: (chat, key) => require('./comunidade').celebrationStore().nickname(chat, key),
     prefix: () => require('../config').get('PREFIX') || '!',
+    silenced: jid => { try { return require('../automation/central').automations().silenced(jid); } catch { return false; } },
   });
   shared.store = store;
   return shared;

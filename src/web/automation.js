@@ -44,7 +44,7 @@ function createAutomation({ db, checkGroup, featureEnabled = null, responses = n
   const smartRows = (chat) => db.prepare('SELECT id,trigger,mode,response_type,content,cooldown,chance,enabled FROM smart_responses WHERE chat_jid=? ORDER BY id LIMIT 100').all(chat);
   const smartView = (row, scope) => ({ kind: 'smart', scope, id: row.id, mode: row.mode, trigger: preview(row.trigger, 100), type: row.response_type, enabled: Boolean(row.enabled),
     // Texto aparece; mídia é só o tipo (o arquivo fica no armazenamento do bot e se cadastra respondendo a uma mídia no WhatsApp).
-    content: row.response_type === 'text' ? preview(row.content) : null, cooldownSec: Math.round(row.cooldown / 1000), chancePercent: Math.round(row.chance * 100) });
+    content: ['text', 'reaction'].includes(row.response_type) ? preview(row.content) : null, cooldownSec: Math.round(row.cooldown / 1000), chancePercent: Math.round(row.chance * 100) });
   const legacyRows = (jid) => context.run(jid, () => db.prepare('SELECT id,group_id,trigger,response FROM auto_replies WHERE group_id=? OR group_id IS NULL ORDER BY id LIMIT ?').all(jid, MAX_LEGACY));
 
   function responsesOverview(rawJid) {
@@ -118,7 +118,7 @@ function createAutomation({ db, checkGroup, featureEnabled = null, responses = n
           plan = { kind, action, scope, jid, chat, id, enabled, trigger: row.trigger };
           lines.push(`Regra ${id}: ${MODE_TEXT[row.mode] || row.mode} “${preview(row.trigger, 100)}”`);
           lines.push(action === 'delete' ? 'A regra será apagada.' : enabled ? 'A regra será ligada.' : 'A regra será desligada.');
-          if (action === 'delete' && row.response_type !== 'text') warns.push('Regra de mídia: o registro some, mas o arquivo continua no armazenamento do bot (igual ao comando do WhatsApp).');
+          if (action === 'delete' && !['text', 'reaction'].includes(row.response_type)) warns.push('Regra de mídia: o registro some, mas o arquivo continua no armazenamento do bot (igual ao comando do WhatsApp).');
         }
       } else {
         const rows = legacyRows(jid);

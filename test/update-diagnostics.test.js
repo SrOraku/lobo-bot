@@ -163,3 +163,239 @@ test('diagnóstico e mensagem de falha não quebram quando o sistema não inform
     assert.match(text, /etapa "testes críticos", código TESTS_FAILED/); assert.match(text, /<raiz>\/updates\/stage-1/);
   } finally { os.homedir = original; fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// ── test/update-release-media.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { githubSnapshot } = require('../src/updater/source');
+
+// Reproduce the release contract with the actual shipped files, not tiny
+// image substitutes. The old 2 MiB ceiling rejected both welcome/farewell JPEGs.
+// `recursive: false` makes GitHub truncate the one-request tree, forcing the per-folder mode.
+function fixture(extra = [], { recursive = true } = {}) {
+  const names = ['package.json', 'package-lock.json', 'src/index.js', 'src/bootstrap.js',
+    'scripts/check-startup.js', 'src/assets/bem-vindo.jpg', 'src/assets/despedida.jpg', 'src/assets/menu-geral.mp4'];
+  const blobs = new Map();
+  const entries = names.map(name => {
+    const data = fs.readFileSync(path.join(__dirname, '..', name));
+    const sha = createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+    blobs.set(name, data);
+    return { path: name, size: data.length, sha, mode: '100644', type: 'blob' };
+  }).concat(extra);
+  const root = 'b'.repeat(40), src = 'c'.repeat(40), scripts = 'd'.repeat(40), assets = 'e'.repeat(40);
+  const calls = [];
+  async function get(url, binary) {
+    calls.push({ url, binary });
+    if (binary) return blobs.get(url.split('/').slice(6).join('/'));
+    if (url.endsWith('/commits/main')) return { sha: 'a'.repeat(40), commit: { tree: { sha: root } } };
+    if (url.endsWith('/git/trees/' + root + '?recursive=1')) {
+      if (!recursive) return { truncated: true, tree: [] };
+      return { truncated: false, tree: entries.concat([
+        { path: 'src', sha: src, mode: '040000', type: 'tree' },
+        { path: 'scripts', sha: scripts, mode: '040000', type: 'tree' },
+        { path: 'src/assets', sha: assets, mode: '040000', type: 'tree' },
+      ]) };
+    }
+    const files = prefix => entries.filter(e => e.path.startsWith(prefix) && !e.path.slice(prefix.length).includes('/')).map(e => ({ ...e, path: e.path.slice(prefix.length) }));
+    if (url.endsWith('/git/trees/' + root)) return { tree: files('').concat([
+      { path: 'src', sha: src, mode: '040000', type: 'tree' },
+      { path: 'scripts', sha: scripts, mode: '040000', type: 'tree' },
+    ]) };
+    if (url.endsWith('/git/trees/' + src)) return { tree: files('src/').concat([{ path: 'assets', sha: assets, mode: '040000', type: 'tree' }]) };
+    if (url.endsWith('/git/trees/' + scripts)) return { tree: files('scripts/') };
+    if (url.endsWith('/git/trees/' + assets)) return { tree: files('src/assets/') };
+    throw Error('Unexpected fixture request');
+  }
+  return { get, blobs, calls };
+}
+
+test('official welcome, farewell and menu media pass snapshot discovery and pinned hash verification', async () => {
+  const split = await githubSnapshot({ get: fixture([], { recursive: false }).get });
+  const f = fixture();
+  assert.ok(f.blobs.get('src/assets/bem-vindo.jpg').length > 2 * 1024 * 1024);
+  assert.ok(f.blobs.get('src/assets/despedida.jpg').length > 2 * 1024 * 1024);
+  const source = await githubSnapshot({ get: f.get });
+  assert.equal(source.files.length, f.blobs.size);
+  const byPath = files => [...files].sort((a, b) => a.path.localeCompare(b.path));
+  assert.deepEqual(byPath(split.files), byPath(source.files), 'one request and per-folder mode find the same files');
+  for (const file of source.files.filter(file => file.path.startsWith('src/assets/'))) {
+    assert.deepEqual(await source.download(file), f.blobs.get(file.path));
+    assert.ok(f.calls.at(-1).url.includes('/' + source.sha + '/' + file.path));
+  }
+});
+
+test('larger media allowance does not raise the limit for source code', async () => {
+  for (const recursive of [true, false]) {
+    const f = fixture([{ path: 'src/large.js', size: 2 * 1024 * 1024 + 1, sha: 'f'.repeat(40), mode: '100644', type: 'blob' }], { recursive });
+    await assert.rejects(githubSnapshot({ get: f.get }), { code: 'DOWNLOAD_FILE_TOO_LARGE', updateFile: 'src/large.js' });
+    assert.equal(f.calls.some(c => c.binary), false);
+  }
+});
+
+test('approved images still have a bounded ceiling and fail before downloading or applying', async () => {
+  const f = fixture([{ path: 'src/assets/bem-vindo.jpg', size: 8 * 1024 * 1024 + 1, sha: 'f'.repeat(40), mode: '100644', type: 'blob' }]);
+  await assert.rejects(githubSnapshot({ get: f.get }), { code: 'DOWNLOAD_FILE_TOO_LARGE', updateFile: 'src/assets/bem-vindo.jpg' });
+  assert.equal(f.calls.some(c => c.binary), false);
+});
+
+test('HTTP transport uses the same media bounds and verifies actual shipped bytes', async () => {
+  const axios = require('axios');
+  const original = axios.get;
+  const f = fixture();
+  const snapshot = await githubSnapshot({ get: f.get });
+  // A second snapshot uses the real request() and download() functions while
+  // replacing only the HTTP boundary. No requests leave this process.
+  const limits = [];
+  axios.get = async (url, options) => {
+    if (options.responseType === 'arraybuffer') limits.push({ url, limit: options.maxContentLength });
+    return { data: await f.get(url, options.responseType === 'arraybuffer') };
+  };
+  try {
+    const actual = await githubSnapshot();
+    for (const name of ['src/assets/bem-vindo.jpg', 'src/assets/despedida.jpg', 'src/assets/menu-geral.mp4', 'src/index.js']) {
+      const file = actual.files.find(file => file.path === name);
+      assert.deepEqual(await actual.download(file), f.blobs.get(name));
+    }
+    assert.equal(actual.sha, snapshot.sha);
+    assert.deepEqual(limits.map(item => item.limit), [8, 8, 8, 2].map(n => n * 1024 * 1024));
+  } finally { axios.get = original; }
+});
+
+test('a árvore pode passar de 500 arquivos gerenciados (limite antigo) sem rejeitar o manifesto', async () => {
+  const extra = Array.from({ length: 600 }, (_, index) => ({ path: `src/extra/arquivo-${index}.js`, size: 10, sha: String(index).padStart(40, '0'), mode: '100644', type: 'blob' }));
+  const f = fixture(extra);
+  const source = await githubSnapshot({ get: f.get });
+  assert.ok(source.files.length > 600, `${source.files.length} arquivos aceitos`);
+  const { MAX_FILES, remoteHead } = require('../src/updater/source');
+  assert.equal(MAX_FILES, Infinity, 'sem teto de quantidade de arquivos');
+  assert.equal(await remoteHead({ get: async () => ({ sha: 'a'.repeat(40) }) }), 'a'.repeat(40));
+  assert.equal(await remoteHead({ get: async () => ({ sha: 'inválido' }) }), null);
+});
+}
+
+// ── test/update-start-entry.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const OWNER = '5511987654321';
+const OTHER = '5511976543210';
+
+// Exercise the real launcher AND entry point in a disposable installation.
+// Only the network, dependency installer and WhatsApp supervisor are replaced.
+function fixture(t, { owner = OWNER } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-update-entry-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const name of ['scripts', 'src/updater', 'src/config', 'src/utils', 'src/licensing', 'node_modules', 'data', 'sessions', 'storage']) {
+    fs.mkdirSync(path.join(root, name), { recursive: true });
+  }
+  for (const name of ['scripts/update-and-start.js', 'src/index.js', 'src/config/owner-setup.js', 'src/utils/terminal-input.js']) {
+    fs.copyFileSync(path.join(__dirname, '..', name), path.join(root, name));
+  }
+  fs.cpSync(path.dirname(require.resolve('dotenv/package.json')), path.join(root, 'node_modules/dotenv'), { recursive: true });
+  const put = (name, contents) => fs.writeFileSync(path.join(root, name), contents);
+  put('src/bootstrap.js', 'exports.ensureDependencies = () => true;');
+  put('src/updater/recovery.js', 'exports.recover = () => {};');
+  put('src/updater/source.js', `exports.githubSnapshot = async () => {
+    if (process.env.FAKE_UPDATE_OK === '1') return { sha: 'a'.repeat(40), files: [] };
+    throw Object.assign(Error('private-url?token=SECRET'), { response: { status: 403 } });
+  };`);
+  put('src/updater/service.js', `exports.describeFailure = require(${JSON.stringify(path.join(__dirname, '../src/updater/service'))}).describeFailure;
+    exports.UpdateService = class { async update() { console.log('mock-update-applied'); return {}; } };`);
+  put('src/licensing/licenseGuard.js', `exports.authorizeStartup = async () => {
+    console.log('license-checked');
+    if (process.env.FAKE_LICENSE_DENIED === '1') throw Object.assign(Error('denied'), { code: 'LOBO_LICENSE_DENIED' });
+    return { enabled: false };
+  };`);
+  put('src/updater/supervisor.js', `exports.start = () => console.log('supervisor-owner:' + process.env.BOT_OWNER);`);
+  const protectedFiles = { '.env': 'BOT_OWNERS=' + OTHER + '\n', 'data/game.db': 'existing-game',
+    'sessions/creds.json': 'existing-session', 'storage/profile.json': 'existing-profile' };
+  for (const [name, contents] of Object.entries(protectedFiles)) put(name, contents);
+  const ownerFile = path.join(root, 'data/bot-owner.json');
+  if (owner !== null) fs.writeFileSync(ownerFile, JSON.stringify({ owner }) + '\n', { mode: 0o600 });
+  const run = (extra = {}, input = '') => spawnSync(process.execPath, ['scripts/update-and-start.js'], {
+    cwd: root, env: { ...process.env, BOT_OWNER: '', PORT: '', RENDER: '', NODE_PATH: '',
+      FAKE_LICENSE_DENIED: '', FAKE_UPDATE_OK: '', ...extra }, input, encoding: 'utf8', timeout: 10000,
+  });
+  function preserved() {
+    for (const [name, contents] of Object.entries(protectedFiles)) assert.equal(fs.readFileSync(path.join(root, name), 'utf8'), contents);
+  }
+  return { root, run, ownerFile, preserved };
+}
+
+test('update launcher loads the saved owner even when GitHub is unavailable', t => {
+  const f = fixture(t);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, new RegExp('supervisor-owner:' + OWNER));
+  assert.ok(result.stdout.indexOf('license-checked') < result.stdout.indexOf('supervisor-owner:'));
+  assert.doesNotMatch(result.stdout, /Primeiro início|Número do dono/);
+  assert.match(result.stderr, /HTTP_403/);
+  assert.doesNotMatch(result.stderr, /SECRET|private-url/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.ownerFile, 'utf8')), { owner: OWNER });
+  f.preserved();
+});
+
+test('update launcher registers once via console and restores that owner on restart', t => {
+  const f = fixture(t, { owner: null });
+  const first = f.run({}, OWNER + '\n');
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(first.stdout.indexOf('license-checked') < first.stdout.indexOf('Número do dono'));
+  assert.match(first.stdout, new RegExp('supervisor-owner:' + OWNER));
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.ownerFile, 'utf8')), { owner: OWNER });
+  if (process.platform !== 'win32') assert.equal(fs.statSync(f.ownerFile).mode & 0o777, 0o600);
+  const next = f.run();
+  assert.equal(next.status, 0, next.stderr);
+  assert.match(next.stdout, new RegExp('supervisor-owner:' + OWNER));
+  assert.doesNotMatch(next.stdout, /Número do dono/);
+  f.preserved();
+});
+
+test('update launcher honors an explicit owner without overwriting the stored owner', t => {
+  const f = fixture(t);
+  const result = f.run({ BOT_OWNER: OTHER, FAKE_UPDATE_OK: '1' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.indexOf('mock-update-applied') < result.stdout.indexOf('license-checked'));
+  assert.match(result.stdout, new RegExp('supervisor-owner:' + OTHER));
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.ownerFile, 'utf8')), { owner: OWNER });
+  f.preserved();
+});
+
+for (const updated of [false, true]) test(`update launcher enforces licensing before owner setup (${updated ? 'updated' : 'offline'})`, t => {
+  const f = fixture(t, { owner: null });
+  const result = f.run({ FAKE_LICENSE_DENIED: '1', FAKE_UPDATE_OK: updated ? '1' : '' }, OWNER + '\n');
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /LOBO_LICENSE_DENIED/);
+  assert.doesNotMatch(result.stdout, /Número do dono|supervisor-owner:/);
+  assert.equal(fs.existsSync(f.ownerFile), false);
+  f.preserved();
+});
+
+test('closed console without any owner blocks once before starting a restart loop', t => {
+  const f = fixture(t, { owner: null });
+  const result = f.run();
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /OWNER_INPUT_CLOSED/);
+  assert.doesNotMatch(result.stdout, /supervisor-owner:/);
+  assert.equal(fs.existsSync(f.ownerFile), false);
+  f.preserved();
+});
+
+test('an invalid owner is preserved and does not silently authorize another number', t => {
+  const f = fixture(t, { owner: 'invalid' });
+  const result = f.run({}, OTHER + '\n');
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /OWNER_CONFIG_INVALID/);
+  assert.doesNotMatch(result.stdout, /supervisor-owner:|Número do dono/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.ownerFile, 'utf8')), { owner: 'invalid' });
+  f.preserved();
+});
+}

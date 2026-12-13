@@ -187,7 +187,8 @@ function createListStore(db, { now = Date.now } = {}) {
 const LIMITS = { lists: 15, items: 50, text: 200, name: 20 };
 
 // ── comandos ──
-function createToolCommands({ lists, weather, now = Date.now, execute = (...a) => require('../core/commandRegistry').execute(...a), random = randomInt } = {}) {
+function createToolCommands({ lists, weather, now = Date.now, execute = (...a) => require('../core/commandRegistry').execute(...a), random = randomInt,
+  attendance = () => require('../persona/comunidade').organizationStore() } = {}) {
   const { card, command } = require('../ui/text');
   const { LEVELS } = require('../middlewares/permissions');
   const reply = (sock, ctx, text, extra = {}) => sock.sendMessage(ctx.jid, { text, ...extra }, { quoted: ctx.msg });
@@ -223,21 +224,30 @@ function createToolCommands({ lists, weather, now = Date.now, execute = (...a) =
   }
 
   async function equipes(sock, ctx) {
-    const args = ctx.args || [];
+    let args = ctx.args || [], fromEvent = null;
+    // Fase F (!organizarequipes): "evento N [times]" sorteia entre quem confirmou presença no evento N deste grupo.
+    if (fold(args[0]) === 'evento') {
+      const id = Number(String(args[1] || '').replace(/^#/, ''));
+      let event = null;
+      try { event = Number.isSafeInteger(id) && id > 0 ? attendance().event(ctx.jid, id) : null; } catch { /* sem eventos */ }
+      if (!event) return reply(sock, ctx, `❌ Não achei esse evento neste grupo. Veja os números com ${command(pre(ctx) + 'evento')}.`);
+      fromEvent = attendance().attendees(ctx.jid, id).map(jid => ({ jid }));
+      args = [args[2] || '2'];
+    }
     const count = Number.parseInt(args[0], 10);
     if (!Number.isInteger(count) || count < 2 || count > 20)
-      return reply(sock, ctx, card('👥 SORTEAR EQUIPES', [`${command(pre(ctx) + 'equipes 2 Ana, Bia, Caio, Duda')}`, `${command(pre(ctx) + 'equipes 3 @fulano @ciclano @beltrano')}`, `${command(pre(ctx) + 'equipes 4')} _(sorteia o grupo todo)_`,
+      return reply(sock, ctx, card('👥 SORTEAR EQUIPES', [`${command(pre(ctx) + 'equipes 2 Ana, Bia, Caio, Duda')}`, `${command(pre(ctx) + 'equipes 3 @fulano @ciclano @beltrano')}`, `${command(pre(ctx) + 'equipes 4')} _(sorteia o grupo todo)_`, `${command(pre(ctx) + 'organizarequipes evento 3 2')} _(entre os confirmados do evento 3)_`,
         '_De 2 a 20 equipes. O sorteio usa números aleatórios seguros._'], { formatNumbers: false }));
     const mentioned = ctx.msg?.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-    let people = mentioned.map(jid => ({ jid }));
-    if (!people.length) people = argText(ctx).replace(/^\s*\d+\s*/, '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).slice(0, 200).map(name => ({ name: name.slice(0, 40) }));
-    if (!people.length && ctx.isGroup) {
+    let people = fromEvent || mentioned.map(jid => ({ jid }));
+    if (!people.length && !fromEvent) people = argText(ctx).replace(/^\s*\d+\s*/, '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).slice(0, 200).map(name => ({ name: name.slice(0, 40) }));
+    if (!people.length && !fromEvent && ctx.isGroup) {
       try {
         const bot = String(sock.user?.id || '').split(':')[0].split('@')[0];
         people = (await sock.groupMetadata(ctx.jid)).participants.map(p => p.id).filter(id => id.split('@')[0] !== bot).slice(0, 256).map(jid => ({ jid }));
       } catch { /* sem metadados */ }
     }
-    if (people.length < count) return reply(sock, ctx, `❌ Preciso de pelo menos ${count} pessoas para ${count} equipes.`);
+    if (people.length < count) return reply(sock, ctx, `❌ Preciso de pelo menos ${count} pessoas para ${count} equipes${fromEvent ? ` (o evento tem ${fromEvent.length} confirmada(s))` : ''}.`);
     const teams = splitTeams(people, count, random);
     const show = p => (p.jid ? '@' + p.jid.split('@')[0] : p.name);
     const icons = ['🔴', '🔵', '🟢', '🟡', '🟣', '🟠', '⚪', '⚫', '🟤'];
@@ -359,7 +369,7 @@ function registerToolCommands(r) {
   def('calcular', 'Calculadora (sem eval): + − × ÷ ^ %, raiz, log…', '!calcular (2+3)*4', c.calcular, { aliases: ['calc', 'conta'] });
   def('converter', 'Converter unidades: km, kg, °C, litros, horas, GB…', '!converter 10 km milhas', c.converter, { aliases: ['conv', 'conversor'] });
   def('qrcode', 'Gerar QR code de um texto ou link', '!qrcode https://exemplo.com', c.qrcode, { aliases: ['qr', 'gerarqr'], cooldown: 5000 });
-  def('equipes', 'Sortear equipes (nomes, marcados ou o grupo todo)', '!equipes 2 Ana, Bia, Caio, Duda', c.equipes, { aliases: ['times', 'sortearequipes'] });
+  def('equipes', 'Sortear equipes (nomes, marcados, o grupo todo ou os confirmados de um evento)', '!equipes 2 Ana, Bia, Caio, Duda', c.equipes, { aliases: ['times', 'sortearequipes', 'organizarequipes'] });
   def('cronometro', 'Cronômetro pessoal', '!cronometro [iniciar|parar]', c.cronometro, { aliases: ['cronômetro', 'stopwatch'] });
   def('timer', 'Timer que avisa quando o tempo acabar (usa o !lembrete)', '!timer 10m [texto]', c.timer, { aliases: ['temporizador'] });
   def('lista', 'Listas e checklists do grupo', '!lista compras add pão', c.lista, { aliases: ['checklist', 'listas', 'tarefas'], groupOnly: true });
