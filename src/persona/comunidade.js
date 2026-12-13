@@ -336,7 +336,9 @@ function celebrations() {
     allowed: chat => {
       try {
         const manager = require('../activations/manager').manager;
-        return require('../activations/store').getStore().isBotEnabled(chat) && manager.isEnabled(chat, 'aniversarioauto');
+        // Pausa geral e horário de silêncio (!automacoes, !horariosilencio): o parabéns espera; a checagem roda a cada 10 minutos.
+        return require('../activations/store').getStore().isBotEnabled(chat) && manager.isEnabled(chat, 'aniversarioauto')
+          && !require('../automation/rotinas').resting(chat);
       } catch { return false; }
     },
     log: entry => { try { require('../config/logger').logger.warn({ component: 'comemoracoes', ...entry }, 'Falha ao enviar comemoração.'); } catch { /* sem logger */ } },

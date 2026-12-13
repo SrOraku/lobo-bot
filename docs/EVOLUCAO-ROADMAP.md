@@ -94,7 +94,7 @@ Guia completo em [FERRAMENTAS.md](FERRAMENTAS.md).
 
 Guia completo em [AUTOMACOES-E-COMUNIDADE.md](AUTOMACOES-E-COMUNIDADE.md).
 
-- **Automações:** `!automacoes` (painel e pausa geral), `!horariosilencio`, `!autoreacao` e `!contagemregressiva`. `!avisoprogramado` é o `!agendar` que já existia, e `!agendagrupo` já foi entregue na Fase C (`!agendargrupo`).
+- **Automações:** `!automacoes` (painel e pausa geral), `!horariosilencio`, `!autoreacao` e `!contagemregressiva`. `!avisoprogramado` é o `!agendar` que já existia. `!agendagrupo` é a agenda do grupo numa tela só (eventos, contagens, mensagens programadas e horários) e é diferente do `!agendargrupo` da Fase C, que abre e fecha o grupo. A pausa e o silêncio também seguram o parabéns automático.
 - **O que a pausa e o silêncio calam:** Lobo Vivo espontâneo, reações, autorrespostas, mensagens programadas repetidas e avisos de contagem. Comandos, lembretes e proteções nunca param.
 - **Comunidade:**
   - `!sugestao`, com voto único por pessoa e revisão dos admins;
