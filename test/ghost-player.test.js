@@ -13,11 +13,27 @@ const CHAT = '120363000000000777@g.us', OTHER_CHAT = '120363000000000778@g.us';
 const ANA = '5511900000001@s.whatsapp.net', BETO = '5511900000002@s.whatsapp.net', CAIO = '5511900000003@s.whatsapp.net';
 const BOT = '5543000000000:9@s.whatsapp.net';
 
+// Cada teste roda numa cópia da pasta src (~4 MB), para ter módulos e banco próprios. Antes essas cópias só eram apagadas
+// quando o processo terminava: o arquivo chegava a ~120 MB na pasta temporária e, em servidor com pouco espaço, os últimos
+// testes falhavam com ENOSPC (atualização pelo WhatsApp recusada). Agora cada cópia é apagada ao fim do próprio teste; o que
+// sobrar é apagado na saída do processo. A pasta logs fica até lá: o logger do bot abre os arquivos de log de forma
+// assíncrona e, se a pasta sumisse antes, a abertura falharia depois do fim do teste (ENOENT). Ela tem poucos KB.
+const leftovers = new Set();
+function releaseCopy(root) {
+  for (const name of fs.readdirSync(root)) {
+    if (name === 'logs') continue;
+    const target = path.join(root, name);
+    // Os atalhos para addons, node_modules e package.json do projeto são só desligados; nunca se entra neles.
+    if (fs.lstatSync(target).isSymbolicLink()) fs.unlinkSync(target);
+    else fs.rmSync(target, { recursive: true, force: true });
+  }
+}
+process.once('exit', () => { for (const dir of leftovers) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* melhor esforço */ } } });
+
 function install(t) {
   const project = path.resolve(__dirname, '..');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-ghost-'));
-  // O log assíncrono ainda escreve depois do teste: a limpeza fica para a saída do processo.
-  process.once('exit', () => fs.rmSync(root, { recursive: true, force: true }));
+  leftovers.add(root);
   fs.cpSync(path.join(project, 'src'), path.join(root, 'src'), { recursive: true, filter: name => path.basename(name) !== 'assets' });
   for (const name of ['addons', 'node_modules', 'package.json']) fs.symlinkSync(path.join(project, name), path.join(root, name));
   const load = createRequire(path.join(root, 'package.json'));
@@ -29,7 +45,11 @@ function install(t) {
     identity: load('./src/wolves/ghost-identity'), command: load('./src/commands/ghost'), registry: load('./src/core/commandRegistry'),
     commands: load('./src/handlers/commands'), economy: load('./src/services/economy'),
   };
-  t.after(() => { mods.ghost.stop(); try { mods.db.db.close(); } catch { /* já fechado */ } });
+  t.after(() => {
+    mods.ghost.stop();
+    try { mods.db.db.close(); } catch { /* já fechado */ }
+    try { releaseCopy(root); } catch { /* fica para a saída do processo */ }
+  });
   const inChat = (chat, fn) => mods.context.run(chat, fn);
   const msg = (text = '!x') => ({ key: { id: 'T' + Math.random().toString(36).slice(2) }, message: { conversation: text } });
   const ctx = (sender, args = [], extra = {}) => ({ jid: CHAT, sender, args, isGroup: true, msg: msg(), senderLevel: 0, ...extra });
@@ -638,4 +658,22 @@ test('nenhum texto do bot ainda chama o fantasma de Grim nem o clã de Alcateia 
     });
   }
   assert.deepEqual(left, []);
+});
+
+// Trava de regressão do ENOSPC: cada teste que copia a pasta src precisa apagá-la ao terminar. Sem isso, o arquivo chegava
+// a ~120 MB de espaço temporário e o atualizador do WhatsApp recusava a versão em servidor com pouco espaço.
+test('a cópia da pasta src de cada teste é apagada ao fim dele (não acumula espaço temporário)', t => {
+  install(t); // o próprio teste também faz uma cópia, para a conferência valer mesmo se este fosse o primeiro
+  const others = [...leftovers].filter(dir => fs.existsSync(dir));
+  assert.ok(others.length >= 20, 'os testes anteriores deste arquivo registraram as suas cópias (' + others.length + ')');
+  const size = dir => fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {
+    const target = path.join(dir, entry.name);
+    return sum + (entry.isDirectory() ? size(target) : entry.isSymbolicLink() ? 0 : fs.statSync(target).size);
+  }, 0);
+  let total = 0;
+  for (const dir of others.slice(0, -1)) { // a última é a do próprio teste, ainda em uso
+    assert.deepEqual(fs.readdirSync(dir).filter(name => name !== 'logs'), [], 'sobrou conteúdo em ' + path.basename(dir));
+    total += size(dir);
+  }
+  assert.ok(total < 2 * 1024 * 1024, `as cópias antigas ocupam ${(total / 1048576).toFixed(1)} MB; deveriam ter só logs`);
 });
