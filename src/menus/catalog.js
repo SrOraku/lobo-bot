@@ -16,6 +16,9 @@ const CATEGORIES = Object.freeze({
   grupo: '👥 GRUPO',
   info: '📡 INFORMAÇÕES',
   ferramentas: '⚙️ FERRAMENTAS',
+  pessoal: '📒 LOBO PESSOAL & ESTUDO',
+  comunidade: '🏘️ LOBO COMUNIDADE',
+  negocios: '🏪 LOBO NEGÓCIOS',
   rp: '🏙️ ROLEPLAY',
   economia: '💰 ECONOMIA',
   trabalho: '💼 TRABALHO',
@@ -72,6 +75,8 @@ const GROUPS = {
   jogos: 'akinator',
   dono: 'atualizar painel addadmin removeadmin broadcast',
   info: 'ping uptime plugins',
+  comunidade: 'denuncias rede lobocomunidade loborede',
+  negocios: 'vendas lobonegocios',
 };
 const ADDON = {
   alcateia: ['alcateia', 'menu / start / treino / ataque…', 'Central de comandos da alcateia'],

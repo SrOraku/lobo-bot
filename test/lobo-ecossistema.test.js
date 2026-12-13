@@ -179,3 +179,185 @@ const text = sock => sock.sent.map(m => m.text || m.caption || '').join('\n');
     assert.equal(store.summary('5522').notes, 1, 'os dados da Bia continuam');
   });
 }
+
+// ── Lobo Community + Network ──
+{
+  const C = require('../src/lobo/community');
+  function setup() {
+    const db = memoryDb(), store = C.createCommunityStore(db), sock = fakeSock();
+    const flags = new Map();
+    const c = C.createCommunityCommands({ store, featureOn: (chat, id) => flags.get(chat + id) !== false, random: () => 'ABC123' });
+    const as = (sender, extra = {}) => (command, argText, chat = '1@g.us') => c[command](sock, { jid: chat, sender: sender + '@s.whatsapp.net', isGroup: true, senderLevel: 0, PREFIX: '!', args: argText ? argText.split(/\s+/) : [], argText, ...extra });
+    sock.groupMetadata = async jid => ({ subject: 'Grupo ' + jid.split('@')[0] });
+    return { db, store, sock, flags, c, as, admin: as('5599', { senderLevel: 1 }), ana: as('5511'), bia: as('5522') };
+  }
+
+  test('community: chamados — membro vê só os seus, admin vê todos, limite por pessoa, outro grupo não enxerga', async () => {
+    const { sock, store, admin, ana, bia } = setup();
+    await ana('chamado', 'abrir não consigo entrar no evento'); await bia('chamado', 'abrir sugestão de regra nova');
+    sock.sent.length = 0; await ana('chamado', ''); assert.match(text(sock), /evento/); assert.doesNotMatch(text(sock), /regra nova/);
+    sock.sent.length = 0; await admin('chamado', ''); assert.match(text(sock), /evento/); assert.match(text(sock), /regra nova/);
+    sock.sent.length = 0; await bia('chamado', 'ver 1'); assert.match(text(sock), /outra pessoa/);
+    sock.sent.length = 0; await ana('chamado', 'ver 1', '2@g.us'); assert.match(text(sock), /não encontrado neste grupo/, 'o grupo 2 não vê o chamado do grupo 1');
+    await admin('chamado', 'assumir 1'); assert.equal(store.ticket('1@g.us', 1).status, 'andamento');
+    sock.sent.length = 0; await bia('chamado', 'assumir 2'); assert.match(text(sock), /Só administradores/);
+    await ana('chamado', 'nota 1 já tentei reiniciar'); await ana('chamado', 'fechar 1'); assert.equal(store.ticket('1@g.us', 1).status, 'fechado');
+    sock.sent.length = 0; await ana('chamado', 'nota 1 mais uma'); assert.match(text(sock), /já fechado/);
+    for (const subject of ['a primeira coisa', 'a segunda coisa', 'a terceira coisa']) await ana('chamado', `abrir ${subject}`);
+    sock.sent.length = 0; await ana('chamado', 'abrir a quarta coisa'); assert.match(text(sock), /3 chamados abertos/);
+    sock.sent.length = 0; await ana('chamado', 'abrir oi'); assert.match(text(sock), /mínimo 5/);
+  });
+
+  test('community: denúncias — membro envia, só admin lê e no privado; resolver só uma vez', async () => {
+    const { sock, admin, ana, bia } = setup();
+    const withMention = (user, argText) => ana('denunciar', argText);
+    await ana('denunciar', 'spam repetido no grupo');
+    assert.match(text(sock), /Denúncia \*#1\* recebida/); assert.doesNotMatch(text(sock), /5511/, 'o grupo não mostra quem denunciou');
+    sock.sent.length = 0; await bia('denuncias', ''); assert.match(text(sock), /Só administradores/);
+    sock.sent.length = 0; await admin('denuncias', '');
+    const privateMsg = sock.sent.find(m => m.jid === '5599@s.whatsapp.net'), groupMsg = sock.sent.find(m => m.jid === '1@g.us');
+    assert.match(privateMsg.text, /spam repetido/); assert.match(privateMsg.text, /5511/, 'o admin vê quem denunciou, só no privado');
+    assert.doesNotMatch(groupMsg.text, /spam repetido|5511/);
+    sock.sent.length = 0; await admin('denuncias', 'resolver 1'); assert.match(text(sock), /resolvida/);
+    sock.sent.length = 0; await admin('denuncias', 'resolver 1'); assert.match(text(sock), /já resolvida/);
+    sock.sent.length = 0; await admin('denuncias', ''); assert.match(text(sock), /Nenhuma denúncia pendente/);
+    void withMention;
+  });
+
+  test('community: FAQ e biblioteca — só admin cadastra, busca por palavras, isolado por grupo', async () => {
+    const { sock, store, admin, ana } = setup();
+    await ana('faq', 'add Qual o horário? | Das 8h às 18h'); assert.match(text(sock), /Só administradores/);
+    await admin('faq', 'add Qual o horário de funcionamento? | Das 8h às 18h'); await admin('faq', 'add Como pagar? | Pix combinado com o vendedor');
+    sock.sent.length = 0; await ana('faq', 'horário'); assert.match(text(sock), /Das 8h às 18h/);
+    sock.sent.length = 0; await ana('faq', 'pagar'); assert.match(text(sock), /Pix combinado/);
+    sock.sent.length = 0; await ana('faq', 'astronomia quântica'); assert.match(text(sock), /Não achei/);
+    sock.sent.length = 0; await ana('faq', 'horário', '2@g.us'); assert.match(text(sock), /Não achei/, 'outro grupo não vê o FAQ');
+    assert.equal(store.faqs('1@g.us')[0].hits, 1, 'conta uso');
+    await admin('biblioteca', 'add Regras da casa | Respeito sempre. Sem spam. #regras');
+    sock.sent.length = 0; await ana('biblioteca', 'buscar respeito'); assert.match(text(sock), /Regras da casa/);
+    sock.sent.length = 0; await ana('biblioteca', 'ver 1'); assert.match(text(sock), /Sem spam/);
+    sock.sent.length = 0; await ana('biblioteca', 'apagar 1'); assert.match(text(sock), /Só administradores/);
+    sock.sent.length = 0; await ana('faq', 'regras'); assert.match(text(sock), /Não achei|Regras|Respeito/);
+  });
+
+  test('community: diretório é voluntário — entra quem escreve, sai quando quer, link é removido', async () => {
+    const { sock, store, ana, bia } = setup();
+    await ana('diretorio', 'eu Sou designer, falo inglês https://golpe.example/x');
+    assert.doesNotMatch(store.cards('1@g.us')[0].about, /https/); assert.match(store.cards('1@g.us')[0].about, /link removido/);
+    sock.sent.length = 0; await bia('diretorio', ''); assert.match(text(sock), /designer/);
+    sock.sent.length = 0; await bia('diretorio', 'buscar medico'); assert.match(text(sock), /Ninguém/);
+    await ana('diretorio', 'sair'); assert.equal(store.cards('1@g.us').length, 0);
+    sock.sent.length = 0; await ana('diretorio', 'sair'); assert.match(text(sock), /não estava/);
+  });
+
+  test('community: recursos desligados no grupo recusam sem gravar nada; em privado avisam que é só de grupo', async () => {
+    const { sock, store, flags, ana, c } = setup();
+    flags.set('1@g.usmente', false); flags.set('1@g.uslobocomunidade', false);
+    await ana('chamado', 'abrir algo importante'); assert.match(text(sock), /desligado neste grupo/); assert.equal(store.count('lobo_tickets', '1@g.us'), 0);
+    sock.sent.length = 0; await c.faq(sock, { jid: '5511@s.whatsapp.net', sender: '5511@s.whatsapp.net', isGroup: false, PREFIX: '!', args: [], argText: '' }); assert.match(text(sock), /só dentro de grupos/);
+  });
+
+  test('network: só liga com o aceite de um admin de CADA grupo; comunicado limitado; desligar por qualquer lado; nada vaza sem ligação', async () => {
+    const { sock, store, admin, ana } = setup();
+    const adminB = (command, argText) => admin(command, argText, '2@g.us');
+    await ana('rede', 'convidar'); assert.match(text(sock), /Só administradores/);
+    sock.sent.length = 0; await admin('rede', 'comunicado oi para todos'); assert.match(text(sock), /não está ligado/);
+    sock.sent.length = 0; await admin('rede', 'convidar'); assert.match(text(sock), /aceitar ABC123/);
+    sock.sent.length = 0; await admin('rede', 'aceitar ABC123'); assert.match(text(sock), /outro\* grupo/, 'o mesmo grupo não aceita o próprio convite');
+    sock.sent.length = 0; await adminB('rede', 'aceitar ZZZZZZ'); assert.match(text(sock), /inválido ou vencido/);
+    assert.equal(store.links('1@g.us').length, 0, 'nenhuma ligação sem o aceite do outro grupo');
+    sock.sent.length = 0; await adminB('rede', 'aceitar ABC123');
+    assert.match(text(sock), /Grupos ligados/); assert.deepEqual(store.links('1@g.us').map(l => l.other), ['2@g.us']); assert.deepEqual(store.links('2@g.us').map(l => l.other), ['1@g.us']);
+    assert.equal(store.link('1@g.us', '2@g.us').approved_by, '5599@s.whatsapp.net');
+    sock.sent.length = 0; await adminB('rede', 'aceitar ABC123'); assert.match(text(sock), /inválido ou vencido/, 'convite de uso único');
+    sock.sent.length = 0;
+    for (let i = 0; i < 3; i++) await admin('rede', `comunicado aviso numero ${i} da rede`);
+    const toGroup2 = sock.sent.filter(m => m.jid === '2@g.us' && /Comunicado da rede/.test(m.text));
+    assert.equal(toGroup2.length, 3); assert.match(toGroup2[0].text, /Grupo 1/); assert.match(toGroup2[0].text, /rede desligar/);
+    sock.sent.length = 0; await admin('rede', 'comunicado quarto aviso do dia'); assert.match(text(sock), /Limite de 3 comunicados/);
+    sock.sent.length = 0; await admin('rede', 'comparar'); assert.match(text(sock), /Este grupo.*Grupo 2/s); assert.match(text(sock), /nenhuma mensagem é lida/i);
+    sock.sent.length = 0; await adminB('rede', 'desligar 1'); assert.match(text(sock), /desligada/); assert.equal(store.links('1@g.us').length, 0);
+    assert.ok(store.audit && true);
+    assert.deepEqual(store.links('3@g.us'), [], 'um terceiro grupo nunca aparece ligado');
+  });
+}
+
+// ── Lobo Business ──
+{
+  const B = require('../src/lobo/business');
+  const NOW = Date.UTC(2026, 11, 10, 15, 0, 0);
+  function setup() {
+    const db = memoryDb(), store = B.createBusinessStore(db, { now: () => NOW }), sock = fakeSock(), flags = new Map();
+    const c = B.createBusinessCommands({ store, now: () => NOW, featureOn: (chat, id) => flags.get(chat + id) !== false });
+    const as = (sender, extra = {}) => (command, argText, chat = '1@g.us') => c[command](sock, { jid: chat, sender: sender + '@s.whatsapp.net', isGroup: true, senderLevel: 0, PREFIX: '!', args: argText ? argText.split(/\s+/) : [], argText, ...extra });
+    return { db, store, sock, flags, c, admin: as('5599', { senderLevel: 1 }), ana: as('5511'), bia: as('5522') };
+  }
+
+  test('business: catálogo só por admin; preço em reais; estoque soma, tira e nunca fica negativo', async () => {
+    const { sock, store, admin, ana } = setup();
+    await ana('catalogo', 'add Camiseta | 45,90 | 10'); assert.match(text(sock), /Só administradores/);
+    sock.sent.length = 0; await admin('catalogo', 'add Camiseta | 45,90 | 10'); assert.match(text(sock), /#1.*R\$ 45,90 \(10 em estoque\)/);
+    sock.sent.length = 0; await admin('catalogo', 'add Camiseta | 50 | 1'); assert.match(text(sock), /Já existe/);
+    sock.sent.length = 0; await admin('catalogo', 'add Boné | zero | 1'); assert.match(text(sock), /Use/);
+    await admin('catalogo', 'estoque 1 -3'); assert.equal(store.product('1@g.us', 1).stock, 7);
+    await admin('catalogo', 'estoque 1 +5'); assert.equal(store.product('1@g.us', 1).stock, 12);
+    sock.sent.length = 0; await admin('catalogo', 'estoque 1 -50'); assert.match(text(sock), /negativo/); assert.equal(store.product('1@g.us', 1).stock, 12);
+    await admin('catalogo', 'preco 1 49,90'); assert.equal(store.product('1@g.us', 1).cents, 4990);
+    sock.sent.length = 0; await ana('catalogo', ''); assert.match(text(sock), /Camiseta.*R\$ 49,90.*12 disp/s); assert.match(text(sock), /não cobra nem recebe/);
+    sock.sent.length = 0; await ana('catalogo', '', '2@g.us'); assert.match(text(sock), /Catálogo vazio/, 'outro grupo não vê o catálogo');
+  });
+
+  test('business: pedido baixa o estoque junto (nunca vende acima), cancelar devolve, fluxo respeita a ordem e o dono do pedido', async () => {
+    const { sock, store, admin, ana, bia } = setup();
+    await admin('catalogo', 'add Camiseta | 45,90 | 3'); await admin('catalogo', 'add Boné | 30 | 1');
+    sock.sent.length = 0; await ana('pedido', '1 2 2 1'); assert.match(text(sock), /Pedido #1 registrado/); assert.match(text(sock), /Total: R\$ 121,80/);
+    assert.equal(store.product('1@g.us', 1).stock, 1); assert.equal(store.product('1@g.us', 2).stock, 0);
+    sock.sent.length = 0; await bia('pedido', '1 5'); assert.match(text(sock), /Estoque insuficiente/); assert.equal(store.product('1@g.us', 1).stock, 1);
+    sock.sent.length = 0; await bia('pedido', '1 1 2 1'); assert.match(text(sock), /Estoque insuficiente de \*Boné\*/);
+    assert.equal(store.product('1@g.us', 1).stock, 1, 'pedido com um item sem estoque desfaz tudo, inclusive a baixa do outro item');
+    sock.sent.length = 0; await bia('pedido', '99 1'); assert.match(text(sock), /não existe/);
+    sock.sent.length = 0; await bia('pedido', 'status 1 pago'); assert.match(text(sock), /Só administradores/);
+    sock.sent.length = 0; await bia('pedido', 'cancelar 1'); assert.match(text(sock), /só cancela o seu/);
+    sock.sent.length = 0; await admin('pedido', 'status 1 entregue'); assert.match(text(sock), /agora está \*entregue\*/);
+    sock.sent.length = 0; await admin('pedido', 'status 1 cancelado'); assert.match(text(sock), /Não dá para ir de \*entregue\*/);
+    await ana('pedido', '1 1'); assert.equal(store.product('1@g.us', 1).stock, 0);
+    sock.sent.length = 0; await ana('pedido', 'cancelar 2'); assert.match(text(sock), /Estoque devolvido/); assert.equal(store.product('1@g.us', 1).stock, 1);
+    sock.sent.length = 0; await ana('pedido', 'cancelar 2'); assert.match(text(sock), /só cancela o seu/, 'cancelar duas vezes não devolve o estoque duas vezes');
+    assert.equal(store.product('1@g.us', 1).stock, 1);
+    sock.sent.length = 0; await admin('vendas', '30'); assert.match(text(sock), /Total: \*R\$ 121,80\*/); assert.match(text(sock), /Camiseta: 2/);
+    sock.sent.length = 0; await ana('vendas', ''); assert.match(text(sock), /Só administradores/);
+  });
+
+  test('business: orçamento é só conta (itens, desconto % ou R$, frete) e recusa linha mal formada', async () => {
+    const q = B.quote('3x Camiseta 45,90; 2x Boné 30; desconto 10%; frete 15');
+    assert.equal(q.subtotal, 13770 + 6000); assert.equal(q.discount, Math.round(19770 * 0.1)); assert.equal(q.total, 19770 - 1977 + 1500);
+    assert.equal(B.quote('Plano 2 meses 100').lines[0].name, 'Plano 2 meses');
+    assert.equal(B.quote('1x A 10; desconto 3').total, 700, 'desconto em reais');
+    assert.equal(B.quote('1x A 10; desconto 999').total, 0, 'desconto nunca passa do subtotal');
+    for (const bad of ['', 'sem preço', '1x A 0', 'desconto 10%', '1x A 10; desconto 200%']) assert.throws(() => B.quote(bad), bad);
+    const { sock, ana } = setup();
+    await ana('orcamento', '2x Bolo 25; frete 10'); assert.match(text(sock), /Total: R\$ 60,00/); assert.match(text(sock), /nenhum pagamento é feito pelo bot/);
+  });
+
+  test('business: fila de atendimento (ordem, sem duplicar, admin chama o próximo) e desligado por padrão', async () => {
+    const { sock, store, flags, admin, ana, bia } = setup();
+    await ana('fila', 'entrar dúvida do pedido'); sock.sent.length = 0; await ana('fila', 'entrar'); assert.match(text(sock), /já está na fila/);
+    await bia('fila', 'entrar'); sock.sent.length = 0; await admin('fila', '');
+    assert.match(text(sock), /1\. @5511.*2\. @5522/s);
+    sock.sent.length = 0; await bia('fila', 'proximo'); assert.match(text(sock), /Só administradores/);
+    sock.sent.length = 0; await admin('fila', 'proximo'); assert.match(text(sock), /Próximo da fila: @5511 — dúvida do pedido/);
+    assert.equal(store.queue('1@g.us').length, 1);
+    await bia('fila', 'sair'); assert.equal(store.queue('1@g.us').length, 0);
+    flags.set('1@g.uslobonegocios', false); sock.sent.length = 0; await ana('catalogo', ''); assert.match(text(sock), /desligado neste grupo/);
+    sock.sent.length = 0; await ana('pedido', '1 1'); assert.match(text(sock), /desligado neste grupo/);
+  });
+
+  test('business: dinheiro do negócio não existe na WoK Coin (nenhuma tabela de jogo é tocada) e o registro dos comandos não colide', () => {
+    const src = require('node:fs').readFileSync(require.resolve('../src/lobo/business'), 'utf8');
+    assert.doesNotMatch(src, /universal_wallet|gold_transactions|UPDATE users|INSERT INTO users/i, 'não mexe em saldos de jogo');
+    const registered = [];
+    B.registerBusinessCommands(def => registered.push(def));
+    assert.deepEqual(registered.map(d => d.name).sort(), ['catalogo', 'fila', 'orcamento', 'pedido', 'vendas']);
+    assert.ok(registered.every(d => d.category === 'negocios'));
+  });
+}

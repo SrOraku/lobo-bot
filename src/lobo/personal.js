@@ -352,4 +352,4 @@ function registerPersonalCommands(r) {
   def('meusdados', 'Ver, exportar e apagar seus dados pessoais', '!meusdados exportar', c.meusdados, { aliases: ['privacidade', 'exportardados', 'lgpd'] });
 }
 
-module.exports = { LIMITS, BOXES, fold, ownerOf, dayOf, addDays, brl, parseMoney, parseDue, streakOf, createPersonalStore, createPersonalCommands, registerPersonalCommands };
+module.exports = { LIMITS, BOXES, fold, clean, ownerOf, dayOf, addDays, brl, parseMoney, parseDue, streakOf, createPersonalStore, createPersonalCommands, registerPersonalCommands };
