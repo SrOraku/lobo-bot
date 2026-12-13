@@ -18,7 +18,7 @@ O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANE
 
 ## Atualização pelo WhatsApp: diagnóstico e commit instalado — 08/12/2026
 
-**`UPDATE_FAILED` na etapa "consulta ao GitHub"?** Os atualizadores anteriores ao commit `43ee925` recusam versões com mais de 500 arquivos. A main está dentro desse limite (500 arquivos gerenciados contando o `manifest.json`, exatamente no teto; um teste trava a main se passar disso), então `!atualizar bot` volta a funcionar nas instalações antigas e já traz o atualizador novo, sem teto de arquivos. Detalhes, o que foi testado e o plano B sem terminal: `docs/ATUALIZACAO-BRONXYS.md`.
+**`UPDATE_FAILED` na etapa "consulta ao GitHub"?** Os atualizadores anteriores ao commit `43ee925` recusam versões com mais de 500 arquivos. Desde 13/12/2026 a main pode passar de 500 arquivos (o limite do teste subiu para 10.000). O atualizador novo, na main desde 09/12/2026, não tem teto de arquivos; uma instalação que ainda tenha o antigo precisa do passo manual uma única vez. Detalhes, o que foi testado e o plano B sem terminal: `docs/ATUALIZACAO-BRONXYS.md`.
 
 **`UPDATE_FAILED` na etapa "testes críticos"?** A Bronxys instala por Git Clone (há um `.git` na pasta do bot) e um teste meu dependia do git dentro da pasta de preparo: reprovava só lá. Corrigido; basta `!atualizar bot` de novo. Se falhar, abra `updates/last-test-report.json` e me mande. `node scripts/diagnostico-instalacao.js` (campo EXTRA) mostra o diagnóstico completo no console, sem alterar nada. Detalhes: `docs/ATUALIZACAO-BRONXYS.md`.
 
