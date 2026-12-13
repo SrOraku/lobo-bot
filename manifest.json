@@ -462,7 +462,7 @@
     "test/fun-media.test.js": "71249e7db3544c4bac36e566c9ead5292869f590c8810e02f4aa1af9ca80f90c",
     "test/fun-minigames.test.js": "386c230badda459273816dfb07927bff32013454b479dc72fb5efc8f05a9943d",
     "test/fun-social.test.js": "e1c1058a389e3b47acba018d8cd518e1f6c802c60ab35c12d3fd53d762658130",
-    "test/ghost-player.test.js": "36f0c4fb05da19f534244bdc8fc75f9ea94d44a24a69b1a444d47a8ac1179a4a",
+    "test/ghost-player.test.js": "e84c2f6aa04cbef31e3a13ce5017d8b34d7664dbf193f96c48c73056ab014d5d",
     "test/group-removal.test.js": "cce05c1715ad07fa36cae07bebe66d6ba10685ca3291d9e87fa98db8fe0e0226",
     "test/interface-textos.test.js": "c52c222b5c13e27f144e6cc75c842815182b367d214a6d184baab35ee2b77639",
     "test/jogos-rp.test.js": "eeb4c37bbdf3fe64195dafedffe9b637d7360b98608e793cf97eccc622b05cd7",
