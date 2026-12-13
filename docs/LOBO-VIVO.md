@@ -41,7 +41,8 @@ Ele entende:
   - entende mais jeitos de pedir: aniversário/niver, apelido, zoar, pegadinha, meme, link, palavrão, advertência, lembrete, cartas, loja, perfil, clã, boas-vindas, enquete e sorteio;
   - **por setor**: quando a pergunta cita um setor ("lobo, o que tem de jogos?", "menu de economia"), também aponta o menu certo, como `!menu jogos`. O setor do dono nunca aparece;
   - comandos de moderação vêm marcados com 🛡️ _(ação de admin)_. Quem decide se a pessoa pode usar é a checagem de permissão do próprio comando;
-  - nunca executa nada e nunca mostra comandos do dono. Executar uma ação de admin a partir de uma frase, com confirmação, ficou para a Fase H;
+  - o guia de comandos ("como faço…?") só mostra o caminho e nunca mostra comandos do dono;
+  - desde a Fase H, um admin pode pedir uma ação ("lobo, fecha o grupo"). O Lobo só propõe, e nada roda sem o `!confirmar` de quem pediu, em até 60 s. É uma lista fechada de ações reversíveis, nunca punição. Detalhes em [ASSISTENTE-VOZ-CONCIERGE.md](ASSISTENTE-VOZ-CONCIERGE.md);
 - **conversa**: piada, história, curiosidade, conselho quando alguém está triste, "tudo bem?", "quem é você?", perguntas de sim ou não;
 - **elogio e xingamento**: responde no bom humor;
 - **segurança**: frases de crise sempre recebem acolhimento e o CVV **188**, em qualquer personalidade.

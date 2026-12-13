@@ -149,6 +149,7 @@ function loadAllCommands() {
     ['resetadvertencias',['resetadv'],'reset','Zerar advertências do participante neste grupo'],
   ]) r({name,aliases,description,category,groupOnly:true,minLevel:LEVELS.USER,usage:'!'+name+' @usuário',handler:warningCommands.createWarningCommand(action)});
   require('../persona/lobo-vivo').registerCommands(r);
+  require('../persona/concierge-acoes').register(r); // Fase H: !confirmar / !cancelar das ações pedidas ao Lobo
   require('../persona/comunidade').registerCommunityCommands(r);
   require('../moderation/gestao').registerGestaoCommands(r);
   require('../stats/grupo').registerStatsCommands(r);
@@ -188,6 +189,8 @@ function loadAllCommands() {
   require('../moderation/rules').register(r);
   require('../commands/sticker-studio').register(r);
   require('../commands/media-studio').register(r);
+  // Fase H: IA com modos, contexto e limite diário (aprimora o !pergunta e o !transcrever da API) e voz local.
+  require('../assistant/assistente').register(r,require('../core/commandRegistry').registry);
   require('../fun/catalog').register(r);
   commandsLoaded=true;
 
