@@ -1,5 +1,6 @@
 'use strict';
 // !fantasma — apresenta Vladren Noctis, o Soberano da Noite Eterna (NPC do bot, antes Grim), e deixa admins ligarem/desligarem as incursões do grupo.
+// !vampiro (apelido do mesmo comando) mostra a ficha completa dele; !vampiro on/off liga e desliga como !fantasma on/off.
 // O nome do comando e do módulo continuam "fantasma": são identificadores internos.
 const { card, mono, command, progress } = require('../ui/text');
 const { LEVELS } = require('../middlewares/permissions');
@@ -26,6 +27,8 @@ async function fantasma(sock, ctx) {
     }, { quoted: msg });
   }
 
+  if (ctx.command === 'vampiro') return require('./stats').vampiro(sock, ctx);
+
   const strat = ghost.prepare();
   const state = ghost.status(jid);
   const alive = strat?.wolves_alive ?? 100;
@@ -40,7 +43,7 @@ async function fantasma(sock, ctx) {
       `🌑 *Incursões:* ${mono(state.raids)} • ${next}${last}`,
       '├─ ✦ *COMO USAR*',
       `▸ ${command('!atacar')} — _sem marcar ninguém, você enfrenta ${ghost.NICK}._`,
-      `▸ ${command('!perfil vladren')} — _ficha completa dele (fora dos rankings)._`,
+      `▸ ${command('!vampiro')} — _ficha completa dele (fora dos rankings)._`,
       `▸ ${command('!fantasma off')} / ${command('!fantasma on')} — _admins pausam ou liberam as incursões._`,
     ], { tip: '_Ele caça por conta própria a cada 5 minutos. Proteja a sua matilha!_' }),
     mentions: state.lastTarget ? [state.lastTarget] : [],

@@ -32,6 +32,42 @@ async function verLevel(sock, ctx) {
   }, { quoted: msg });
 }
 
+// Ficha de Vladren Noctis (NPC do bot, fora dos rankings). Usada por !perfil vladren e por !vampiro.
+async function enviarFichaVampiro(sock, ctx, user, strat, winRate) {
+  const { jid, msg } = ctx;
+  const { NICK, EMOJI, TITLE, CLAN } = require('../wolves/ghost-identity');
+  const state = require('../wolves/ghost').status(jid);
+  return sock.sendMessage(jid, {
+    text: card(`${EMOJI} FICHA DE VLADREN`, [
+      `👤 *Nick:* ${mono(NICK)}`,
+      `🏆 *Rank:* ${TITLE}`,
+      `🎭 *Status:* _NPC antagonista autônomo, líder do ${CLAN} — fora dos rankings._`,
+      `⏱️ *Incursões:* ${state.enabled ? `_caça alguém do grupo a cada 5 minutos_ (${mono(state.raids)} até agora)` : '_em repouso neste grupo_'}`,
+      '├─ ✦ *BATALHAS*',
+      `⚔️ *Total:* ${mono(user.battles)}`,
+      `🏆 *Vitórias:* ${mono(user.wins)} • *Derrotas:* ${mono(user.losses)}`,
+      `📈 *Win rate:* ${mono(winRate+'%')} ${progress(winRate,100)}`,
+      '├─ ✦ *LOBISOMENS*',
+      `❤️ *Lobos vivos:* ${mono(strat?.wolves_alive ?? 100)}/${mono(100)} ${progress(strat?.wolves_alive ?? 100,100)}`,
+      `🗡️ *Ataque:* ${mono(strat?.attack ?? 40)}`,
+      `🛡️ *Defesa:* ${mono(strat?.defense ?? 30)}`,
+      `🔄 *Contra:* ${mono(strat?.counter ?? 30)}`,
+      `📅 *Desde:* ${mono(formatDate(user.created_at))}`,
+    ], { tip: `_Desafie-o com_ ${command('!atacar')} _— sem marcar ninguém._` }),
+  }, { quoted: msg });
+}
+
+// !vampiro: a ficha de Vladren Noctis sem precisar saber o apelido (!perfil vladren continua valendo).
+async function vampiro(sock, ctx) {
+  const ghost = require('../wolves/ghost');
+  const { JID } = require('../wolves/ghost-identity');
+  const strat = ghost.prepare();
+  const user = db.getUser(JID);
+  if (!user) return sock.sendMessage(ctx.jid, { text: '❌ *Ação inválida!* _Vladren Noctis ainda não despertou neste grupo._' }, { quoted: ctx.msg });
+  const winRate = strat?.total_attacks > 0 ? ((strat.total_victories / strat.total_attacks) * 100).toFixed(1) : '0.0';
+  return enviarFichaVampiro(sock, ctx, user, strat, winRate);
+}
+
 // ============================
 // PERFIL COMPLETO
 // ============================
@@ -56,28 +92,7 @@ async function perfil(sock, ctx) {
   const winRate = strat?.total_attacks > 0
     ? ((strat.total_victories / strat.total_attacks) * 100).toFixed(1) : '0.0';
 
-  if (require('../wolves/ghost-identity').isGhost(target)) {
-    const { NICK, EMOJI, TITLE, CLAN } = require('../wolves/ghost-identity');
-    const state = require('../wolves/ghost').status(jid);
-    return sock.sendMessage(jid, {
-      text: card(`${EMOJI} FICHA DE VLADREN`, [
-        `👤 *Nick:* ${mono(NICK)}`,
-        `🏆 *Rank:* ${TITLE}`,
-        `🎭 *Status:* _NPC antagonista autônomo, líder do ${CLAN} — fora dos rankings._`,
-        `⏱️ *Incursões:* ${state.enabled ? `_caça alguém do grupo a cada 5 minutos_ (${mono(state.raids)} até agora)` : '_em repouso neste grupo_'}`,
-        '├─ ✦ *BATALHAS*',
-        `⚔️ *Total:* ${mono(user.battles)}`,
-        `🏆 *Vitórias:* ${mono(user.wins)} • *Derrotas:* ${mono(user.losses)}`,
-        `📈 *Win rate:* ${mono(winRate+'%')} ${progress(winRate,100)}`,
-        '├─ ✦ *LOBISOMENS*',
-        `❤️ *Lobos vivos:* ${mono(strat?.wolves_alive ?? 100)}/${mono(100)} ${progress(strat?.wolves_alive ?? 100,100)}`,
-        `🗡️ *Ataque:* ${mono(strat?.attack ?? 40)}`,
-        `🛡️ *Defesa:* ${mono(strat?.defense ?? 30)}`,
-        `🔄 *Contra:* ${mono(strat?.counter ?? 30)}`,
-        `📅 *Desde:* ${mono(formatDate(user.created_at))}`,
-      ], { tip: `_Desafie-o com_ ${command('!atacar')} _— sem marcar ninguém._` }),
-    }, { quoted: msg });
-  }
+  if (require('../wolves/ghost-identity').isGhost(target)) return enviarFichaVampiro(sock, ctx, user, strat, winRate);
 
   await sock.sendMessage(jid, {
     text: card('🐺 FICHA DO GUERREIRO', [
@@ -160,4 +175,4 @@ async function estatisticasGrupo(sock, ctx) {
   }, { quoted: msg });
 }
 
-module.exports = { verLevel, perfil, rankGeral, estatisticasGrupo };
+module.exports = { verLevel, perfil, vampiro, rankGeral, estatisticasGrupo };

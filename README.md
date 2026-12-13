@@ -282,8 +282,9 @@ module.exports = {
 | `!curarlobos` | Curar (200 Gold) |
 | `!ranklobos` | Ranking |
 | `!infolobos` | Guia completo |
-| `!fantasma [on/off]` | Apresenta **Vladren Noctis**, o Soberano da Noite Eterna, NPC do bot (admins ligam/desligam as incursões). O nome do comando continua `!fantasma`; `!vladren` e `!grim` também funcionam |
-| `!perfil vladren` | Ficha de Vladren Noctis (`!perfil grim` continua valendo; `!perfil <nick>` também acha qualquer jogador) |
+| `!vampiro` | **Ficha de Vladren Noctis**, o Soberano da Noite Eterna, NPC do bot: nick, título, clã, incursões, batalhas, lobos vivos e atributos neste grupo. Marcar alguém não troca a ficha |
+| `!fantasma [on/off]` | Apresenta **Vladren Noctis** e deixa admins ligarem/desligarem as incursões (`!vampiro on/off` faz o mesmo). O nome do comando continua `!fantasma`; `!vladren` e `!grim` também funcionam |
+| `!perfil vladren` | A mesma ficha do `!vampiro` (`!perfil grim` continua valendo; `!perfil <nick>` também acha qualquer jogador) |
 
 > 🦇 **Vladren Noctis**, o Soberano da Noite Eterna, é um vampiro ancestral e NPC antagonista autônomo do bot, líder do Clã Sanguis Noctis. Não é jogador humano nem pertence a ninguém. Ele ataca alguém ativo do grupo a cada 5 minutos, é o alvo padrão do `!atacar` sem marcação e **não aparece em nenhum ranking**. Perder para Vladren custa 5% do saldo do jogador, arredondados para cima, até 50 WoK Coins. Nos duelos entre jogadores, a derrota custa metade do prêmio da vitória, limitada ao saldo disponível. A regra vale tanto no ataque quanto na defesa. O escudo econômico protege a carteira e o empate preserva os saldos. Cada grupo tem a sua própria ficha de Vladren. _(Ele se chamava Grim: a reformulação mudou só nome, título e textos, nunca as mecânicas, os atributos nem os dados guardados.)_
 

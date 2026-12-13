@@ -337,6 +337,76 @@ test('!fantasma mostra o status e só admin liga/desliga as incursões', async t
   assert.equal(f.inChat(CHAT, () => f.ghost.isEnabled(CHAT)), true);
 });
 
+test('!vampiro mostra a ficha de Vladren Noctis, igual à de !perfil vladren, e não perde o liga/desliga', async t => {
+  const f = install(t);
+  f.player(ANA, 'Ana');
+  f.player(BETO, 'Beto');
+  f.commands.loadAllCommands?.();
+  assert.equal(f.registry.registry.get('vampiro')?.name, 'fantasma', '!vampiro é apelido do comando já existente (nada duplicado)');
+  const vampiro = (sender, args = [], extra = {}) => f.command.fantasma(f.sock, f.ctx(sender, args, { command: 'vampiro', ...extra }));
+
+  // O fantasma ainda nem existe neste grupo: !vampiro o desperta do mesmo jeito que !perfil vladren faz.
+  assert.equal(f.inChat(CHAT, () => f.db.getUser(f.identity.JID)), undefined);
+  await f.inChat(CHAT, () => vampiro(ANA));
+  const ficha = f.text();
+  assert.match(ficha, /FICHA DE VLADREN/);
+  assert.match(ficha, /Vladren Noctis/);
+  assert.match(ficha, /Soberano da Noite Eterna/);
+  assert.match(ficha, /NPC antagonista autônomo, líder do Clã Sanguis Noctis/);
+  assert.match(ficha, /Ataque:\*? \S*40/);
+  assert.doesNotMatch(ficha, /Grim|👻|Alcateia Sombria/);
+  const { width } = require('../src/ui/text');
+  for (const line of ficha.split('\n').filter(line => /^[╭╰├]/u.test(line))) assert.ok(width(line) <= 26, 'moldura larga demais: ' + line);
+
+  f.clear();
+  await f.inChat(CHAT, () => f.stats.perfil(f.sock, f.ctx(ANA, ['vladren'])));
+  assert.equal(ficha, f.text(), '!vampiro e !perfil vladren mostram exatamente a mesma ficha');
+
+  // Marcar alguém não troca a ficha: !vampiro é sempre sobre Vladren.
+  f.clear();
+  const marcado = f.msg();
+  marcado.message = { extendedTextMessage: { text: '!vampiro @beto', contextInfo: { mentionedJid: [BETO] } } };
+  await f.inChat(CHAT, () => vampiro(ANA, [], { msg: marcado }));
+  assert.match(f.text(), /FICHA DE VLADREN/);
+  assert.doesNotMatch(f.text(), /Beto/);
+
+  // O mesmo comando continua com o liga/desliga só para admins.
+  f.clear();
+  await f.inChat(CHAT, () => vampiro(ANA, ['off']));
+  assert.match(f.text(), /Só administradores/);
+  assert.equal(f.inChat(CHAT, () => f.ghost.isEnabled(CHAT)), true);
+  f.clear();
+  await f.inChat(CHAT, () => vampiro(ANA, ['off'], { senderLevel: 1 }));
+  assert.match(f.text(), /Vladren Noctis voltou ao seu descanso/);
+  assert.equal(f.inChat(CHAT, () => f.ghost.isEnabled(CHAT)), false);
+  f.clear();
+  await f.inChat(CHAT, () => vampiro(ANA));
+  assert.match(f.text(), /em repouso neste grupo/, 'a ficha reflete o estado deste grupo');
+
+  // A ficha é por grupo: o outro grupo continua com o fantasma próprio e as incursões ligadas.
+  f.clear();
+  await f.inChat(OTHER_CHAT, () => vampiro(BETO, [], { jid: OTHER_CHAT }));
+  assert.match(f.text(), /caça alguém do grupo a cada \W?5\W? minutos/);
+
+  // !fantasma sem argumento continua sendo a apresentação, e agora aponta para !vampiro.
+  f.clear();
+  await f.inChat(CHAT, () => f.command.fantasma(f.sock, f.ctx(ANA, [], { command: 'fantasma' })));
+  assert.match(f.text(), /VLADREN NOCTIS/);
+  assert.doesNotMatch(f.text(), /FICHA DE VLADREN/);
+  assert.match(f.text(), /!vampiro/);
+});
+
+test('"vampiro" é só um apelido de comando: não rouba o nick de um jogador real chamado Vampiro', async t => {
+  const f = install(t);
+  f.player(BETO, 'Vampiro');
+  assert.equal(f.identity.matchNick('vampiro'), false);
+  assert.equal(f.inChat(CHAT, () => f.ghost.findByNick('vampiro')), BETO);
+  await f.inChat(CHAT, () => f.stats.perfil(f.sock, f.ctx(ANA, ['vampiro'])));
+  assert.match(f.text(), /FICHA DO GUERREIRO/);
+  assert.match(f.text(), /Vampiro/);
+  assert.doesNotMatch(f.text(), /VLADREN/);
+});
+
 test('o varredor só vigia grupos ativos, ataca por grupo e não liga em teste', async t => {
   const f = install(t);
   f.player(ANA, 'Ana');
