@@ -79,6 +79,7 @@ async function executeCommand(commandName, sock, ctx, { chained = false } = {}) 
   ctx = {...ctx,command:commandName,args:resolved.args,argText:resolved.args.join(' ')};
   const cmd = registry.get(commandName);
   if (cmd || pluginCommands[commandName]) logCommand(ctx.sender, commandName, ctx.isGroup ? ctx.jid : null, { userName: ctx.pushName, groupName: ctx.groupName, prefix: config.get('PREFIX') });
+  if (cmd) require('../lobo/ux').record(ctx.sender, cmd.name); // histórico só de quem ligou (!recentes on); nunca lança erro
   if (cmd && !await require('../activations/gate').checkActivation(sock,ctx,commandName,cmd)) return;
 
   // Verificar plugins dinamicamente
@@ -93,7 +94,8 @@ async function executeCommand(commandName, sock, ctx, { chained = false } = {}) 
         return sock.sendMessage(ctx.jid, { text: R.error('ERRO NO COMANDO', 'Tente novamente em instantes.', `Consulte ${config.get('PREFIX')}menu para verificar o uso.`) }, { quoted: ctx.msg }).catch(() => {});
       }
     }
-    return sock.sendMessage(ctx.jid, { text: R.warn('COMANDO NÃO ENCONTRADO', `Use ${config.get('PREFIX')}menu para consultar os comandos disponíveis.`) }, { quoted: ctx.msg });
+    const near = require('../lobo/ux').suggest(commandName, ctx.senderLevel || 0).map(name => config.get('PREFIX') + name);
+    return sock.sendMessage(ctx.jid, { text: R.warn('COMANDO NÃO ENCONTRADO', `${near.length ? `Você quis dizer: ${near.join(' • ')}?\n` : ''}Use ${config.get('PREFIX')}menu para consultar os comandos disponíveis.`) }, { quoted: ctx.msg });
   }
 
   // Rate limit

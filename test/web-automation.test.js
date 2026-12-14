@@ -296,6 +296,31 @@ test('proteções (LOBO SECURITY): leitura fiel da política e da auditoria, sem
   assert.equal((await app.post('/api/actions/preview', { domain: 'security', jid: G1, mode: 'baixa' }, s)).status, 400, 'não existe domínio de escrita para a LOBO SECURITY');
 });
 
+test('ecossistema (painel): só contagens do próprio grupo, sem texto de membros, sem escrita e com o mesmo estado de ativação dos comandos', async t => {
+  const app = await setup(t); const s = await app.login();
+  const community = require('../src/lobo/community').createCommunityStore(app.raw), business = require('../src/lobo/business').createBusinessStore(app.raw);
+  const SECRET = 'SEGREDO-DA-DENUNCIA-123';
+  community.openTicket(G1, M1, 'Pedido de ajuda privado'); community.addReport(G1, M1, M2, SECRET); community.addFaq(G1, 'Como pagar?', 'Pix', M2); community.addDoc(G1, 'Regras', 'Texto longo', '', M2);
+  business.addProduct(G1, 'Camiseta', 5000, 3); business.placeOrder(G1, M1, [[1, 1]]); business.joinQueue(G1, M1, 'dúvida'); community.openTicket(G2, M2, 'Chamado do outro grupo');
+  app.raw.prepare("INSERT INTO lobo_persona(chat_jid,name,style,updated_by,updated_at) VALUES(?,?,?,?,?)").run(G1, 'Sábio', 'fala com calma', M2, Date.now());
+  const view = (await app.get('/api/groups/ecosystem?jid=' + encodeURIComponent(G1), s.cookie)).json();
+  assert.equal(view.community.ticketsOpen, 1); assert.equal(view.community.reportsNew, 1); assert.equal(view.community.faq, 1); assert.equal(view.community.docs, 1);
+  assert.equal(view.business.products, 1); assert.deepEqual(view.business.orders, { novo: 1 }); assert.equal(view.business.queueWaiting, 1); assert.equal(view.intelligence.persona, 'Sábio');
+  assert.equal(view.intelligence.tokensLimit, 40000); assert.equal(view.intelligence.tokensToday, 0);
+  const text = JSON.stringify(view); assert.doesNotMatch(text, new RegExp(SECRET + '|Pedido de ajuda|Pix|Camiseta|5511900000001|@s.whatsapp.net|fala com calma'), 'nenhum texto de membro, pedido ou denúncia sai pelo painel');
+  const other = (await app.get('/api/groups/ecosystem?jid=' + encodeURIComponent(G2), s.cookie)).json();
+  assert.equal(other.community.ticketsOpen, 1); assert.equal(other.community.faq, 0); assert.equal(other.intelligence.persona, null, 'cada grupo vê só o seu');
+  assert.equal(view.features.comunidade, true, 'padrão da central de ativações'); assert.equal(view.features.negocios, false);
+  await app.manager.set(G1, ['lobonegocios'], true, { actor: { admin: true, id: 'teste' } });
+  assert.equal((await app.get('/api/groups/ecosystem?jid=' + encodeURIComponent(G1), s.cookie)).json().features.negocios, true, 'segue o mesmo gerenciador do !ativar');
+  assert.equal((await app.get('/api/groups/ecosystem?jid=' + encodeURIComponent(UNKNOWN), s.cookie)).status >= 400, true, 'grupo desconhecido é recusado');
+  assert.equal((await app.get('/api/groups/ecosystem', s.cookie)).status >= 400, true);
+  const before = JSON.stringify(Object.fromEntries(['lobo_tickets', 'lobo_reports', 'lobo_faq', 'lobo_catalog', 'lobo_queue'].map(n => [n, app.raw.prepare(`SELECT count(*) n FROM ${n}`).get().n])));
+  for (const [method, url] of [['POST', '/api/groups/ecosystem'], ['POST', '/api/groups/ecosystem/set']]) assert.ok([404, 405].includes((await app.post(url, { jid: G1, features: { negocios: false } }, s)).status), method + url);
+  assert.equal((await app.post('/api/actions/preview', { domain: 'ecosystem', jid: G1 }, s)).status, 400, 'não existe domínio de escrita para o ecossistema');
+  assert.equal(JSON.stringify(Object.fromEntries(['lobo_tickets', 'lobo_reports', 'lobo_faq', 'lobo_catalog', 'lobo_queue'].map(n => [n, app.raw.prepare(`SELECT count(*) n FROM ${n}`).get().n]))), before);
+});
+
 test('acesso: sem sessão, sem CSRF, origem externa, corpo ruim e dono removido são barrados nas rotas novas', async t => {
   const app = await setup(t); const s = await app.login();
   const json = { 'content-type': 'application/json', origin: `http://127.0.0.1:${app.port}` };
@@ -306,7 +331,7 @@ test('acesso: sem sessão, sem CSRF, origem externa, corpo ruim e dono removido 
     assert.equal((await post(url, { ...json, origin: 'http://evil.example', cookie: s.cookie, 'x-csrf-token': s.csrf })).status, 403, url + ' origem externa');
     assert.equal((await request(app.port, { url, headers: { cookie: s.cookie } })).status, 405, url + ' por GET');
   }
-  for (const url of ['/api/groups/responses', '/api/groups/warnings', '/api/groups/security']) assert.equal((await app.get(url + '?jid=' + encodeURIComponent(G1))).status, 401, url);
+  for (const url of ['/api/groups/responses', '/api/groups/warnings', '/api/groups/security', '/api/groups/ecosystem']) assert.equal((await app.get(url + '?jid=' + encodeURIComponent(G1))).status, 401, url);
   assert.equal((await post('/api/actions/preview', { ...json, 'content-type': 'text/plain', cookie: s.cookie, 'x-csrf-token': s.csrf })).status, 415);
   assert.equal((await post('/api/actions/preview', { ...json, cookie: s.cookie, 'x-csrf-token': s.csrf }, '{nao json')).status, 400);
   const huge = await post('/api/actions/preview', { ...json, cookie: s.cookie, 'x-csrf-token': s.csrf }, JSON.stringify(smart(G1, { content: 'x'.repeat(5000) })));

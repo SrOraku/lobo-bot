@@ -262,3 +262,495 @@ test('the actual menu command sends the bundled animation and retains menu categ
   assert.equal(typeof messages[1].payload.text, 'string');
 });
 }
+
+// ── test/youtube-media.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  createMediaHandler,
+  limiter,
+  MAX_BYTES,
+} = require('../src/commands/youtube-media');
+const URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+function fixture(kind, overrides = {}) {
+  const sent = [],
+    targets = [];
+  const ytdl = {
+    validateURL: (u) => /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(u),
+    getInfo: async (url) => {
+      targets.push(url);
+      return { videoDetails: { title: 'Teste / mídia', lengthSeconds: 30 }, formats: [] };
+    },
+  };
+  const handler = createMediaHandler(kind, {
+    search: async () => ({ videos: [{ url: URL }] }),
+    ytdl,
+    download: async ({ destination }) => fs.writeFile(destination, Buffer.from('media')),
+    ...overrides,
+  });
+  return {
+    sent,
+    targets,
+    ytdl,
+    async run(args = ['teste']) {
+      await handler(
+        { sendMessage: async (j, c) => sent.push(c) },
+        { jid: 'x@s.whatsapp.net', msg: {}, args },
+      );
+      return sent;
+    },
+  };
+}
+for (const kind of ['audio', 'video']) {
+  test(`${kind}: nome e URL enviam mídia com MIME, extensão e limpeza`, async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'media-test-'));
+    try {
+      for (const args of [['uma', 'música'], [URL]]) {
+        const f = fixture(kind, { tempRoot: root });
+        await f.run(args);
+        assert.equal(f.targets[0], URL);
+        const media = f.sent.find((c) => c[kind]);
+        assert.ok(media);
+        assert.equal(media.mimetype, kind === 'audio' ? 'audio/mpeg' : 'video/mp4');
+        assert.ok(media.fileName.endsWith(kind === 'audio' ? '.mp3' : '.mp4'));
+        assert.ok(!media.fileName.includes('/'));
+        assert.deepEqual(await fs.readdir(root), []);
+      }
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+  test(`${kind}: falha de envio não deixa temporários ou detalhes internos`, async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'media-fail-'));
+    const text = [];
+    try {
+      const handler = createMediaHandler(kind, {
+        tempRoot: root,
+        search: async () => ({ videos: [{ url: URL }] }),
+        ytdl: fixture(kind).ytdl,
+        download: async ({ destination }) => {
+          await fs.writeFile(destination, 'partial');
+          throw Error('/segredo/token');
+        },
+      });
+      await handler(
+        { sendMessage: async (j, c) => text.push(c.text) },
+        { jid: 'x', args: ['teste'], msg: {} },
+      );
+      assert.deepEqual(await fs.readdir(root), []);
+      assert.ok(!text.join('').includes('segredo'));
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+  test(`${kind}: valida argumentos, URL, busca vazia e duração`, async () => {
+    let f = fixture(kind);
+    await f.run([]);
+    assert.equal(f.targets.length, 0);
+    f = fixture(kind);
+    await f.run(['https://youtube.com.evil.test/a']);
+    assert.equal(f.targets.length, 0);
+    f = fixture(kind, { search: async () => ({ videos: [] }) });
+    await f.run();
+    assert.match(f.sent.at(-1).text, /Nenhum resultado/);
+    f = fixture(kind);
+    f.ytdl.getInfo = async () => ({ videoDetails: { lengthSeconds: 9999 } });
+    await f.run();
+    assert.match(f.sent.at(-1).text, /Máximo/);
+  });
+}
+test('timeout interrompe serviço externo e retorna mensagem limpa', async () => {
+  const f = fixture('audio', { timeout: 10, search: () => new Promise(() => {}) });
+  await f.run();
+  assert.match(f.sent.at(-1).text, /demorou/);
+});
+test('limite de tamanho rejeita stream sem carregar tudo em memória', async () => {
+  const { Readable, Writable } = require('node:stream');
+  const { pipeline } = require('node:stream/promises');
+  await assert.rejects(
+    pipeline(
+      Readable.from([Buffer.alloc(8), Buffer.alloc(8)]),
+      limiter(10),
+      new Writable({
+        write(c, e, cb) {
+          cb();
+        },
+      }),
+    ),
+    /SIZE_LIMIT/,
+  );
+  assert.equal(MAX_BYTES, 32 * 1024 * 1024);
+});
+
+test('pipeline real converte áudio com FFmpeg e rejeita stream quebrado', async () => {
+  const { downloadMedia } = require('../src/commands/youtube-media');
+  const { Readable } = require('node:stream');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'media-ffmpeg-'));
+  // PCM WAV de um segundo: exercita o conversor real sem rede ou WhatsApp.
+  const pcm = Buffer.alloc(16000),
+    wav = Buffer.alloc(44 + pcm.length);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + pcm.length, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(pcm.length, 40);
+  try {
+    const dest = path.join(dir, 'audio.mp3');
+    await downloadMedia({
+      url: URL,
+      info: {},
+      kind: 'audio',
+      destination: dest,
+      ytdl: { downloadFromInfo: () => Readable.from([wav]) },
+      signal: new AbortController().signal,
+    });
+    assert.ok((await fs.stat(dest)).size > 0);
+    await assert.rejects(
+      downloadMedia({
+        url: URL,
+        info: { formats: [{ container: 'mp4', hasAudio: true, hasVideo: true, height: 360 }] },
+        kind: 'video',
+        destination: path.join(dir, 'video.mp4'),
+        ytdl: {
+          downloadFromInfo: () =>
+            new Readable({
+              read() {
+                this.destroy(Error('stream falhou'));
+              },
+            }),
+        },
+        signal: new AbortController().signal,
+      }),
+      /stream falhou/,
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('play baixa MP3 por padrão e encaminha vídeo sem modificar os argumentos originais', async () => {
+  const { createPlay } = require('../src/commands/media');
+  const calls = [];
+  const play = createPlay({
+    audio: async (s, c) => calls.push(['audio', c.args]),
+    video: async (s, c) => calls.push(['video', c.args]),
+  });
+  const args = ['video', 'nome', 'da', 'música'];
+  await play({}, { args: ['nome', 'da', 'música'] });
+  await play({}, { args });
+  await play({}, { args: ['MP3', URL] });
+  assert.deepEqual(calls, [
+    ['audio', ['nome', 'da', 'música']],
+    ['video', ['nome', 'da', 'música']],
+    ['audio', [URL]],
+  ]);
+  assert.equal(args[0], 'video');
+});
+test('música de 14 minutos é aceita e falha de metadados usa outro cliente', async () => {
+  const primary = {
+    validateURL: () => true,
+    getInfo: async () => {
+      throw Error('DECIPHER_FAILED');
+    },
+  };
+  const secondary = {
+    getInfo: async () => ({ videoDetails: { title: 'Música', lengthSeconds: 852 } }),
+  };
+  const f = fixture('audio', { ytdl: primary, fallback: async () => secondary });
+  await f.run([URL]);
+  assert.ok(f.sent.some((c) => c.audio));
+});
+test('erro no stream principal tenta outro cliente e envia o arquivo', async () => {
+  let attempts = 0;
+  const f = fixture('video', {
+    fallback: async () => ({
+      getInfo: async () => ({ videoDetails: { title: 'Vídeo', lengthSeconds: 20 }, raw: {} }),
+    }),
+    download: async ({ destination }) => {
+      attempts++;
+      if (attempts === 1) throw Error('HTTP_403');
+      await fs.writeFile(destination, 'video');
+    },
+  });
+  await f.run();
+  assert.equal(attempts, 2);
+  assert.ok(f.sent.some((c) => c.video));
+});
+test('cliente alternativo entrega stream de mídia em vez de link', async () => {
+  const { createYoutubeiAdapter } = require('../src/commands/youtube-provider');
+  const { Readable } = require('node:stream');
+  const adapter = await createYoutubeiAdapter({
+    create: async () => ({
+      getBasicInfo: async () => ({
+        basic_info: { title: 'Teste', duration: 20 },
+        download: async () => Readable.toWeb(Readable.from([Buffer.from('media-real')])),
+      }),
+    }),
+  });
+  const info = await adapter.getInfo(URL);
+  const parts = [];
+  for await (const chunk of adapter.downloadFromInfo(info, { filter: 'audioonly' }))
+    parts.push(chunk);
+  assert.equal(Buffer.concat(parts).toString(), 'media-real');
+});
+
+test('script de assinatura usa interpretador isolado e retorna o resultado', async () => {
+  const { evaluatePlayer } = require('../src/commands/youtube-script');
+  const result = await evaluatePlayer({ output: '({sig: "assinatura", n: "teste"})' });
+  assert.deepEqual(result, { sig: 'assinatura', n: 'teste' });
+  await assert.rejects(evaluatePlayer({ output: null }), /PLAYER_SCRIPT_INVALID/);
+});
+test('configured API is used before the legacy YouTube client for both media types',async()=>{
+ for(const kind of ['audio','video']) {
+  let calls=0;
+  const handler=createMediaHandler(kind,{api:{configured:()=>true,download:async(type,sock,ctx)=>{calls++;assert.equal(type,kind);assert.deepEqual(ctx.args,['Música','Nome']);}},search:async()=>{throw Error('legacy must not run');}});
+  await handler({sendMessage:async()=>{throw Error('unexpected reply');}},{jid:'123@g.us',args:['Música','Nome'],msg:{}});
+  assert.equal(calls,1);
+ }
+});
+test('missing API key gives actionable setup guidance when free downloader fails',async()=>{
+ const sent=[];const handler=createMediaHandler('audio',{api:{configured:()=>false},search:async()=>{throw Error('legacy search failed');}});
+ await handler({sendMessage:async(jid,data)=>sent.push(data.text)},{jid:'123@g.us',args:['Nome'],msg:{}});
+ assert.ok(sent.at(-1).replace(/[*`]/g,'').includes('apibronxys chave SUA_CHAVE'));assert.ok(sent.at(-1).includes('não está configurada'));
+});
+test('unreadable API configuration is handled without attempting free download',async()=>{
+ const sent=[];const handler=createMediaHandler('audio',{api:{configured:()=>{throw Error('private-path');}},search:async()=>{throw Error('must not run');}});
+ await handler({sendMessage:async(jid,data)=>sent.push(data.text)},{jid:'123@g.us',args:['Nome'],msg:{}});
+ assert.ok(sent[0].replace(/[*`]/g,'').includes('apibronxys status'));assert.equal(sent[0].includes('private-path'),false);
+});
+}
+
+// ── test/auto-download-pipeline.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { createAutoDownload } = require('../src/handlers/autoDownload');
+const rules = require('../src/activations/message-rules');
+
+const LINK = 'https://www.instagram.com/reel/ABC/';
+const CHAT = '123@g.us';
+const SENDER = '5511999999999@s.whatsapp.net';
+
+function fixture(prefix = '$$') {
+  const state = { user: {}, antiLink: false, active: true, enabled: true, configured: true, batches: new Set() };
+  const steps = [], downloads = [], commands = [], sent = [], errors = [], stickers = [];
+  const sock = { sendMessage: async (jid, payload, options) => sent.push({ jid, payload, options }) };
+  const automatic = createAutoDownload({
+    prefix: () => prefix,
+    enabled: () => state.enabled,
+    active: () => state.active,
+    configured: () => state.configured,
+    dispatch: async (connection, ctx, definition) => {
+      steps.push('download');
+      downloads.push({ ctx, definition });
+      // This is the transport boundary: the actual message pipeline and actual
+      // automatic detector choose what would be sent to the provider.
+      await connection.sendMessage(ctx.jid, { image: Buffer.from('downloaded image') }, { quoted: ctx.msg });
+      return { ok: true, mediaCount: 1 };
+    },
+  });
+  const mocks = {
+    dotenv: { config() {} },
+    '../utils/helpers': {
+      cleanJid: value => value, getNumber: value => value.split('@')[0], PREFIX: prefix,
+      BOT_NAME: 'Lobo', logger: { error: (...args) => errors.push(args) },
+    },
+    '../utils/database': {
+      upsertUser() {}, getUser: () => state.user, upsertActivity() {}, upsertGroup() {},
+      getGroup: () => ({ name: 'Grupo de teste' }),
+    },
+    '../core/eventBus': { bus: { emit() {} }, EVENTS: {} },
+    '../core/commandRegistry': { execute: async (name, connection, ctx) => commands.push({ name, ctx }) },
+    './protection': { handleProtection: async (connection, msg, ctx) => {
+      steps.push('protection');
+      // Keep the real filter decision while isolating permissions/WhatsApp
+      // administration from this download integration test.
+      const blocked = rules.matchingFeatures(rules.inspect(msg.message), ctx.body,
+        feature => state.antiLink && feature === 'antilink');
+      if (!blocked.length) return false;
+      await connection.sendMessage(ctx.jid, { delete: msg.key });
+      return true;
+    } },
+    './autoDownload': { handleAutoDownload: automatic.handle },
+    // Figurinhas automáticas: só registra a chamada; a ordem dos passos acima não muda.
+    './sticker-automation': {
+      handleStickerAutomation: async (connection, msg, ctx) => { stickers.push({ ctx, afterProtection: steps.includes('protection') }); return false; },
+      hasBatch: (chat, user) => state.batches.has(chat + ':' + user),
+    },
+    './autoReply': { handleAutoReply: async () => steps.push('reply') },
+    './xp': { handleXP: async () => steps.push('xp') },
+    '../activations/message-rules': rules,
+    '../activations/policy': require('../src/activations/policy'),
+    '../activations/store': { getStore: () => ({ isBotEnabled: () => state.active }) },
+    '../automation/anti-pv': { createAntiPV: () => ({ handle: async () => false }) },
+    '../services/universal-currency': { linkMessageWallet: async () => {} },
+    '../games/gartic': { gartic: () => ({ guess: async () => null }) },
+    '../progression/service': { progression: () => ({ touch() {}, refresh: () => [] }) },
+    '../economy/health': { economyHealth: () => ({ snapshot() {} }) },
+    '../isolation/context': { run: (chat, callback) => callback() },
+    // Cache de nomes vazio: o nome do grupo vem do banco ('Grupo de teste').
+    '../utils/group-names': { groupNames: { nameOf: () => null, lookup() {} } },
+    // Lobo Vivo desligado: não responde e não muda a ordem dos passos acima.
+    '../persona/lobo-vivo': { loboVivo: () => ({ handle: async () => false, celebration: () => null }) },
+    '../moderation/gestao': { gestao: () => ({ observe: async () => null }) },
+  };
+  const module = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/handlers/message.js'), 'utf8'), {
+    module, require: name => {
+      if (!Object.hasOwn(mocks, name)) throw Error('Unexpected dependency: ' + name);
+      return mocks[name];
+    },
+  });
+  const message = (body, id = 'message', key = {}) => ({
+    key: { id, remoteJid: CHAT, participant: SENDER, ...key },
+    pushName: 'Jogador', message: body,
+  });
+  const run = msg => module.exports.handleMessage(sock, msg);
+  return { state, steps, downloads, commands, sent, errors, stickers, automatic, sock, message, run };
+}
+
+test('real automatic detector receives text and wrapped captions from the message pipeline', async () => {
+  const bodies = [
+    { conversation: 'Confira ' + LINK },
+    { extendedTextMessage: { text: LINK, matchedText: LINK } },
+    { imageMessage: { caption: LINK } },
+    { videoMessage: { caption: LINK } },
+    { ephemeralMessage: { message: { imageMessage: { caption: LINK } } } },
+    { ephemeralMessage: { message: { viewOnceMessageV2: { message: { videoMessage: { caption: LINK } } } } } },
+  ];
+  for (const body of bodies) {
+    const f = fixture(), msg = f.message(body);
+    await f.run(msg);
+    assert.equal(f.downloads.length, 1, JSON.stringify(body));
+    const { ctx, definition } = f.downloads[0];
+    assert.equal(definition.name, 'instagram');
+    assert.deepEqual(ctx.args, [LINK]);
+    assert.equal(ctx.command, 'instagram');
+    assert.equal(ctx.autoDownload, true);
+    assert.equal(ctx.sender, SENDER);
+    assert.equal(ctx.jid, CHAT);
+    assert.equal(ctx.msg, msg);
+    assert.deepEqual(f.steps, ['protection', 'xp', 'download']);
+    const media = f.sent.find(item => item.payload.image);
+    assert.equal(media.options.quoted, msg);
+    assert.equal(media.payload.image.toString(), 'downloaded image');
+    assert.deepEqual(f.sent.filter(item => item.payload.react).map(item => item.payload.react.text), ['⏳', '✅']);
+    assert.ok(f.sent.indexOf(media) > f.sent.findIndex(item => item.payload.react?.text === '⏳'));
+    assert.ok(f.sent.indexOf(media) < f.sent.findIndex(item => item.payload.react?.text === '✅'));
+    assert.deepEqual(f.errors, []);
+  }
+});
+
+test('custom-prefix commands in plain or wrapped captions never become automatic downloads', async () => {
+  for (const body of [
+    { conversation: '$$instagram ' + LINK },
+    { ephemeralMessage: { message: { imageMessage: { caption: '$$instagram ' + LINK } } } },
+  ]) {
+    const f = fixture();
+    await f.run(f.message(body));
+    assert.equal(f.downloads.length, 0);
+    assert.equal(f.commands.length, 1);
+    assert.equal(f.commands[0].name, 'instagram');
+    assert.equal(f.commands[0].ctx.args.join(' '), LINK);
+    assert.equal(f.automatic.entries.size, 0);
+    assert.deepEqual(f.errors, []);
+  }
+});
+
+test('AntiLink consumes a wrapped link before provider dispatch or automatic deduplication', async () => {
+  const f = fixture();
+  const msg = f.message({ ephemeralMessage: { message: { videoMessage: { caption: LINK } } } });
+  f.state.antiLink = true;
+  await f.run(msg);
+  assert.equal(f.downloads.length, 0);
+  assert.deepEqual(f.steps, ['protection']);
+  assert.equal(f.sent[0].payload.delete, msg.key);
+  assert.equal(f.automatic.entries.size, 0);
+
+  // A subsequent explicit retry after the admin disables AntiLink has not been
+  // poisoned by deduplication of the previously blocked message.
+  f.state.antiLink = false;
+  await f.run(msg);
+  assert.equal(f.downloads.length, 1);
+  assert.equal(f.downloads[0].ctx.args[0], LINK);
+  assert.deepEqual(f.errors, []);
+});
+
+test('muted, banned and private messages never dispatch a provider download', async () => {
+  for (const options of [{ user: { muted: 1 } }, { user: { banned: 1 } }, { private: true }]) {
+    const f = fixture();
+    if (options.user) f.state.user = options.user;
+    await f.run(f.message({ imageMessage: { caption: LINK } }, 'restricted',
+      options.private ? { remoteJid: SENDER } : {}));
+    assert.equal(f.downloads.length, 0);
+    assert.equal(f.automatic.entries.size, 0);
+    assert.deepEqual(f.errors, []);
+  }
+});
+
+test('paused, disabled or unconfigured automatic service stays idle through the pipeline', async () => {
+  for (const flag of ['active', 'enabled', 'configured']) {
+    const f = fixture(); f.state[flag] = false;
+    await f.run(f.message({ conversation: LINK }));
+    assert.equal(f.downloads.length, 0, flag);
+    assert.equal(f.automatic.entries.size, 0, flag);
+    assert.deepEqual(f.errors, []);
+  }
+});
+
+test('bot-originated media cannot loop back into automatic downloads', async () => {
+  const f = fixture(), msg = f.message({ imageMessage: { caption: LINK } }, 'own', { fromMe: true });
+  // The message handler has an additional owner-authenticated fromMe gate.
+  // Exercise the download guard directly to avoid replacing that identity gate.
+  const handled = await f.automatic.handle(f.sock, msg, {
+    jid: CHAT, sender: SENDER, isGroup: true, body: LINK, user: {},
+  });
+  assert.equal(handled, false);
+  assert.equal(f.downloads.length, 0);
+  assert.equal(f.automatic.entries.size, 0);
+});
+
+test('figurinhas automáticas rodam depois da proteção, só em grupos e nunca para mensagem bloqueada', async () => {
+  const f = fixture();
+  await f.run(f.message({ imageMessage: { mimetype: 'image/png' } }, 'photo'));
+  assert.equal(f.stickers.length, 1);
+  assert.equal(f.stickers[0].afterProtection, true);
+  assert.equal(f.stickers[0].ctx.isGroup, true);
+  assert.equal(f.stickers[0].ctx.pushName, 'Jogador');
+  assert.equal(f.stickers[0].ctx.jid, CHAT);
+
+  const blocked = fixture();
+  blocked.state.antiLink = true;
+  await blocked.run(blocked.message({ conversation: 'veja https://chat.whatsapp.com/ABCDEFGH' }, 'blocked'));
+  assert.equal(blocked.stickers.length, 0, 'mensagem removida pela proteção não vira figurinha nem som');
+
+  const priv = fixture();
+  await priv.run(priv.message({ imageMessage: { mimetype: 'image/png' } }, 'private', { remoteJid: SENDER, participant: undefined }));
+  assert.equal(priv.stickers.length, 0);
+  // No privado, só quem abriu um lote (!figlote) tem as fotos encaminhadas.
+  priv.state.batches.add(SENDER + ':' + SENDER);
+  await priv.run(priv.message({ imageMessage: { mimetype: 'image/png' } }, 'private-batch', { remoteJid: SENDER, participant: undefined }));
+  assert.equal(priv.stickers.length, 1);
+  assert.equal(priv.stickers[0].ctx.isGroup, false);
+
+  const paused = fixture();
+  paused.state.active = false;
+  await paused.run(paused.message({ imageMessage: { mimetype: 'image/png' } }, 'paused'));
+  assert.equal(paused.stickers.length, 0, 'bot pausado no grupo não cria figurinhas');
+});
+}

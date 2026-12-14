@@ -147,12 +147,13 @@ function createMemory({ now = Date.now, max = 2000 } = {}) {
 }
 
 // Monta o texto enviado à API: instrução do modo, conversa anterior (se ligada) e a pergunta.
-function buildQuery({ mode = 'geral', question, quoted = '', turns = [] }) {
+function buildQuery({ mode = 'geral', question, quoted = '', turns = [], preface = '' }) {
   const spec = MODES[mode] || MODES.geral;
   const body = [question, quoted ? (spec.text ? '' : 'Mensagem citada: ') + quoted : ''].filter(Boolean).join('\n\n');
   let history = turns.slice(-CONTEXT_TURNS);
   const compose = () => [
     spec.prompt,
+    preface,
     history.length ? 'Conversa anterior (só para contexto):\n' + history.map(turn => `Pessoa: ${turn.q}\nAssistente: ${turn.a}`).join('\n') : '',
     history.length ? (spec.text ? 'Texto atual:\n' : 'Pergunta atual:\n') + body : body,
   ].filter(Boolean).join('\n\n');
@@ -232,6 +233,8 @@ function createAssistant({
   engine = (() => { let cached, at = 0; return () => { if (Date.now() - at > 600000) { cached = findEngine(); at = Date.now(); } return cached; }; })(),
   speak = (text, voice, options) => voiceQueue.run('voz', () => synthesize(text, voice, options)),
   previousTranscribe = null,
+  // Lobo Intelligence (seção 6): persona, memória voluntária, base do grupo, limite de tokens e defesa contra prompt injection. Sem ele, nada muda.
+  augment = null,
 } = {}) {
   const { card, command } = require('../ui/text');
   const { LEVELS } = require('../middlewares/permissions');
@@ -300,9 +303,13 @@ function createAssistant({
     return queued(sock, ctx, async () => {
       let usage;
       try {
+        const extra = augment ? await augment({ ctx, question, quoted, mode }) : null;
+        if (extra?.block) { await reply(sock, ctx, extra.block); return { ok: false, code: 'IA_TOKENS' }; }
         usage = db().consume(ctx.jid, 'ia');
         const turns = memory.enabled(ctx.jid, user(ctx)) ? memory.turns(ctx.jid, user(ctx)) : [];
-        const answer = await ask(ctx.jid, buildQuery({ mode, question, quoted, turns }));
+        const query = buildQuery({ mode, question, quoted, turns, preface: extra?.preface || '' });
+        const answer = await ask(ctx.jid, query);
+        extra?.after?.(query, answer);
         memory.remember(ctx.jid, user(ctx), question || quoted, answer);
         const spec = MODES[mode];
         await send(sock, ctx, `🤖 *IA* · ${spec.emoji} _${spec.name}_\n\n${answer}\n\n_Resposta gerada por IA (API Bronxys): pode conter erros. Não pesquisa na web nem cita fontes._\n_Uso de hoje neste chat: ${usage.used}/${usage.limit}._`);
@@ -445,7 +452,7 @@ function createAssistant({
 // Substitui o !pergunta e o !transcrever da API Bronxys mantendo nomes, apelidos e categoria.
 function register(r, registry) {
   const previous = registry.get('transcrever');
-  const a = createAssistant({ previousTranscribe: previous?.handler || null });
+  const a = createAssistant({ previousTranscribe: previous?.handler || null, augment: (...args) => require('../lobo/intelligence').instances().augment(...args) });
   const tag = (handler, name) => Object.assign(handler, { auditFile: 'src/assistant/assistente.js', auditExport: 'createAssistant.' + name });
   const old = name => registry.get(name);
   const def = (name, description, usage, handler, extra = {}) => r({ name, description, usage, example: usage, category: 'ia', handler: tag(handler, name), ...extra });

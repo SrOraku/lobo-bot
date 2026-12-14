@@ -16,6 +16,10 @@ const CATEGORIES = Object.freeze({
   grupo: '👥 GRUPO',
   info: '📡 INFORMAÇÕES',
   ferramentas: '⚙️ FERRAMENTAS',
+  pessoal: '📒 LOBO PESSOAL & ESTUDO',
+  comunidade: '🏘️ LOBO COMUNIDADE',
+  negocios: '🏪 LOBO NEGÓCIOS',
+  escritorio: '🗂️ LOBO OFFICE & CRIAÇÃO',
   rp: '🏙️ ROLEPLAY',
   economia: '💰 ECONOMIA',
   trabalho: '💼 TRABALHO',
@@ -72,6 +76,9 @@ const GROUPS = {
   jogos: 'akinator',
   dono: 'atualizar painel addadmin removeadmin broadcast',
   info: 'ping uptime plugins',
+  comunidade: 'denuncias rede lobocomunidade loborede',
+  negocios: 'vendas lobonegocios',
+  ia: 'iaconfig', // admin da IA fica no menu da IA, não no !menu adm (que já está no limite de tamanho)
 };
 const ADDON = {
   alcateia: ['alcateia', 'menu / start / treino / ataque…', 'Central de comandos da alcateia'],

@@ -327,7 +327,7 @@
   }
 
   // ---------- abas do grupo ----------
-  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['economia', 'Economia'], ['alcateias', 'Alcateias'], ['protecoes', 'Proteções']];
+  const TABS = [['ativacoes', 'Ativações'], ['respostas', 'Respostas'], ['avisos', 'Avisos'], ['economia', 'Economia'], ['alcateias', 'Alcateias'], ['ecossistema', 'Ecossistema'], ['protecoes', 'Proteções']];
   const groupHead = d => h('div', { class: 'hero' }, h('button', { class: 'btn small', type: 'button', onclick: () => go('groups') }, '← Grupos'), h('h1', { class: 'brand-text', text: d.name }), h('span', { class: 'sub mono', text: d.jid }));
   const groupTabs = () => h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Seções do grupo' }, TABS.map(([id, label]) =>
     h('button', { class: 'tab' + (state.tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': state.tab === id ? 'true' : 'false', text: label, onclick: () => { if (state.tab !== id) { state.tab = id; renderGroup(); } } })));
@@ -337,6 +337,7 @@
     if (state.tab === 'avisos') return content.replaceChildren(...head, ...await warningsCards(d));
     if (state.tab === 'economia') return content.replaceChildren(...head, ...await economyCards(d));
     if (state.tab === 'alcateias') return content.replaceChildren(...head, ...await alcateiaCards(d));
+    if (state.tab === 'ecossistema') return content.replaceChildren(...head, ...await ecosystemCards(d));
     return content.replaceChildren(...head, ...await protectionCards(d));
   }
 
@@ -398,6 +399,28 @@
           h('td', {}, h('div', { class: 'row-actions' }, h('button', { class: 'btn small', type: 'button', onclick: () => confirmAction({ domain: 'warnings', jid: d.jid, action: 'reset', user: m.id }, () => renderGroup()) }, 'Zerar avisos')))))))
         : h('div', { class: 'empty', text: 'Ninguém tem avisos neste grupo.' }),
       h('div', { class: 'sub', text: 'Os avisos são criados pelas proteções e pelo !avisar no WhatsApp. Zerar usa o mesmo registro do bot e deixa um evento “RESET” no histórico. Os números aparecem parcialmente ocultos.' }))];
+  }
+
+  // Ecossistema Lobo (Community, Business, Network, Office, Intelligence): visão somente leitura, só contagens do grupo.
+  async function ecosystemCards(d) {
+    const r = await api('/api/groups/ecosystem?jid=' + encodeURIComponent(d.jid));
+    const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'sub', text: label }), h('b', { text: value == null ? '—' : String(value) }));
+    const flag = value => (value == null ? '—' : value ? 'ligado' : 'desligado');
+    const orders = Object.entries(r.business.orders).map(([status, n]) => status + ': ' + n).join(' • ') || 'nenhum';
+    return [
+      h('div', { class: 'card' }, h('h3', { text: 'Recursos neste grupo' }),
+        row('Comunidade (chamados, denúncias, FAQ)', flag(r.features.comunidade)), row('Negócios (catálogo e pedidos)', flag(r.features.negocios)), row('Rede entre grupos', flag(r.features.rede)),
+        row('Escritório (PDF, ZIP, QR, documentos)', flag(r.features.escritorio)), row('Persona da IA', flag(r.features.persona)), row('Base de conhecimento na IA', flag(r.features.base)),
+        h('div', { class: 'note', text: 'Ligar e desligar fica em Ativações (ou pelo WhatsApp). Aqui só se lê.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Comunidade' }),
+        row('Chamados abertos', num(r.community.ticketsOpen)), row('Denúncias novas', num(r.community.reportsNew)), row('Perguntas da FAQ', num(r.community.faq)),
+        row('Documentos da biblioteca', num(r.community.docs)), row('Pessoas no diretório', num(r.community.directory)), row('Grupos ligados na rede', num(r.community.networkLinks))),
+      h('div', { class: 'card' }, h('h3', { text: 'Negócios' }), row('Produtos ativos', num(r.business.products)), row('Pedidos por estado', orders), row('Fila de atendimento', num(r.business.queueWaiting)),
+        h('div', { class: 'sub', text: 'Sem pagamento automático: o bot só organiza catálogo, pedidos e fila.' })),
+      h('div', { class: 'card' }, h('h3', { text: 'Inteligência' }), row('Persona do grupo', r.intelligence.persona || 'nenhuma'),
+        row('Tokens estimados hoje', num(r.intelligence.tokensToday) + ' de ' + num(r.intelligence.tokensLimit)),
+        h('div', { class: 'sub', text: 'O painel mostra só contagens: nunca o texto de chamados, denúncias, pedidos ou lembranças.' })),
+    ];
   }
 
   async function protectionCards(d) {
