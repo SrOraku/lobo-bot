@@ -160,6 +160,14 @@ add('loboescritorio', 'Lobo Office', 'sistemas', async () => false, {
   default: true, bulkSafe: true, aliases: ['officegrupo', 'escritoriogrupo'], menu: 'escritorio',
   description: 'PDF, ZIP seguro, leitura de QR, código de barras, docx/xlsx e ferramentas de imagem (!pdf, !zip, !lerqr, !docx, !banner).',
 });
+add('lobopersona', 'Persona da IA do grupo', 'sistemas', async () => false, {
+  default: true, bulkSafe: true, aliases: ['personagrupo'], menu: 'ia',
+  description: 'Admins definem o tom das respostas da IA neste grupo (!persona). Nunca muda regras de segurança.',
+});
+add('lobobase', 'Base de conhecimento do grupo', 'sistemas', async () => false, {
+  default: false, bulkSafe: false, aliases: ['basegrupo', 'conhecimentogrupo'], menu: 'ia',
+  description: 'Liga o !base (busca no FAQ e na biblioteca, com fonte) e deixa a IA usar esse material como informação (!base, !iaconfig).',
+});
 add('lobovivo', 'Lobo Vivo (personalidade)', 'sistemas', async () => false, {
   default: false, bulkSafe: false, aliases: ['personalidadelobo', 'lobo-vivo'],
   description: 'O bot conversa quando chamado, dá bom dia, comemora e fala sozinho com frequência limitada (!lobovivo).',

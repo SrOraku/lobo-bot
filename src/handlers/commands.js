@@ -159,6 +159,7 @@ function loadAllCommands() {
   require('../lobo/business').registerBusinessCommands(r); // Lobo Negócios (seção 11): sem pagamento real
   require('../lobo/office').registerOfficeCommands(r); // Lobo Office + Creative (seções 5 e 13): sem serviço externo
   require('../lobo/search').registerSearchCommands(r); // Lobo Search + Alert + Protect (seções 7, 12 e 8): fontes públicas, anti-repetição, análise de link
+  require('../lobo/intelligence').registerIntelligenceCommands(r); // Lobo Intelligence (seção 6): memória voluntária, persona, base, tokens
   require('../automation/rotinas').registerRoutineCommands(r);
   r({name:'setores',description:'Catálogo informativo dos setores e permissões',category:'info',menuShortcut:true,handler:require('../commands/sectors').sectors});
   r({name:'criador',aliases:['desenvolvedor','criadorbot'],description:'Quem criou o bot, contato e código-fonte',category:'info',usage:'!criador',handler:require('../commands/creator').creator});
