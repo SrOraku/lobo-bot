@@ -738,3 +738,96 @@ const text = sock => sock.sent.map(m => m.text || m.caption || '').join('\n');
     await a.pergunta(h.sock, { ...h.ctxOf('5511'), args: ['pergunta', 'simples'], msg: {} }); assert.deepEqual(queries, ['pergunta simples']);
   });
 }
+
+// ── Lobo UX ──
+{
+  const U = require('../src/lobo/ux');
+  const cmds = [
+    { name: 'gold', aliases: ['wok', 'saldo'], description: 'Ver saldo de WoK coin', usage: '!gold' },
+    { name: 'daily', aliases: ['diario'], description: 'Recompensa diária', usage: '!daily' },
+    { name: 'sticker', aliases: ['s', 'fig'], description: 'Criar figurinha a partir de imagem', usage: '!sticker' },
+    { name: 'baixarvideo', aliases: ['video'], description: 'Baixar vídeo por link', usage: '!baixarvideo' },
+    { name: 'ban', aliases: [], description: 'Banir membro', usage: '!ban', minLevel: 1 },
+    { name: 'segredo', aliases: [], description: 'Comando oculto', hidden: true },
+    { name: 'menuatalho', aliases: [], description: 'Atalho de menu', menuShortcut: true },
+    { name: 'favoritos', aliases: ['favs'], description: 'Seus favoritos', usage: '!favoritos' },
+  ];
+
+  test('ux: "você quis dizer" corrige erros de digitação, respeita permissão e não sugere o que está oculto', () => {
+    assert.deepEqual(U.didYouMean('glod', cmds), ['gold']);
+    assert.deepEqual(U.didYouMean('diaro', cmds), ['daily'], 'por apelido, devolve o nome principal');
+    assert.deepEqual(U.didYouMean('stiker', cmds), ['sticker']);
+    assert.deepEqual(U.didYouMean('baixarvid', cmds), ['baixarvideo'], 'prefixo');
+    assert.deepEqual(U.didYouMean('bna', cmds), [], 'ban exige admin: não aparece para membro');
+    assert.deepEqual(U.didYouMean('bna', cmds, { level: 1 }), ['ban']);
+    assert.deepEqual(U.didYouMean('segreto', cmds, { level: 3 }), [], 'oculto nunca é sugerido');
+    assert.deepEqual(U.didYouMean('xyzxyz', cmds), []); assert.deepEqual(U.didYouMean('', cmds), []); assert.deepEqual(U.didYouMean('g', cmds), []);
+    assert.deepEqual(U.didYouMean('gold', cmds), [], 'o que já existe não é "corrigido"');
+    assert.equal(U.distance('glod', 'gold'), 1); assert.equal(U.distance('abc', 'abc'), 0);
+  });
+
+  test('ux: busca por nome, apelido e descrição (sem acento), todas as palavras, ordenada e filtrada por permissão', () => {
+    assert.deepEqual(U.searchCommands('saldo', cmds).map(c => c.name), ['gold']);
+    assert.deepEqual(U.searchCommands('figurinha imagem', cmds).map(c => c.name), ['sticker']);
+    assert.deepEqual(U.searchCommands('RECOMPENSA diaria', cmds).map(c => c.name), ['daily']);
+    assert.deepEqual(U.searchCommands('baixar', cmds).map(c => c.name), ['baixarvideo']);
+    assert.deepEqual(U.searchCommands('banir', cmds).map(c => c.name), [], 'comando de admin some para membro');
+    assert.deepEqual(U.searchCommands('banir', cmds, { level: 1 }).map(c => c.name), ['ban']);
+    assert.deepEqual(U.searchCommands('oculto', cmds, { level: 3 }), []);
+    assert.deepEqual(U.searchCommands('gold palavraquenaoexiste', cmds), [], 'todas as palavras precisam casar');
+    assert.deepEqual(U.searchCommands('   ', cmds), []);
+    assert.ok(U.searchCommands('s', cmds)[0].name === 'sticker', 'apelido exato vem antes de trecho de descrição');
+  });
+
+  function setup() {
+    const db = memoryDb(), store = U.createUxStore(db), recorder = U.createRecorder(store), sock = fakeSock(), ran = [];
+    const c = U.createUxCommands({ store, recorder, commands: () => cmds, run: async (name, _sock, ctx) => { ran.push([name, ctx.args]); } });
+    const as = (sender, level = 0) => (command, argText = '', jid = sender + '@s.whatsapp.net') => c[command](sock, { jid, sender: sender + '@s.whatsapp.net', isGroup: jid.endsWith('@g.us'), senderLevel: level, PREFIX: '!', args: argText ? argText.split(/\s+/) : [], argText });
+    return { db, store, recorder, sock, ran, ana: as('5511'), bia: as('5522'), admin: as('5599', 1) };
+  }
+
+  test('ux: !buscar mostra resultados, ensina o uso e sugere quando não acha', async () => {
+    const { sock, ana, admin } = setup();
+    await ana('buscar', ''); assert.match(text(sock), /Use \*!buscar\* `sticker`/);
+    sock.sent.length = 0; await ana('buscar', 'figurinha'); assert.match(text(sock), /!sticker/); assert.match(text(sock), /Criar figurinha/);
+    sock.sent.length = 0; await ana('buscar', 'banir'); assert.match(text(sock), /NADA ENCONTRADO/); assert.doesNotMatch(text(sock), /Banir membro/);
+    sock.sent.length = 0; await admin('buscar', 'banir'); assert.match(text(sock), /Banir membro/);
+    sock.sent.length = 0; await ana('buscar', 'glod'); assert.match(text(sock), /Você quis dizer.*gold/);
+  });
+
+  test('ux: favoritos guardam só o nome, valem por pessoa, têm limite e executam pelo despachante com a permissão de quem pediu', async () => {
+    const { sock, store, ran, ana, bia } = setup();
+    await ana('favoritos', 'add glod'); assert.match(text(sock), /Não encontrei/);
+    sock.sent.length = 0; await ana('favoritos', 'add wok'); assert.match(text(sock), /guardado/); assert.deepEqual(store.favorites('5511'), ['gold'], 'apelido vira o nome principal');
+    sock.sent.length = 0; await ana('favoritos', 'add gold'); assert.match(text(sock), /já está/);
+    await ana('favoritos', 'add ban'); assert.deepEqual(store.favorites('5511'), ['gold'], 'comando de admin não entra para membro');
+    sock.sent.length = 0; await ana('favoritos', 'add favoritos'); assert.match(text(sock), /não pode ser favoritado/);
+    await ana('favoritos', 'add daily'); sock.sent.length = 0; await ana('favoritos', ''); assert.match(text(sock), /1\. .*gold/); assert.match(text(sock), /2\. .*daily/);
+    assert.deepEqual(store.favorites('5522'), [], 'favoritos são de cada pessoa');
+    await ana('favoritos', '2'); assert.deepEqual(ran, [['daily', []]]);
+    sock.sent.length = 0; await ana('favoritos', '9'); assert.match(text(sock), /Não existe o favorito 9/); assert.equal(ran.length, 1);
+    await ana('favoritos', 'del 1'); assert.deepEqual(store.favorites('5511'), ['daily']); await ana('favoritos', 'del daily'); assert.deepEqual(store.favorites('5511'), []);
+    for (const name of ['gold', 'daily', 'sticker', 'baixarvideo']) await bia('favoritos', 'add ' + name);
+    assert.equal(store.favorites('5522').length, 4);
+    store.setFavorites('5533', Array.from({ length: 10 }, (_, i) => 'c' + i));
+    assert.equal(store.favorites('5533').length, 10); assert.equal(store.setFavorites('5533', Array.from({ length: 15 }, (_, i) => 'c' + i)) && store.favorites('5533').length, 10, 'nunca passa de 10');
+    await bia('favoritos', 'limpar'); assert.deepEqual(store.favorites('5522'), []);
+  });
+
+  test('ux: histórico é opcional, desligado por padrão, só no privado, guarda só nomes e pode ser apagado', async () => {
+    const { sock, store, recorder, ana } = setup();
+    assert.equal(recorder.record('5511@s.whatsapp.net', 'gold'), false, 'desligado: nada é guardado'); assert.deepEqual(store.history('5511'), []);
+    await ana('recentes', '', '1@g.us'); assert.match(text(sock), /privado/); sock.sent.length = 0;
+    await ana('recentes', ''); assert.match(text(sock), /desligado/);
+    sock.sent.length = 0; await ana('recentes', 'on'); assert.match(text(sock), /sem o que você escreve/);
+    assert.equal(recorder.record('5511:12@s.whatsapp.net', 'gold'), true, 'o número é normalizado (sem :dispositivo)');
+    recorder.record('5511@s.whatsapp.net', 'daily'); recorder.record('5511@s.whatsapp.net', 'gold');
+    assert.deepEqual(store.history('5511'), ['gold', 'daily'], 'mais recente primeiro, sem repetir');
+    for (let i = 0; i < 15; i++) recorder.record('5511@s.whatsapp.net', 'c' + i); assert.equal(store.history('5511').length, 10);
+    assert.equal(recorder.record('5522@s.whatsapp.net', 'gold'), false, 'outra pessoa não liga o histórico por você');
+    store.setHistory('5511', ['gold', 'daily']); sock.sent.length = 0; await ana('recentes', ''); assert.match(text(sock), /!gold/); assert.match(text(sock), /!daily/);
+    const restarted = U.createRecorder(store); assert.equal(restarted.record('5511@s.whatsapp.net', 'sticker'), true, 'depois de reiniciar, quem ligou continua ligado');
+    sock.sent.length = 0; await ana('recentes', 'off'); assert.equal(recorder.record('5511@s.whatsapp.net', 'x'), false); assert.ok(store.history('5511').length > 0, 'desligar não apaga sozinho');
+    await ana('recentes', 'limpar'); assert.deepEqual(store.history('5511'), []); assert.equal(store.historyOn('5511'), false);
+  });
+}
