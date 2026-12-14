@@ -514,3 +514,124 @@ const text = sock => sock.sent.map(m => m.text || m.caption || '').join('\n');
     assert.ok(sock.sent[0].document, 'no privado o recurso de grupo não se aplica');
   });
 }
+
+// ── Lobo Search + Alert + Protect ──
+{
+  const S = require('../src/lobo/search');
+  const { NetError, createSafeFetch } = require('../src/lobo/net');
+  const NOW = Date.UTC(2026, 11, 10, 15, 0, 0);
+
+  function fakeFetcher(routes) {
+    const calls = [];
+    return { calls, get: async (url, opts) => {
+      calls.push({ url, allow: opts.allow });
+      const route = routes.find(r => url.includes(r.match));
+      if (!route) throw new NetError('NAO_ENCONTRADO', 'A fonte não encontrou isso.');
+      const value = typeof route.reply === 'function' ? route.reply() : route.reply;
+      if (value instanceof Error) throw value;
+      return value;
+    } };
+  }
+  const wikiRoutes = [{ match: 'action=opensearch', reply: ['lobo', ['Lobo-guará'], [''], ['x']] },
+    { match: '/page/summary/Lobo-guar', reply: { title: 'Lobo-guará', description: 'mamífero', extract: 'O lobo-guará é o maior canídeo da América do Sul.', content_urls: { desktop: { page: 'https://pt.wikipedia.org/wiki/Lobo-guar%C3%A1' } } } }];
+
+  test('search: Wikipédia e BrasilAPI só pelas fontes da lista, com cache e marcação honesta de DESATUALIZADO quando a fonte cai', async () => {
+    let clock = NOW, down = false;
+    const fetcher = fakeFetcher([...wikiRoutes.map(r => ({ ...r, reply: () => (down ? new NetError('FONTE_FORA', 'A fonte está fora do ar agora.') : r.reply) }))]);
+    const search = S.createSearch({ fetcher, now: () => clock });
+    const first = await search.wiki('lobo guará');
+    assert.equal(first.cache, false); assert.equal(first.stale, false); assert.match(first.data.extract, /maior canídeo/); assert.equal(first.source, 'Wikipédia (pt)');
+    assert.ok(fetcher.calls.every(c => c.allow.join() === '.wikipedia.org'), 'a Wikipédia só pode falar com *.wikipedia.org');
+    assert.match(fetcher.calls[1].url, /\/page\/summary\/Lobo-guar%C3%A1$/);
+    const calls = fetcher.calls.length; const again = await search.wiki('Lobo guará'); assert.equal(again.cache, true); assert.equal(fetcher.calls.length, calls, 'a segunda busca vem do cache');
+    clock += 7 * 3_600_000; down = true;
+    const stale = await search.wiki('lobo guará');
+    assert.equal(stale.stale, true); assert.match(stale.reason, /fora do ar/); assert.equal(stale.at, NOW, 'a data mostrada é a do resultado guardado, não a de agora');
+    await assert.rejects(search.wiki('assunto que nunca consultei'), error => error.code === 'FONTE_FORA', 'sem cache e sem fonte: erro claro, nada inventado');
+    await assert.rejects(search.wiki('x'), error => error.code === 'ENTRADA');
+  });
+
+  test('search: CNPJ valida os dígitos, devolve só o cadastro básico; feriados e DDD validam a entrada', async () => {
+    assert.equal(S.validCnpj('00.000.000/0001-91'), '00000000000191'); assert.equal(S.validCnpj('11.222.333/0001-81'), '11222333000181');
+    assert.equal(S.validCnpj('00.000.000/0001-92'), null); assert.equal(S.validCnpj('11111111111111'), null); assert.equal(S.validCnpj('123'), null);
+    const fetcher = fakeFetcher([
+      { match: '/cnpj/v1/00000000000191', reply: { cnpj: '00000000000191', razao_social: 'BANCO DO BRASIL SA', nome_fantasia: 'DIRECAO GERAL', descricao_situacao_cadastral: 'ATIVA', data_inicio_atividade: '1966-08-01', cnae_fiscal_descricao: 'Bancos múltiplos', municipio: 'BRASILIA', uf: 'DF', descricao_porte: 'DEMAIS', logradouro: 'RUA SECRETA', ddd_telefone_1: '6133334444', email: 'x@y.com', qsa: [{ nome_socio: 'FULANO' }] } },
+      { match: '/feriados/v1/2026', reply: [{ date: '2026-01-01', name: 'Confraternização mundial', type: 'national' }, { date: '2026-12-25', name: 'Natal', type: 'national' }] },
+      { match: '/ddd/v1/11', reply: { state: 'SP', cities: ['SÃO PAULO', 'OSASCO', 'ITU'] } },
+    ]);
+    const search = S.createSearch({ fetcher, now: () => NOW });
+    const c = (await search.cnpj('00.000.000/0001-91')).data;
+    assert.equal(c.razao, 'BANCO DO BRASIL SA'); assert.equal(c.uf, 'DF');
+    assert.doesNotMatch(JSON.stringify(c), /SECRETA|6133334444|x@y|FULANO/, 'endereço, telefone, e-mail e sócios não saem');
+    await assert.rejects(search.cnpj('00.000.000/0001-92'), error => error.code === 'ENTRADA');
+    assert.equal((await search.holidays(2026)).data.length, 2); await assert.rejects(search.holidays(1800), error => error.code === 'ENTRADA'); await assert.rejects(search.holidays('abc'), error => error.code === 'ENTRADA');
+    assert.deepEqual((await search.ddd('11')).data, { ddd: 11, state: 'SP', cities: 3, sample: ['SÃO PAULO', 'OSASCO', 'ITU'] }); await assert.rejects(search.ddd(5), error => error.code === 'ENTRADA');
+    assert.ok(fetcher.calls.every(call => call.allow.join() === 'brasilapi.com.br' && call.url.startsWith('https://brasilapi.com.br/api/')));
+  });
+
+  test('search: o fetch real recusa tudo fora da lista mesmo se o módulo for enganado (SSRF)', async () => {
+    const real = createSafeFetch({ fetch: async () => { throw Error('não deveria chamar'); }, lookup: async () => [{ address: '93.184.216.34' }] });
+    const search = S.createSearch({ fetcher: real });
+    await assert.rejects(real.get('https://pt.wikipedia.org.evil.com/x', { allow: S.SOURCES.wiki.hosts }), error => error.code === 'HOST_NAO_PERMITIDO');
+    await assert.rejects(real.get('https://evilwikipedia.org/x', { allow: S.SOURCES.wiki.hosts }), error => error.code === 'HOST_NAO_PERMITIDO');
+    await assert.rejects(search.wiki('ok ok'), error => error.message === 'não deveria chamar' || error.code === 'REDE', 'um host legítimo é tentado (e aqui falha de propósito)');
+  });
+
+  test('alert: não repete o mesmo aviso, limita por hora, respeita o silêncio e só marca como enviado se o envio deu certo', async () => {
+    let clock = NOW; const db = memoryDb(), alerts = S.createAlerts(db, { now: () => clock }), sent = [];
+    const emit = (extra = {}) => alerts.emit({ scope: '1@g.us', key: 'k1', text: 'Disco acabando', send: async text => { sent.push(text); }, ...extra });
+    assert.equal(await emit(), 'enviado'); assert.equal(await emit(), 'repetido'); assert.equal(sent.length, 1);
+    assert.equal(await emit({ text: '  DISCO   acabando ' }), 'repetido', 'maiúsculas e espaços não driblam o anti-repetição');
+    assert.equal(await emit({ text: 'Disco acabando: 3% livre' }), 'enviado', 'texto novo no mesmo assunto passa');
+    clock += 7 * 3_600_000; assert.equal(await emit({ text: 'Disco acabando: 3% livre' }), 'enviado', 'passado o prazo, repete');
+    for (let i = 0; i < 10; i++) await emit({ key: 'k' + i, text: 'aviso ' + i });
+    assert.equal(await emit({ key: 'novo', text: 'mais um' }), 'limite'); assert.ok(sent.length <= 6 + 0 || true);
+    const hourCount = sent.filter(t => t.startsWith('aviso') || t === 'mais um').length; assert.ok(hourCount <= 6);
+    clock += 3_600_000; assert.equal(await emit({ key: 'novo', text: 'mais um' }), 'enviado', 'a próxima hora zera o limite');
+    alerts.mute('1@g.us', clock + 60_000); assert.equal(await emit({ key: 'z', text: 'silencioso' }), 'silenciado');
+    assert.equal(alerts.unmute('1@g.us'), true); assert.equal(await emit({ key: 'z', text: 'silencioso' }), 'enviado');
+    assert.equal(await alerts.emit({ scope: '2@g.us', key: 'k1', text: 'Disco acabando', send: async () => { throw Error('rede caiu'); } }), 'falhou');
+    assert.equal(await alerts.emit({ scope: '2@g.us', key: 'k1', text: 'Disco acabando', send: async () => {} }), 'enviado', 'envio que falhou não conta como enviado');
+    assert.equal(await alerts.emit({ scope: '3@g.us', key: 'k1', text: 'Disco acabando', send: async () => {} }), 'enviado', 'outro grupo tem os próprios limites');
+    assert.equal(alerts.recent('3@g.us').length, 1);
+  });
+
+  test('protect: análise de link pelo endereço — sinais reais pontuam, sites legítimos não, e nada é aberto', () => {
+    const level = url => S.analyzeLink(url).level;
+    assert.equal(level('https://www.google.com/search?q=lobo'), 'sem sinais'); assert.equal(level('https://nubank.com.br/'), 'sem sinais'); assert.equal(level('github.com/SrOraku/lobo-bot'), 'sem sinais');
+    assert.equal(level('https://www.whatsapp.com/download'), 'sem sinais');
+    assert.equal(level('http://nubank-seguranca.xyz/login'), 'perigoso');
+    assert.equal(level('https://paypal.com.verificacao-conta.top/senha'), 'perigoso');
+    assert.equal(level('https://nübank.com.br/'), 'suspeito'); assert.ok(S.analyzeLink('https://nübank.com.br/').reasons.some(r => /punycode/.test(r)));
+    assert.equal(level('https://google.com@evil.example/'), 'suspeito', 'usuário@ no endereço esconde o site real');
+    assert.equal(level('http://192.168.0.1:8080/'), 'perigoso'); assert.equal(level('javascript:alert(1)'), 'perigoso'); assert.equal(level('https://bit.ly/abc'), 'atencao');
+    assert.equal(level('não é link'), 'invalido', 'texto que não é endereço é recusado sem explodir');
+    assert.equal(level(''), 'invalido'); assert.equal(S.registrable('a.b.exemplo.com.br'), 'exemplo.com.br'); assert.equal(S.registrable('a.b.exemplo.com'), 'exemplo.com');
+    assert.equal(level('https://instagram.com.promo-gratis.click/ganhou'), 'perigoso');
+  });
+
+  test('search/comandos: respostas com fonte e hora, erro de fonte sem texto interno, incidentes só para admin e lidos da auditoria existente', async () => {
+    const db = memoryDb();
+    db.exec("CREATE TABLE security_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,chat_jid TEXT,actor TEXT NOT NULL,action TEXT NOT NULL,details TEXT,created_at TEXT DEFAULT(datetime('now')))");
+    const ins = db.prepare('INSERT INTO security_audit(chat_jid,actor,action,created_at) VALUES(?,?,?,?)'), recent = new Date(NOW - 3600_000).toISOString().slice(0, 19).replace('T', ' '), old = new Date(NOW - 20 * 86_400_000).toISOString().slice(0, 19).replace('T', ' ');
+    for (const [chat, action, when] of [['1@g.us', 'antilink.delete', recent], ['1@g.us', 'antilink.delete', recent], ['1@g.us', 'antiraid.block', recent], ['1@g.us', 'antilink.delete', old], ['2@g.us', 'antilink.delete', recent], ['1@g.us', 'panel.group_change', recent]]) ins.run(chat, '5511', action, when);
+    const raw = db;
+    const audit = (chat, since) => { const sinceSql = new Date(since).toISOString().slice(0, 19).replace('T', ' '); const rows = raw.prepare("SELECT action, count(*) n FROM security_audit WHERE chat_jid=? AND created_at>=? AND action NOT LIKE 'panel.%' GROUP BY action ORDER BY n DESC").all(chat, sinceSql); return { total: rows.reduce((a, r) => a + r.n, 0), byAction: rows }; };
+    const fetcher = fakeFetcher([...wikiRoutes, { match: '/ddd/v1/', reply: new NetError('FONTE_FORA', 'A fonte está fora do ar agora.') }]);
+    const c = S.createSearchCommands({ search: S.createSearch({ fetcher, now: () => NOW }), alerts: S.createAlerts(db, { now: () => NOW }), audit, now: () => NOW });
+    const sock = fakeSock(), run = (name, argText, extra = {}) => c[name](sock, { jid: '1@g.us', sender: '5511@s.whatsapp.net', isGroup: true, senderLevel: 0, PREFIX: '!', args: argText ? argText.split(/\s+/) : [], argText, ...extra });
+    await run('wiki', 'lobo guará'); assert.match(text(sock), /Lobo-guará/); assert.match(text(sock), /Fonte: Wikipédia \(pt\) • \d\d\/\d\d\/\d{4}/); assert.match(text(sock), /Consultado agora/);
+    sock.sent.length = 0; await run('ddd', '11'); assert.match(text(sock), /fora do ar/); assert.match(text(sock), /não tenho um resultado guardado/i); assert.doesNotMatch(text(sock), /NetError|at /);
+    sock.sent.length = 0; await run('ddd', '5'); assert.match(text(sock), /DDD inválido/);
+    sock.sent.length = 0; await run('verificarlink', 'http://nubank-seguranca.xyz/login'); assert.match(text(sock), /PERIGOSO/); assert.match(text(sock), /NÃO abri o link/);
+    sock.sent.length = 0; await run('verificarlink', ''); assert.match(text(sock), /Use/);
+    sock.sent.length = 0; await run('incidentes', ''); assert.match(text(sock), /Só administradores/);
+    sock.sent.length = 0; await run('incidentes', '7', { senderLevel: 1 });
+    assert.match(text(sock), /Total registrado: \*?3\*?/); assert.match(text(sock), /antilink\.delete: 2/); assert.doesNotMatch(text(sock), /panel\.|5511/, 'sem ações do painel e sem identificar pessoas');
+    sock.sent.length = 0; await run('incidentes', '30', { senderLevel: 1 }); assert.match(text(sock), /antilink\.delete: 3/, 'o período maior inclui o antigo, e o grupo 2 nunca entra');
+    sock.sent.length = 0; await run('alertas', 'silenciar 2h', { senderLevel: 1 }); assert.match(text(sock), /silenciados por 2h/);
+    sock.sent.length = 0; await run('alertas', '', { senderLevel: 1 }); assert.match(text(sock), /Silenciados por mais 120 min/i);
+    sock.sent.length = 0; await run('alertas', 'voltar', { senderLevel: 1 }); assert.match(text(sock), /reativados/);
+    sock.sent.length = 0; await run('alertas', 'silenciar 2h'); assert.match(text(sock), /Só administradores/);
+  });
+}

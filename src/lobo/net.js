@@ -80,7 +80,7 @@ function createSafeFetch({ fetch = (...a) => globalThis.fetch(...a), lookup = ho
       const checked = await checkUrl(url, allow);
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
       let res;
-      try { res = await fetch(checked.href, { method: 'GET', headers: { accept: 'application/json, text/plain;q=0.8', 'user-agent': 'LoboBot/1.0', ...headers }, redirect: 'manual', signal: controller.signal }); }
+      try { res = await fetch(checked.href, { method: 'GET', headers: { accept: 'application/json, text/plain;q=0.8', 'user-agent': 'LoboBot/1.0 (+https://github.com/SrOraku/lobo-bot)', ...headers }, redirect: 'manual', signal: controller.signal }); }
       catch (error) { throw new NetError(error?.name === 'AbortError' ? 'TEMPO_ESGOTADO' : 'REDE', error?.name === 'AbortError' ? 'A fonte demorou demais para responder.' : 'Não consegui falar com a fonte agora.'); }
       finally { clearTimeout(timer); }
       if (res.status >= 300 && res.status < 400 && res.headers?.get?.('location')) { url = new URL(res.headers.get('location'), checked).href; continue; }
