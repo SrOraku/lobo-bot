@@ -194,6 +194,7 @@ function createPanelServer({ auth, audit, status, groups = null, automation = nu
         if (automation && method === 'GET' && pathname === '/api/groups/responses') return json(res, 200, automation.responsesOverview(url.searchParams.get('jid')));
         if (automation && method === 'GET' && pathname === '/api/groups/warnings') return json(res, 200, automation.warningsOverview(url.searchParams.get('jid')));
         if (automation && method === 'GET' && pathname === '/api/groups/security') return json(res, 200, automation.securityOverview(url.searchParams.get('jid')));
+        if (automation && method === 'GET' && pathname === '/api/groups/ecosystem') return json(res, 200, automation.ecosystemOverview(url.searchParams.get('jid')));
         if ((pathname === '/api/groups/preview' || pathname === '/api/groups/apply') && method === 'POST') {
           if (!writeLimiter.take(session.key)) return fail(res, 429, 'limite', { 'retry-after': String(writeLimiter.retryAfter(session.key)) });
           const body = await readJson(req);

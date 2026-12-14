@@ -98,11 +98,6 @@ module.exports = {
     CREATE TABLE IF NOT EXISTS lobo_persona(
       chat_jid TEXT PRIMARY KEY, name TEXT NOT NULL, style TEXT NOT NULL, updated_by TEXT, updated_at INTEGER NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS lobo_workflows(
-      id INTEGER PRIMARY KEY AUTOINCREMENT, chat_jid TEXT NOT NULL, name TEXT NOT NULL, trigger_kind TEXT NOT NULL, trigger_arg TEXT NOT NULL,
-      action_kind TEXT NOT NULL, action_arg TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_by TEXT,
-      runs INTEGER NOT NULL DEFAULT 0, last_run INTEGER, created_at INTEGER NOT NULL, UNIQUE(chat_jid, name)
-    );
     CREATE TABLE IF NOT EXISTS lobo_alert_log(
       scope TEXT NOT NULL, key TEXT NOT NULL, digest TEXT NOT NULL, last_at INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY(scope, key)
