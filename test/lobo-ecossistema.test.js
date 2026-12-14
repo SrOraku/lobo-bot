@@ -361,3 +361,156 @@ const text = sock => sock.sent.map(m => m.text || m.caption || '').join('\n');
     assert.ok(registered.every(d => d.category === 'negocios'));
   });
 }
+
+// ── Lobo Office + Creative ──
+{
+  const O = require('../src/lobo/office');
+  const sharp = require('sharp');
+  const { spawnSync } = require('node:child_process');
+  const fsx = require('node:fs'), osx = require('node:os'), pathx = require('node:path');
+
+  test('office/zip: ida e volta, integridade conferida, e o leitor recusa lixo, ZIP64, cifrado e caminho perigoso', () => {
+    const zip = O.writeZip([{ name: 'a.txt', data: 'olá mundo' }, { name: 'pasta/b.txt', data: 'x'.repeat(5000) }]);
+    const { entries } = O.readZip(zip);
+    assert.deepEqual(entries.map(e => e.name), ['a.txt', 'pasta/b.txt']);
+    assert.equal(O.zipEntryData(zip, entries[0]).toString(), 'olá mundo'); assert.equal(O.zipEntryData(zip, entries[1]).length, 5000);
+    const tampered = Buffer.from(zip); tampered[tampered.indexOf(Buffer.from('olá')) + 1] ^= 0xff;
+    assert.throws(() => O.zipEntryData(tampered, O.readZip(tampered).entries[0]), /integridade/);
+    assert.throws(() => O.readZip(Buffer.from('isto não é um zip de jeito nenhum')), /não parece um ZIP/);
+    assert.throws(() => O.readZip(Buffer.alloc(10)), /não parece um ZIP/);
+    const evil = O.writeZip([{ name: '../../etc/passwd', data: 'root' }, { name: '/abs.txt', data: 'x' }, { name: 'C:\\win.txt', data: 'x' }]);
+    const evilEntries = O.readZip(evil).entries;
+    assert.deepEqual(evilEntries.map(e => e.unsafe), [true, true, true]);
+    assert.throws(() => O.zipEntryData(evil, evilEntries[0]), /Caminho perigoso/);
+    const crypt = Buffer.from(zip); const cd = crypt.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); crypt.writeUInt16LE(1, cd + 8);
+    assert.throws(() => O.zipEntryData(crypt, O.readZip(crypt).entries[0]), /senha/);
+    const z64 = Buffer.from(zip); z64.writeUInt32LE(0xffffffff, z64.length - 22 + 16);
+    assert.throws(() => O.readZip(z64), /ZIP64/);
+  });
+
+  test('office/zip: zip bomb — declarado enorme, razão suspeita e tamanho mentido não estouram memória', () => {
+    const big = O.writeZip([{ name: 'a.txt', data: 'a' }]);
+    const lie = Buffer.from(big); const cd = lie.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); lie.writeUInt32LE(600 * 1024 * 1024, cd + 24);
+    assert.throws(() => O.readZip(lie), /zip bomb/i, 'tamanho declarado acima de 500 MB');
+    const zeros = O.writeZip([{ name: 'zeros.bin', data: Buffer.alloc(4 * 1024 * 1024) }]);
+    const [entry] = O.readZip(zeros).entries;
+    assert.equal(entry.suspicious, true, 'razão de compressão altíssima é sinalizada');
+    assert.throws(() => O.zipEntryData(zeros, entry), /grande demais/, 'e ler esse arquivo é recusado antes de descompactar');
+    // o cabeçalho mente (diz 100 bytes) mas o conteúdo real tem 4 MB: a descompressão tem teto de saída
+    const liar = Buffer.from(zeros); const lcd = liar.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); liar.writeUInt32LE(100, lcd + 24);
+    const [fake] = O.readZip(liar).entries;
+    assert.throws(() => O.zipEntryData(liar, fake, 4096), /descompactar com segurança|integridade/);
+    const many = O.writeZip(Array.from({ length: 1001 }, (_, i) => ({ name: `f${i}.txt`, data: 'x' })));
+    assert.throws(() => O.readZip(many), /entradas demais/);
+  });
+
+  test('office/docx e xlsx: arquivos criados são lidos de volta; fórmula vira texto; XML malicioso é escapado', () => {
+    const doc = O.makeDocx('# Título <b>\nlinha com & e "aspas" e ação');
+    const text = O.readOffice(doc, 'a.docx');
+    assert.match(text, /Título <b>/); assert.match(text, /linha com & e "aspas" e ação/);
+    assert.doesNotMatch(O.readZip(doc).entries.map(e => O.zipEntryData(doc, e).toString()).join(''), /<b>/, 'o < do texto não virou tag');
+    const sheet = O.makeXlsx(O.parseTable('Nome;Valor\nPão;5,50\n=1+1;12\nAção;texto'));
+    const rows = O.readOffice(sheet, 'p.xlsx').split('\n');
+    assert.deepEqual(rows, ['Nome ; Valor', 'Pão ; 5.5', '=1+1 ; 12', 'Ação ; texto']);
+    const xml = O.zipEntryData(sheet, O.readZip(sheet).entries.find(e => e.name === 'xl/worksheets/sheet1.xml')).toString();
+    assert.doesNotMatch(xml, /<f>/, 'nenhuma célula é fórmula'); assert.match(xml, /t="inlineStr"><is><t xml:space="preserve">=1\+1/);
+    assert.deepEqual(O.parseTable('a,b\n1,2'), [['a', 'b'], ['1', '2']]); assert.deepEqual(O.parseTable('a\tb;c'), [['a', 'b;c']]);
+    assert.equal(O.readOffice(Buffer.from('só texto'), 'x.txt'), 'só texto');
+    assert.throws(() => O.readOffice(O.writeZip([{ name: 'nada.bin', data: 'x' }]), 'x.docx'), /Não reconheci/);
+    // um pptx mínimo
+    const pptx = O.writeZip([{ name: 'ppt/slides/slide1.xml', data: '<p:sld><a:p><a:r><a:t>Slide um</a:t></a:r></a:p></p:sld>' }, { name: 'ppt/slides/slide10.xml', data: '<a:p><a:t>Dez</a:t></a:p>' }, { name: 'ppt/slides/slide2.xml', data: '<a:p><a:t>Dois</a:t></a:p>' }]);
+    assert.match(O.readOffice(pptx, 'x.pptx'), /Slide 1 —\nSlide um[\s\S]*Slide 2 —\nDois[\s\S]*Slide 3 —\nDez/);
+  });
+
+  const hasSoffice = spawnSync('soffice', ['--version'], { stdio: 'ignore' }).status === 0;
+  test('office: LibreOffice real abre o docx e o xlsx gerados (só roda onde o LibreOffice existe)', { skip: !hasSoffice && 'LibreOffice não instalado neste ambiente', timeout: 120_000 }, () => {
+    const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'lobo-office-'));
+    try {
+      fsx.writeFileSync(pathx.join(dir, 't.docx'), O.makeDocx('# Título\nOlá ação'));
+      fsx.writeFileSync(pathx.join(dir, 't.xlsx'), O.makeXlsx([['Nome', 'Valor'], ['Pão', '5,50'], ['=1+1', 'x']]));
+      const env = { ...process.env, HOME: dir };
+      for (const [file, filter] of [['t.docx', 'txt:Text:UTF8'], ['t.xlsx', 'csv:Text - txt - csv (StarCalc):44,34,76']]) {
+        const run = spawnSync('soffice', ['--headless', '--convert-to', filter, '--outdir', pathx.join(dir, 'out'), pathx.join(dir, file)], { env, timeout: 100_000 });
+        assert.equal(run.status, 0, String(run.stderr));
+      }
+      assert.match(fsx.readFileSync(pathx.join(dir, 'out/t.txt'), 'utf8'), /Título\s+Olá ação/);
+      assert.match(fsx.readFileSync(pathx.join(dir, 'out/t.csv'), 'utf8'), /Pão,5.5\s+=1\+1,x/);
+    } finally { fsx.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('office/pdf: criar, info, juntar, dividir, girar e comprimir geram PDFs válidos; entrada ruim é recusada com mensagem clara', async () => {
+    const a = await O.pdfFromText('# Título\nTexto com acentuação: ação, é. Emoji 🐺 vira ?\n' + 'linha '.repeat(300));
+    const b = await O.pdfFromText('x\n'.repeat(120));
+    assert.equal(a.pages, 1); assert.equal(b.pages, 3);
+    assert.deepEqual(await O.pdfInfo(a.bytes), { pages: 1, bytes: a.bytes.length, title: 'Documento do Lobo Bot', author: null });
+    const merged = await O.pdfMerge([a.bytes, b.bytes]); assert.equal(merged.pages, 4);
+    const split = await O.pdfSplit(merged.bytes, '1,3-4'); assert.equal(split.pages, 3); assert.equal((await O.pdfInfo(split.bytes)).pages, 3);
+    const rotated = await O.pdfRotate(merged.bytes, 90); assert.equal(rotated.pages, 4);
+    const { PDFDocument } = require('pdf-lib');
+    assert.deepEqual((await PDFDocument.load(rotated.bytes)).getPages().map(p => p.getRotation().angle), [90, 90, 90, 90]);
+    assert.deepEqual((await PDFDocument.load((await O.pdfRotate(rotated.bytes, 270)).bytes)).getPages().map(p => p.getRotation().angle), [0, 0, 0, 0], 'giros se somam');
+    const small = await O.pdfCompress(merged.bytes); assert.equal(small.pages, 4); assert.ok(small.after > 0 && small.before === merged.bytes.length);
+    await assert.rejects(O.pdfSplit(a.bytes, '2'), /vão de 1 a 1/); await assert.rejects(O.pdfSplit(a.bytes, 'x-y'), /Intervalo inválido/); await assert.rejects(O.pdfSplit(a.bytes, '3-1'), /vão de 1/);
+    await assert.rejects(O.pdfRotate(a.bytes, 45), /90, 180 ou 270/);
+    await assert.rejects(O.pdfInfo(Buffer.from('não sou pdf')), /não é um PDF/);
+    await assert.rejects(O.pdfInfo(Buffer.from('%PDF-1.4\nlixo sem estrutura')), /Não consegui ler esse PDF/);
+    await assert.rejects(O.pdfInfo(Buffer.alloc(17 * 1024 * 1024, 1)), /grande demais/);
+    const huge = await O.pdfFromText('x\n'.repeat(2400)); // 41+ páginas
+    await assert.rejects(O.pdfMerge([huge.bytes, huge.bytes, huge.bytes, huge.bytes, huge.bytes, huge.bytes]), /passaria de 200 páginas/);
+    const poppler = spawnSync('pdfinfo', ['-'], { input: merged.bytes });
+    if (poppler.status === 0) assert.match(String(poppler.stdout), /Pages:\s+4/, 'poppler (leitor independente) confirma 4 páginas');
+  });
+
+  test('office/qr e barcode: QR gerado pelo bot é lido de volta; EAN-13 confere dígito verificador; Code 39 tem 3 largas por caractere', async () => {
+    const { qrImage } = require('../src/tools/ferramentas');
+    for (const value of ['https://exemplo.com/a?b=1', 'texto simples com acentuação ação', '1234567890']) assert.equal(await O.readQr(await qrImage(value)), value);
+    assert.equal(await O.readQr(await sharp({ create: { width: 300, height: 300, channels: 3, background: '#888' } }).png().toBuffer()), null, 'imagem sem QR devolve null');
+    assert.equal(O.eanCheck('400638133393'), 1); assert.equal(O.eanCheck('789123456789'), 5);
+    assert.equal(O.eanBits('4006381333931').bits.length, 95); assert.equal(O.eanBits('400638133393').label, '4006381333931');
+    assert.throws(() => O.eanBits('4006381333930'), /deveria ser 1/); assert.throws(() => O.eanBits('12345'), /12 ou 13/);
+    assert.match(O.eanBits('4006381333931').bits, /^101.{42}01010.{42}101$/);
+    const seen = new Set();
+    for (const [ch, pattern] of Object.entries(O.C39)) { assert.equal([...pattern].filter(c => c === 'w').length, ch === '*' ? 3 : 3, `${ch}: 3 largos em 9`); assert.equal(pattern.length, 9); assert.ok(!seen.has(pattern), `padrão repetido em ${ch}`); seen.add(pattern); }
+    assert.equal(Object.keys(O.C39).length, 44); assert.throws(() => O.code39Bits('ação'), /sem acento/); assert.throws(() => O.code39Bits(''), /sem acento/);
+    const png = (await O.barcodePng('PEDIDO-123')); assert.equal(png.kind, 'Code 39'); assert.equal((await sharp(png.png).metadata()).format, 'png');
+    assert.equal((await O.barcodePng('789 123 456 789 5')).kind, 'EAN-13');
+  });
+
+  test('office/criativo: marca d\'água, banner, nitidez, ampliação e colagem produzem imagens do tamanho certo e recusam o inválido', async () => {
+    const photo = await sharp({ create: { width: 400, height: 300, channels: 3, background: '#335577' } }).jpeg().toBuffer();
+    const marked = await O.watermark(photo, 'meu nome'); const mm = await sharp(marked).metadata(); assert.deepEqual([mm.format, mm.width, mm.height], ['jpeg', 400, 300]);
+    assert.notDeepEqual(await sharp(marked).raw().toBuffer(), await sharp(photo).raw().toBuffer(), 'a marca realmente altera a imagem');
+    const bm = await sharp(await O.banner('Lobo <Bot> | sub & título')).metadata(); assert.deepEqual([bm.width, bm.height], [1200, 400]);
+    assert.equal((await sharp(await O.sharpen(photo)).metadata()).format, 'jpeg');
+    assert.equal((await sharp(await O.enlarge(photo)).metadata()).width, 800);
+    await assert.rejects(O.enlarge(await sharp({ create: { width: 2400, height: 100, channels: 3, background: '#fff' } }).png().toBuffer()), /já é grande/);
+    const grid = await sharp(await O.collage([photo, photo, photo])).metadata(); assert.deepEqual([grid.width, grid.height], [2 * 600 + 3 * 8, 2 * 600 + 3 * 8]);
+    await assert.rejects(O.watermark(Buffer.from('não é imagem'), 'x'));
+  });
+
+  test('office/comandos: PDFs guardados por pessoa e chat com validade, junção entrega 1 arquivo, erros viram aviso sem detalhe interno, recurso desligável', async () => {
+    const { KeyedQueue } = require('../src/core/keyed-queue');
+    const pdfA = (await O.pdfFromText('um')).bytes, pdfB = (await O.pdfFromText('dois')).bytes;
+    let clock = 1_000_000, incoming = pdfA;
+    const flags = new Map();
+    const read = { receive: async (ctx, kind) => { if (kind === 'document' && ctx.noMedia) throw Error('Responda à mídia compatível com este comando.'); return incoming; }, source: () => ({ message: { documentMessage: { fileName: 'a.pdf' } } }) };
+    const c = O.createOfficeCommands({ read, now: () => clock, queue: new KeyedQueue({ maxKeys: 1, maxPending: 4 }), featureOn: (chat, id) => flags.get(chat + id) !== false });
+    const sock = fakeSock(), at = (sender, argText, extra = {}) => c.pdf(sock, { jid: '1@g.us', sender: sender + '@s.whatsapp.net', isGroup: true, PREFIX: '!', args: argText.split(/\s+/), argText, ...extra });
+    await at('5511', 'add'); incoming = pdfB; await at('5511', 'add');
+    assert.match(text(sock), /PDF 2 guardado/);
+    sock.sent.length = 0; await at('5522', 'juntar'); assert.match(text(sock), /ao menos 2 PDFs/, 'os PDFs da Ana não são da Bia');
+    sock.sent.length = 0; await at('5511', 'juntar');
+    const doc = sock.sent.find(m => m.document); assert.equal(doc.fileName, 'juntado.pdf'); assert.equal((await O.pdfInfo(doc.document)).pages, 2);
+    sock.sent.length = 0; await at('5511', 'juntar'); assert.match(text(sock), /ao menos 2 PDFs/, 'depois de juntar, a lista é esvaziada');
+    incoming = pdfA; await at('5511', 'add'); incoming = pdfB; await at('5511', 'add'); clock += 11 * 60_000;
+    sock.sent.length = 0; await at('5511', 'juntar'); assert.match(text(sock), /ao menos 2 PDFs/, 'guardados vencem em 10 min');
+    incoming = Buffer.from('lixo'); sock.sent.length = 0; await at('5511', 'info');
+    assert.match(text(sock), /❌ Esse arquivo não é um PDF/); assert.doesNotMatch(text(sock), /at |node_modules|\.js:\d+/);
+    sock.sent.length = 0; incoming = Buffer.from('%PDF-1.4\nlixo'); await at('5511', 'info'); assert.match(text(sock), /Não consegui ler esse PDF/);
+    sock.sent.length = 0; await at('5511', 'info', { noMedia: true }); assert.match(text(sock), /Responda a um PDF/);
+    sock.sent.length = 0; await at('5511', 'criar # Oi\ncorpo'); assert.equal(sock.sent[0].fileName, 'documento.pdf');
+    flags.set('1@g.usloboescritorio', false); sock.sent.length = 0; await at('5511', 'info'); assert.match(text(sock), /desligado neste grupo/);
+    sock.sent.length = 0; await c.pdf(sock, { jid: '5511@s.whatsapp.net', sender: '5511@s.whatsapp.net', isGroup: false, PREFIX: '!', args: ['criar', 'oi'], argText: 'criar oi' });
+    assert.ok(sock.sent[0].document, 'no privado o recurso de grupo não se aplica');
+  });
+}

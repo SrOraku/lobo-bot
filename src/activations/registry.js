@@ -156,6 +156,10 @@ add('loborede', 'Rede de grupos', 'sistemas', async () => false, {
   default: false, bulkSafe: false, aliases: ['redegrupo', 'networkgrupo'], menu: 'comunidade',
   description: 'Liga este grupo a outros só com o aceite de um admin de cada lado; comunicados e comparativos entre grupos ligados (!rede).',
 });
+add('loboescritorio', 'Lobo Office', 'sistemas', async () => false, {
+  default: true, bulkSafe: true, aliases: ['officegrupo', 'escritoriogrupo'], menu: 'escritorio',
+  description: 'PDF, ZIP seguro, leitura de QR, código de barras, docx/xlsx e ferramentas de imagem (!pdf, !zip, !lerqr, !docx, !banner).',
+});
 add('lobovivo', 'Lobo Vivo (personalidade)', 'sistemas', async () => false, {
   default: false, bulkSafe: false, aliases: ['personalidadelobo', 'lobo-vivo'],
   description: 'O bot conversa quando chamado, dá bom dia, comemora e fala sozinho com frequência limitada (!lobovivo).',

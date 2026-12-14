@@ -27,6 +27,7 @@
   "dependencies": {
     "@distube/ytdl-core": "^4.14.4",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@imgly/background-removal-node": "1.4.5",
     "@whiskeysockets/baileys": "npm:baileys@7.0.0-rc14",
     "axios": "^1.6.8",
     "better-sqlite3": "12.4.1",
@@ -38,10 +39,12 @@
     "fs-extra": "^11.2.0",
     "jimp": "1.6.1",
     "jintr": "3.3.1",
+    "jsqr": "1.4.0",
     "mime-types": "^2.1.35",
     "moment": "^2.30.1",
     "node-cache": "^5.1.2",
     "node-fetch": "^2.7.0",
+    "pdf-lib": "1.17.1",
     "pino": "^8.19.0",
     "pino-pretty": "^11.0.0",
     "qrcode-terminal": "^0.12.0",
@@ -49,8 +52,7 @@
     "semver": "7.8.5",
     "sharp": "^0.35.5",
     "youtubei.js": "18.3.0",
-    "yt-search": "^2.10.4",
-    "@imgly/background-removal-node": "1.4.5"
+    "yt-search": "^2.10.4"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

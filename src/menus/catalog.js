@@ -19,6 +19,7 @@ const CATEGORIES = Object.freeze({
   pessoal: '📒 LOBO PESSOAL & ESTUDO',
   comunidade: '🏘️ LOBO COMUNIDADE',
   negocios: '🏪 LOBO NEGÓCIOS',
+  escritorio: '🗂️ LOBO OFFICE & CRIAÇÃO',
   rp: '🏙️ ROLEPLAY',
   economia: '💰 ECONOMIA',
   trabalho: '💼 TRABALHO',

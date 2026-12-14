@@ -157,6 +157,7 @@ function loadAllCommands() {
   require('../lobo/personal').registerPersonalCommands(r); // Lobo Personal + Study (seções 9 e 10): privado, por pessoa
   require('../lobo/community').registerCommunityHub(r); // Lobo Comunidade + Rede (seções 3 e 4): por grupo
   require('../lobo/business').registerBusinessCommands(r); // Lobo Negócios (seção 11): sem pagamento real
+  require('../lobo/office').registerOfficeCommands(r); // Lobo Office + Creative (seções 5 e 13): sem serviço externo
   require('../automation/rotinas').registerRoutineCommands(r);
   r({name:'setores',description:'Catálogo informativo dos setores e permissões',category:'info',menuShortcut:true,handler:require('../commands/sectors').sectors});
   r({name:'criador',aliases:['desenvolvedor','criadorbot'],description:'Quem criou o bot, contato e código-fonte',category:'info',usage:'!criador',handler:require('../commands/creator').creator});
