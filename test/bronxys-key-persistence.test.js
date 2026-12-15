@@ -133,6 +133,44 @@ test('chave embutida (bot 1) é usada sozinha quando não há ambiente nem arqui
   assert.equal(f.load({ ...on }).getKey(), current.getKey(), 'apagar o arquivo volta para a chave embutida');
 });
 
+test('chave salva recusada pela API: o bot passa sozinho para a chave embutida (bot 1) e volta ao salvar outra', t => {
+  const f = fixture(t), on = { BRONXYS_DISABLE_EMBEDDED_KEY: '0' };
+  const keys = f.load(on), embedded = f.load({ ...on }).getKey();
+  keys.setKey(FILE_KEY);
+  assert.equal(keys.getKey(), FILE_KEY);
+  assert.equal(keys.reject('outra-chave'), false, 'só a chave em uso pode ser recusada');
+  assert.equal(keys.reject(FILE_KEY), true); assert.equal(keys.getKey(), embedded);
+  assert.equal(keys.describe().origin, 'embutida'); assert.equal(keys.describe().fallback, true);
+  assert.equal(keys.reject(embedded), false, 'a embutida recusada não tem para onde ir');
+  keys.setKey('NOVA-CHAVE'); assert.equal(keys.getKey(), 'NOVA-CHAVE', 'salvar outra chave limpa a recusa');
+  const off = f.load({}); off.setKey(FILE_KEY);
+  assert.equal(off.reject(FILE_KEY), false, 'sem chave embutida, nada muda'); assert.equal(off.getKey(), FILE_KEY);
+});
+
+test('cliente Bronxys: troca a chave recusada pela embutida e tenta de novo falhas passageiras', async () => {
+  const { createClient } = require('../src/integrations/bronxys/client');
+  const lookup = async () => [{ address: '8.8.8.8', family: 4 }];
+  const ok = { status: 200, headers: {}, data: { success: true, data: { cep: '01001-000' } } };
+  // Chave recusada (401) → embutida.
+  let current = 'velha'; const rejected = [], seen = [];
+  const client = createClient({ lookup, delays: [0, 0], getKey: () => current, reject: key => { rejected.push(key); current = 'Lobo_Bot_v1'; return true; },
+    request: async ({ url }) => { const key = new URL(url).searchParams.get('apikey'); seen.push(key); return key === 'velha' ? { status: 401, headers: {} } : ok; } });
+  assert.deepEqual(await client.json('consultacep', { cep: '01001000' }), { cep: '01001-000' });
+  assert.deepEqual(rejected, ['velha']); assert.deepEqual(seen, ['velha', 'Lobo_Bot_v1']);
+  // Servidor fora do ar por instantes (502 e rede) → tenta de novo e funciona.
+  let calls = 0;
+  const flaky = createClient({ lookup, delays: [0, 0], getKey: () => 'k', request: async () => { calls++; if (calls === 1) return { status: 502, headers: {} }; if (calls === 2) throw Error('ECONNRESET'); return ok; } });
+  assert.deepEqual(await flaky.json('consultacep', { cep: '01001000' }), { cep: '01001-000' }); assert.equal(calls, 3);
+  // Cota (429) e chave recusada sem reserva não ficam repetindo.
+  let quota = 0;
+  await assert.rejects(createClient({ lookup, delays: [0, 0], getKey: () => 'k', request: async () => { quota++; return { status: 429, headers: {} }; } }).json('x'), /BRONXYS_QUOTA/); assert.equal(quota, 1);
+  let auth = 0;
+  await assert.rejects(createClient({ lookup, delays: [0, 0], getKey: () => 'k', request: async () => { auth++; return { status: 403, headers: {} }; } }).json('x'), /BRONXYS_AUTH/); assert.equal(auth, 1);
+  // Fora do ar de vez: três tentativas e o erro de sempre.
+  let down = 0;
+  await assert.rejects(createClient({ lookup, delays: [0, 0], getKey: () => 'k', request: async () => { down++; return { status: 503, headers: {} }; } }).json('x'), /BRONXYS_SERVICE/); assert.equal(down, 3);
+});
+
 test('o !apibronxys status mostra quando o arquivo privado foi salvo, sem mostrar a chave', async () => {
   const module = { exports: {} };
   const key = { getKey: () => FILE_KEY, setKey() {}, describe: () => ({ configured: true, origin: 'arquivo', savedAt: '2026-12-08T21:16:00.000Z' }) };

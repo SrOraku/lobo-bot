@@ -40,6 +40,12 @@ O bot agora reconhece sozinho a chave `Lobo_Bot_v1` (identificação **bot 1**),
 
 **Atenção:** o repositório é público, então a chave embutida fica visível para qualquer pessoa. Se a cota começar a ser gasta por terceiros, gere uma nova chave no painel Bronxys e configure-a pelo ambiente ou pelo arquivo privado.
 
+## Chave sempre funcionando — 15/12/2026
+
+- Se a API recusar (401/403) a chave salva com `!apibronxys chave` ou a do ambiente, o bot passa **sozinho** para a chave embutida `Lobo_Bot_v1` (bot 1) e repete o pedido, sem o play parar. Salvar outra chave com `!apibronxys chave` volta a usá-la.
+- Falhas passageiras do servidor Bronxys (erro 5xx, rede oscilando) são tentadas de novo mais duas vezes (1,5 s e 4 s) antes de mostrar erro. Cota/limite (429) não é repetido, para não gastar requisições.
+- O cartão "CONEXÃO ESTABELECIDA" não é mais mandado no privado do dono a cada reconexão: aparece no console da hospedagem. `CONNECTION_NOTICE=whatsapp` no `.env` volta ao comportamento antigo.
+
 ## Configuração privada
 
 O código público não inclui chave de API. O bot lê `BRONXYS_API_KEY` do ambiente ou, se vazia, o arquivo privado `data/bronxys-api-key`. Esse arquivo é ignorado pelo Git e preservado pelo atualizador. A variável de ambiente tem prioridade.
