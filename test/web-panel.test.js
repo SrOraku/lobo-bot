@@ -576,3 +576,355 @@ test('o hash do token não é o token: nada em claro fica guardado para consulta
   const source = fs.readFileSync(path.join(__dirname, '../src/web/auth.js'), 'utf8');
   assert.match(source, /links\.set\(sha256\(token\)/); assert.match(source, /sessions\.set\(sha256\(id\)/);
 });
+
+// ── test/web-panel-command.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+// !painel: só dono, só no privado, link de uso único em mensagem separada, nada em grupo, subcomandos sair/sessoes/status.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Database = require('better-sqlite3');
+const { runMigrations } = require('../src/config/migrations');
+const { createAuth } = require('../src/web/auth');
+const { createAudit } = require('../src/web/audit');
+const { painel } = require('../src/commands/panel');
+
+const OWNER = '5543999999999';
+const PRIVATE = `${OWNER}@s.whatsapp.net`;
+const GROUP = '120363000000000001@g.us';
+const BASE = 'https://painel.exemplo.com';
+const readable = text => String(text).replace(/[│*_`]/g, '');
+const keepUnderscore = text => String(text).replace(/[│*`]/g, ''); // nomes de variáveis (PANEL_PORT) precisam do _
+
+function fixture({ running = true, secure = true, configured = true } = {}) {
+  const db = new Database(':memory:');
+  const log = console.log; console.log = () => {}; try { runMigrations(db); } finally { console.log = log; }
+  const auth = createAuth({ isOwner: p => p === OWNER });
+  const audit = createAudit({ db });
+  const panelInstance = { auth, audit, server: { running: () => running, secure: () => secure, baseUrl: () => (secure ? BASE : 'http://1.2.3.4:25565') } };
+  const web = { current: () => (configured ? panelInstance : null), settings: () => ({ enabled: false, problems: ['PANEL_PORT não definido'] }) };
+  const sent = [];
+  const sock = { sendMessage: async (jid, content, options) => { sent.push({ jid, text: content.text, options }); return {}; } };
+  const ctx = (extra = {}) => ({ jid: PRIVATE, args: [], msg: { key: { remoteJid: PRIVATE, id: 'M1' } }, PREFIX: '!', ...extra });
+  const asOwner = async () => ({ owner: true, phone: `${OWNER}@s.whatsapp.net` });
+  const run = (extra, deps = {}) => painel(sock, ctx(extra), { web, resolveActor: asOwner, ...deps });
+  return { db, auth, audit, web, sock, sent, ctx, run, panelInstance, asOwner };
+}
+const linkIn = sent => sent.map(m => /https?:\/\/\S+#t=([A-Za-z0-9_-]{43})/.exec(m.text)).find(Boolean);
+
+test('dono no privado: recebe duas mensagens — instruções e, separado, só o link; o token funciona uma única vez', async () => {
+  const f = fixture();
+  await f.run();
+  assert.equal(f.sent.length, 2);
+  const [info, link] = f.sent;
+  assert.ok(!/#t=/.test(info.text), 'o token não aparece no cartão de instruções');
+  assert.match(readable(info.text), /uso único/i); assert.match(readable(info.text), /5 minutos/); assert.match(readable(info.text), /não encaminhe/i);
+  assert.match(link.text, new RegExp(`^${BASE.replace(/\./g, '\\.')}/#t=[A-Za-z0-9_-]{43}$`), 'a mensagem do link é só o link, sem formatação que quebre a URL');
+  assert.ok(f.sent.every(m => m.jid === PRIVATE), 'tudo vai para o privado do dono');
+  const token = /#t=(\S+)$/.exec(link.text)[1];
+  assert.ok(f.auth.exchange(token, { userAgent: 'x' }), 'o token entregue é válido');
+  assert.equal(f.auth.exchange(token, { userAgent: 'x' }), null, 'e só vale uma vez');
+  assert.deepEqual(f.db.prepare("SELECT actor,action FROM security_audit").all(), [{ actor: OWNER, action: 'panel.link_issued' }]);
+  assert.ok(!JSON.stringify(f.db.prepare('SELECT * FROM security_audit').all()).includes(token), 'o token não vai para a auditoria');
+});
+
+test('um novo !painel invalida o link anterior', async () => {
+  const f = fixture();
+  await f.run(); const first = linkIn(f.sent)[1];
+  f.sent.length = 0; await f.run(); const second = linkIn(f.sent)[1];
+  assert.notEqual(first, second);
+  assert.equal(f.auth.exchange(first, { userAgent: 'x' }), null);
+  assert.ok(f.auth.exchange(second, { userAgent: 'x' }));
+});
+
+test('em grupo: nenhum link, nenhum token emitido, nenhum detalhe — nem para o dono', async () => {
+  const f = fixture();
+  await f.run({ jid: GROUP, isGroup: true, msg: { key: { remoteJid: GROUP, participant: PRIVATE, id: 'G1' } } });
+  assert.equal(f.sent.length, 1);
+  assert.match(readable(f.sent[0].text), /somente no privado/i);
+  assert.doesNotMatch(f.sent[0].text, /https?:|#t=|painel\.exemplo|PANEL_/);
+  assert.equal(f.auth.stats().links, 0, 'nenhum token foi gerado');
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM security_audit').get().n, 0);
+  const viaFlag = fixture(); await viaFlag.run({ isGroup: true });
+  assert.equal(viaFlag.auth.stats().links, 0, 'mesmo se só a flag isGroup vier marcada');
+});
+
+test('quem não é dono (ou não foi confirmado) não recebe nada', async () => {
+  for (const actor of [{ owner: false, phone: '5511900000001@s.whatsapp.net' }, { owner: true, phone: null }, { owner: false, phone: null }, {}]) {
+    const f = fixture();
+    await f.run({}, { resolveActor: async () => actor });
+    assert.equal(f.sent.length, 1);
+    assert.match(readable(f.sent[0].text), /acesso restrito/i);
+    assert.equal(f.auth.stats().links, 0);
+    assert.doesNotMatch(f.sent[0].text, /https?:|#t=/);
+  }
+  const f = fixture(); await f.run({ args: ['sair'] }, { resolveActor: async () => ({ owner: false, phone: '5511900000001@s.whatsapp.net' }) });
+  assert.match(readable(f.sent[0].text), /acesso restrito/i, 'subcomandos também exigem dono');
+});
+
+test('painel não configurado: explica exatamente o que definir e não gera link', async () => {
+  const f = fixture({ configured: false });
+  await f.run();
+  assert.equal(f.sent.length, 1);
+  const text = keepUnderscore(f.sent[0].text);
+  assert.match(text, /PANEL_PORT/); assert.match(text, /PANEL_PUBLIC_URL/); assert.match(text, /nenhum link foi gerado/i); assert.match(text, /PAINEL-WEB\.md/);
+  assert.doesNotMatch(text, /#t=/);
+  const custom = fixture({ configured: false }); custom.web.settings = () => ({ problems: ['PANEL_PUBLIC_URL usa http://. O login só é aceito em https://'] });
+  await custom.run(); assert.match(readable(custom.sent[0].text), /usa http/);
+});
+
+test('servidor parado: avisa e não entrega link', async () => {
+  const f = fixture({ running: false });
+  await f.run();
+  assert.equal(f.sent.length, 1); assert.match(readable(f.sent[0].text), /não está ligado/i); assert.equal(f.auth.stats().links, 0);
+});
+
+test('!painel sair encerra sessões e links pendentes e audita; sessoes lista; status não vaza segredos', async () => {
+  const f = fixture();
+  const open = () => f.auth.exchange(f.auth.issueLink(OWNER).token, { userAgent: 'x' });
+  const a = open(); open(); f.auth.issueLink(OWNER);
+  await f.run({ args: ['sessoes'] });
+  assert.match(readable(f.sent.at(-1).text), /1\. .*\n.*2\./s);
+  await f.run({ args: ['status'] });
+  const status = readable(f.sent.at(-1).text);
+  assert.match(status, /Servidor: ligado/); assert.match(status, /Sessões abertas: 2/); assert.match(status, /HTTPS/);
+  assert.doesNotMatch(status, /#t=|cookie|csrf/i);
+  await f.run({ args: ['SAIR'] });
+  assert.match(readable(f.sent.at(-1).text), /3 acesso\(s\) encerrado\(s\)/);
+  assert.equal(f.auth.authenticate(a.cookie, { userAgent: 'x' }), null);
+  assert.deepEqual(f.auth.stats(), { links: 0, sessions: 0 });
+  assert.ok(f.db.prepare("SELECT 1 FROM security_audit WHERE action='panel.revoke_all'").get());
+  await f.run({ args: ['sair'] });
+  assert.match(readable(f.sent.at(-1).text), /Não havia sessão/);
+});
+
+test('modo de teste sem HTTPS: o aviso aparece na mensagem e no status; subcomando desconhecido é recusado sem gerar link', async () => {
+  const f = fixture({ secure: false });
+  await f.run();
+  assert.match(readable(f.sent[0].text), /sem HTTPS/); assert.match(f.sent[1].text, /^http:\/\/1\.2\.3\.4:25565\/#t=/);
+  await f.run({ args: ['status'] }); assert.match(readable(f.sent.at(-1).text), /HTTP sem criptografia/);
+  const g = fixture(); await g.run({ args: ['abrir-tudo'] });
+  assert.match(readable(g.sent[0].text), /ação inválida/i); assert.equal(g.auth.stats().links, 0);
+});
+
+test('respeita o prefixo configurado e responde citando a mensagem original', async () => {
+  const f = fixture({ configured: false });
+  await f.run({ PREFIX: '.' });
+  assert.match(readable(f.sent[0].text), /\.painel/);
+  assert.equal(f.sent[0].options.quoted.key.id, 'M1');
+});
+
+test('registro do comando: categoria dono, nível dono, alias panel e presença no menu', () => {
+  const registry = require('../src/core/commandRegistry');
+  const interval = global.setInterval; global.setInterval = (...a) => interval(...a).unref();
+  const { loadAllCommands } = require('../src/handlers/commands');
+  global.setInterval = interval;
+  loadAllCommands();
+  const entry = registry.registry.get('painel');
+  assert.ok(entry, 'comando registrado');
+  assert.equal(entry.minLevel, 3, 'nível dono — quem não é dono nem executa');
+  assert.equal(entry.category, 'dono');
+  assert.equal(registry.registry.get('panel'), entry);
+  assert.ok(!entry.groupOnly, 'funciona no privado');
+  const { buildCatalog, CATEGORIES } = require('../src/menus/catalog');
+  const listed = buildCatalog(registry.listAll(), {}).find(c => c.name === 'painel');
+  assert.ok(listed && CATEGORIES[listed.category], 'aparece no catálogo do menu');
+  require('../src/utils/database').db.close();
+});
+}
+
+// ── test/web-load.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+// Painel web (Fase 6): teste de carga e de concorrência. Servidor HTTP real em porta aleatória, banco SQLite real em memória
+// (com migrações) e um volume grande de dados: 200 grupos, 20 000 carteiras e 600 perfis no grupo mais cheio.
+//
+// O que isto prova: sob muitos pedidos simultâneos o painel não devolve 5xx, não corrompe o banco, respeita os limites de
+// taxa por sessão e, principalmente, uma confirmação de uso único aplica a operação UMA vez mesmo com pedidos concorrentes.
+// O que NÃO prova: desempenho na hospedagem real (os tempos medidos aqui são do contêiner de teste, vão para o diagnóstico
+// do teste e não viram promessa), nem carga de muitos usuários (o painel é para donos, poucas sessões).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const Database = require('better-sqlite3');
+const { runMigrations } = require('../src/config/migrations');
+const { createScopedDatabase } = require('../src/isolation/sqlite');
+const context = require('../src/isolation/context');
+const { createPolicyStore } = require('../src/activations/store');
+const { applyDonation } = require('../src/security/wok-donation');
+const { createAuth } = require('../src/web/auth');
+const { createAudit } = require('../src/web/audit');
+const { createStatus } = require('../src/web/status');
+const { createPanelServer } = require('../src/web/server');
+const { createGroups } = require('../src/web/groups');
+const { createActions } = require('../src/web/actions');
+const { createEconomy } = require('../src/web/economy');
+
+const OWNER = '5543999999999';
+const UA = 'teste/1.0';
+const GROUPS = 200;
+const WALLETS_PER_GROUP = 100;
+const PROFILES = 600;
+const gid = n => `1203630000${String(n).padStart(8, '0')}@g.us`;
+const pid = n => `5511${String(900000000 + n)}@s.whatsapp.net`;
+const BIG = gid(0);
+
+function request(port, { method = 'GET', url = '/', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const started = process.hrtime.bigint();
+    const req = http.request({ agent: false, host: '127.0.0.1', port, method, path: url, headers: { host: `127.0.0.1:${port}`, 'user-agent': UA, ...headers } }, res => {
+      const chunks = []; res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode, headers: res.headers, text, ms: Number(process.hrtime.bigint() - started) / 1e6, json: () => JSON.parse(text) });
+      });
+    });
+    req.on('error', reject); if (body !== undefined) req.write(body); req.end();
+  });
+}
+
+const percentile = (values, p) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)]; };
+
+function seed(raw, db) {
+  raw.transaction(() => {
+    const group = raw.prepare('INSERT INTO groups(jid,name) VALUES (?,?)');
+    const wallet = raw.prepare('INSERT INTO universal_wallets(chat_jid,wallet_jid,balance) VALUES (?,?,?)');
+    const alias = raw.prepare('INSERT INTO universal_wallet_aliases(chat_jid,user_jid,wallet_jid) VALUES (?,?,?)');
+    for (let g = 0; g < GROUPS; g++) {
+      group.run(gid(g), `Matilha ${g}`);
+      for (let w = 0; w < WALLETS_PER_GROUP; w++) { wallet.run(gid(g), pid(w), 100 + ((g * 31 + w * 17) % 5000)); alias.run(gid(g), pid(w), pid(w)); }
+    }
+    context.run(BIG, () => {
+      const user = db.prepare('INSERT INTO users(jid,name,gold,level,xp,wins,losses,banned,muted,premium) VALUES (?,?,?,?,?,?,?,?,?,?)');
+      for (let p = 0; p < PROFILES; p++) user.run(pid(p), `Jogador ${p}`, 100, 1 + (p % 30), p * 10, p % 7, p % 5, 0, 0, 0);
+    });
+  })();
+}
+
+async function setup(t, { sendCode } = {}) {
+  const raw = new Database(':memory:');
+  const log = console.log; console.log = () => {}; try { runMigrations(raw); } finally { console.log = log; }
+  const db = createScopedDatabase(raw);
+  seed(raw, db);
+  const store = createPolicyStore(raw);
+  const clock = { t: Date.now() }; const now = () => clock.t; // relógio parado: a janela do limitador não anda durante o teste
+  const auth = createAuth({ isOwner: p => p === OWNER, now, insecure: true });
+  const audit = createAudit({ db: raw, now });
+  const groups = createGroups({ db, store, now, getBotAdmin: async () => true });
+  const games = {}; const issued = [];
+  const issue = async request => {
+    issued.push(request);
+    const game = games[request.chat] ||= { players: {} };
+    const result = applyDonation(game, request, [OWNER], { prepareTarget: (g, target) => g.players[target] ||= { jid: target, coins: raw.prepare('SELECT balance FROM universal_wallets WHERE chat_jid=? AND wallet_jid=?').get(request.chat, target).balance } });
+    raw.prepare('UPDATE universal_wallets SET balance=? WHERE chat_jid=? AND wallet_jid=?').run(result.after, request.chat, request.target);
+    return result;
+  };
+  const economy = createEconomy({ db, checkGroup: groups.checkGroup, issue });
+  const sent = [];
+  const actions = createActions({ domains: economy.domains, now, sendCode: sendCode === undefined ? async (phone, code, summary) => { sent.push({ phone, code, summary }); } : sendCode });
+  const server = createPanelServer({ auth, audit, status: createStatus({ db, now }), groups, economy, actions, allowHttp: true, now });
+  const { port } = await server.start({ port: 0, host: '127.0.0.1' });
+  t.after(() => { server.stop(); raw.close(); });
+  const app = { raw, auth, port, clock, sent, issued };
+  app.get = (url, cookie) => request(port, { url, headers: cookie ? { cookie } : {} });
+  app.post = (url, payload, s) => request(port, { method: 'POST', url, body: JSON.stringify(payload ?? {}), headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}`, ...(s ? { cookie: s.cookie, 'x-csrf-token': s.csrf } : {}) } });
+  app.login = async () => {
+    const res = await app.post('/api/auth/exchange', { token: auth.issueLink(OWNER).token });
+    assert.equal(res.status, 200);
+    const cookie = res.headers['set-cookie'][0].split(';')[0];
+    return { cookie, csrf: (await app.get('/api/session', cookie)).json().csrf };
+  };
+  app.supply = () => raw.prepare('SELECT SUM(balance) AS total, COUNT(*) AS wallets FROM universal_wallets').get();
+  return app;
+}
+
+test('carga de leitura: 5 sessões (o máximo por dono) e 120 pedidos simultâneos sobre 200 grupos e 20 000 carteiras, sem 5xx', async t => {
+  const app = await setup(t);
+  assert.equal(app.supply().wallets, GROUPS * WALLETS_PER_GROUP);
+  const sessions = []; for (let i = 0; i < 5; i++) sessions.push(await app.login());
+  const urls = ['/api/dashboard', '/api/groups', '/api/economy', `/api/groups/economy?jid=${encodeURIComponent(BIG)}`, `/api/groups/detail?jid=${encodeURIComponent(gid(7))}`];
+  const jobs = [];
+  for (const s of sessions) for (let i = 0; i < 24; i++) jobs.push(app.get(urls[jobs.length % urls.length], s.cookie));
+  const wall = process.hrtime.bigint();
+  const results = await Promise.all(jobs);
+  const wallMs = Number(process.hrtime.bigint() - wall) / 1e6;
+  assert.equal(results.length, 120);
+  assert.deepEqual([...new Set(results.map(r => r.status))], [200], 'todos os pedidos de leitura respondem 200 sob concorrência');
+  for (const r of results) assert.doesNotThrow(() => r.json(), 'toda resposta é JSON válido (nada truncado)');
+  const economy = results.map(r => r.json()).find(j => j.ranking && j.stats && j.jid === BIG);
+  assert.ok(economy, 'a visão do grupo mais cheio voltou completa');
+  assert.equal(economy.stats.wallets, WALLETS_PER_GROUP);
+  assert.ok(economy.ranking.length <= 20, 'o ranking é limitado a 20, mesmo com 100 carteiras');
+  const ms = results.map(r => r.ms);
+  t.diagnostic(`leitura: 120 pedidos em 5 sessões, tempo total ${wallMs.toFixed(0)} ms; por pedido p50=${percentile(ms, 0.5).toFixed(0)} ms, p95=${percentile(ms, 0.95).toFixed(0)} ms, máx=${Math.max(...ms).toFixed(0)} ms (medido neste contêiner, não na hospedagem)`);
+  assert.ok(percentile(ms, 0.95) < 10_000, 'só uma rede de segurança contra travamento; não é meta de desempenho');
+  assert.equal(app.raw.pragma('integrity_check', { simple: true }), 'ok');
+});
+
+test('limite de taxa por sessão: a sessão que passa de 120 pedidos/min recebe 429 e as outras continuam atendidas', async t => {
+  const app = await setup(t);
+  const heavy = await app.login(); const calm = await app.login();
+  const usedByLogin = 1; // o GET /api/session do login já conta na janela da sessão
+  const results = await Promise.all(Array.from({ length: 150 }, () => app.get('/api/audit', heavy.cookie)));
+  const ok = results.filter(r => r.status === 200).length; const limited = results.filter(r => r.status === 429);
+  assert.equal(results.filter(r => r.status >= 500).length, 0, 'nenhum 5xx');
+  assert.equal(ok, 120 - usedByLogin, 'exatamente o limite configurado passa');
+  assert.equal(limited.length, 150 - ok);
+  assert.ok(limited.every(r => /^\d+$/.test(r.headers['retry-after'])), 'o 429 diz em quantos segundos tentar de novo');
+  assert.equal((await app.get('/api/audit', calm.cookie)).status, 200, 'outra sessão do mesmo dono não é afetada');
+  app.clock.t += 61_000;
+  assert.equal((await app.get('/api/audit', heavy.cookie)).status, 200, 'passada a janela, a sessão volta a ser atendida');
+});
+
+test('tentativas de login em massa com tokens inválidos: 429 por IP, sem 5xx e sem derrubar a sessão válida', async t => {
+  const app = await setup(t);
+  const s = await app.login();
+  const results = await Promise.all(Array.from({ length: 60 }, (_, i) => app.post('/api/auth/exchange', { token: 'invalido-' + i })));
+  assert.equal(results.filter(r => r.status >= 500).length, 0);
+  assert.ok(results.some(r => r.status === 429), 'o limite por IP entra em ação');
+  assert.ok(results.every(r => [400, 401, 429].includes(r.status)), 'nenhum token inválido é aceito: ' + [...new Set(results.map(r => r.status))]);
+  assert.equal((await app.get('/api/session', s.cookie)).status, 200, 'a sessão que já existia continua válida');
+});
+
+test('escrita sob enxurrada: no máximo 30 revisões por minuto e 20 pendentes, nenhum saldo muda sem confirmação', async t => {
+  const app = await setup(t);
+  const s = await app.login();
+  const before = app.supply();
+  const wallets = app.raw.prepare('SELECT wallet_jid FROM universal_wallets WHERE chat_jid=? LIMIT 40').all(BIG).map(w => w.wallet_jid);
+  const economy = createEconomy({ db: createScopedDatabase(app.raw), checkGroup: jid => jid, issue: async () => { throw new Error('não deveria emitir'); } });
+  const results = await Promise.all(wallets.map(w => app.post('/api/actions/preview', { domain: 'wok', jid: BIG, action: 'issue', user: economy.opaqueWallet(BIG, w), amount: 10 }, s)));
+  assert.equal(results.filter(r => r.status >= 500).length, 0, 'nenhum 5xx: ' + [...new Set(results.map(r => r.status))]);
+  const accepted = results.filter(r => r.status === 200);
+  assert.ok(accepted.length <= 20, `no máximo 20 confirmações pendentes (aceitas: ${accepted.length})`);
+  assert.ok(accepted.length >= 1);
+  assert.ok(results.filter(r => r.status === 429).length >= 20, 'o excesso é recusado com 429');
+  assert.equal(app.sent.length, accepted.length, 'um código no WhatsApp para cada revisão aceita e nenhum para as recusadas');
+  assert.deepEqual(app.supply(), before, 'revisar não mexe em saldo');
+  assert.equal(app.issued.length, 0);
+  t.diagnostic(`revisões aceitas: ${accepted.length} de ${results.length}; recusadas com 429: ${results.filter(r => r.status === 429).length}`);
+});
+
+// Duas camadas impedem a emissão dupla: o token é consumido antes de executar e a impressão digital do saldo recusa (409) a
+// aplicação que chega depois da primeira. Remover só uma delas não quebra este teste; remover as duas emite 12 vezes (conferido).
+test('confirmação de uso único sob corrida: 12 aplicações simultâneas do mesmo token emitem UMA vez só', async t => {
+  const app = await setup(t);
+  const s = await app.login();
+  const wallet = pid(5); const economy = createEconomy({ db: createScopedDatabase(app.raw), checkGroup: jid => jid, issue: async () => null });
+  const start = app.raw.prepare('SELECT balance FROM universal_wallets WHERE chat_jid=? AND wallet_jid=?').get(BIG, wallet).balance;
+  const preview = await app.post('/api/actions/preview', { domain: 'wok', jid: BIG, action: 'issue', user: economy.opaqueWallet(BIG, wallet), amount: 250 }, s);
+  assert.equal(preview.status, 200);
+  const { token } = preview.json(); const code = app.sent.at(-1).code;
+  const results = await Promise.all(Array.from({ length: 12 }, () => app.post('/api/actions/apply', { token, code }, s)));
+  assert.equal(results.filter(r => r.status >= 500).length, 0, 'nenhum 5xx: ' + results.map(r => r.status));
+  assert.equal(results.filter(r => r.status === 200).length, 1, 'exatamente uma aplicação vence a corrida: ' + results.map(r => r.status));
+  assert.equal(app.issued.length, 1, 'o serviço de emissão foi chamado uma vez');
+  assert.equal(app.raw.prepare('SELECT balance FROM universal_wallets WHERE chat_jid=? AND wallet_jid=?').get(BIG, wallet).balance, start + 250, 'o saldo subiu uma única vez');
+  assert.equal(app.raw.pragma('integrity_check', { simple: true }), 'ok');
+});
+
+test('limite de sessões por dono: com 8 logins só as 5 mais novas ficam válidas, e as derrubadas recebem 401 (não 5xx)', async t => {
+  const app = await setup(t);
+  const sessions = []; for (let i = 0; i < 8; i++) sessions.push(await app.login());
+  const results = await Promise.all(sessions.map(s => app.get('/api/economy', s.cookie)));
+  assert.deepEqual(results.map(r => r.status), [401, 401, 401, 200, 200, 200, 200, 200], 'as 3 mais antigas foram encerradas');
+  assert.ok(results.slice(0, 3).every(r => r.json().error === 'sem_sessao'));
+});
+}

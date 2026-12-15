@@ -79,6 +79,28 @@ function createAutomation({ db, checkGroup, featureEnabled = null, responses = n
     };
   }
 
+  // Ecossistema (Lobo Community/Business/Network/Office/Intelligence/Alert): só CONTAGENS e estados por grupo, somente leitura.
+  // Nenhum texto de membro, pedido, chamado, denúncia ou lembrança sai daqui; as regras de cada módulo continuam nos comandos.
+  function ecosystemOverview(rawJid) {
+    const jid = checkGroup(rawJid);
+    const one = (sql, ...params) => { try { return db.prepare(sql).get(...params)?.n ?? 0; } catch { return null; } };
+    const on = (id) => (featureEnabled ? Boolean(featureEnabled(jid, id)) : null);
+    const byStatus = (sql) => { try { return Object.fromEntries(db.prepare(sql).all(jid).map(r => [r.status, r.n])); } catch { return {}; } };
+    const persona = (() => { try { return db.prepare('SELECT name FROM lobo_persona WHERE chat_jid=?').get(jid)?.name || null; } catch { return null; } })();
+    const cap = (() => { try { return Number(db.prepare("SELECT value FROM lobo_prefs WHERE owner=? AND key='ia.tokens'").get(jid)?.value) || require('../lobo/intelligence').LIMITS.defaultTokens; } catch { return null; } })();
+    return {
+      jid,
+      features: { comunidade: on('lobocomunidade'), negocios: on('lobonegocios'), rede: on('loborede'), escritorio: on('loboescritorio'), persona: on('lobopersona'), base: on('lobobase') },
+      community: {
+        faq: one('SELECT count(*) n FROM lobo_faq WHERE chat_jid=?', jid), docs: one('SELECT count(*) n FROM lobo_docs WHERE chat_jid=?', jid), directory: one('SELECT count(*) n FROM lobo_dir WHERE chat_jid=?', jid),
+        ticketsOpen: one("SELECT count(*) n FROM lobo_tickets WHERE chat_jid=? AND status<>'fechado'", jid), reportsNew: one("SELECT count(*) n FROM lobo_reports WHERE chat_jid=? AND status='novo'", jid),
+        networkLinks: one("SELECT count(*) n FROM lobo_net_links WHERE (chat_a=? OR chat_b=?) AND status='ativo'", jid, jid),
+      },
+      business: { products: one('SELECT count(*) n FROM lobo_catalog WHERE chat_jid=? AND active=1', jid), orders: byStatus('SELECT status, count(*) n FROM lobo_orders WHERE chat_jid=? GROUP BY status'), queueWaiting: one("SELECT count(*) n FROM lobo_queue WHERE chat_jid=? AND status='espera'", jid) },
+      intelligence: { persona: persona ? preview(persona, 30) : null, tokensToday: one("SELECT used n FROM lobo_usage WHERE scope=? AND day=? AND kind='tokens'", jid, require('../lobo/personal').dayOf(Date.now())), tokensLimit: cap },
+    };
+  }
+
   // ───────── domínio "responses" ─────────
   const chatOf = (scope, jid) => (scope === 'global' ? '*' : jid);
   const findSmart = (chat, id) => smartRows(chat).find(r => r.id === id) || null;
@@ -181,7 +203,7 @@ function createAutomation({ db, checkGroup, featureEnabled = null, responses = n
     audit: (plan) => ({ area: 'avisos', action: 'reset', group: plan.jid, who: masked(plan.user) }),
   };
 
-  return { responsesOverview, warningsOverview, securityOverview, domains: { responses: responses_domain, warnings: warnings_domain }, opaqueUser };
+  return { responsesOverview, warningsOverview, securityOverview, ecosystemOverview, domains: { responses: responses_domain, warnings: warnings_domain }, opaqueUser };
 }
 
 module.exports = { createAutomation, MAX_RULES, MAX_LEGACY };

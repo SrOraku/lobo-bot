@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { UpdateService } = require('../src/updater/service');
@@ -48,7 +49,7 @@ async function fixture(t, options = {}) {
   };
   const source = { sha: 'a'.repeat(40), files, async download(file) { return Buffer.from(contents[file.path]); } };
   const snapshot = async () => { if (options.beforeSnapshot) await options.beforeSnapshot(); return source; };
-  const service = new UpdateService({ root, run, snapshot, nodeVersion: options.node || '22.23.3', logger: { error(...args) { logs.push(args); } } });
+  const service = new UpdateService({ root, run, snapshot, nodeVersion: options.node || '22.23.3', logger: { error(...args) { logs.push(args); } }, ...(options.service || {}) });
   return { root, service, run, snapshot, calls, logs, source, pkg, put, setChecker(fn) { checker = fn; },
     async read(name) { return fs.readFile(path.join(root, name), 'utf8'); },
     async preserved() { for (const [name, data] of Object.entries(protectedFiles)) assert.equal(await fs.readFile(path.join(root, name), 'utf8'), data, name); assert.equal(await fs.readFile(path.join(root, 'plugins/custom.js'), 'utf8'), 'custom plugin'); } };
@@ -345,3 +346,307 @@ test('falha sem código na consulta ao GitHub: WhatsApp, relatório e diagnósti
   assert.ok(diagnosisLines({ report: seen, tests: null, status: null }).some(line => line.includes('Detalhe:') && line.includes('Manifesto de atualização inválido.')));
   assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
 });
+
+// ── seção 17: espaço em disco (a atualização falha cedo e com o motivo, sem apagar nada que não seja do próprio bot) ──
+const MB = 1024 * 1024;
+
+test('pouco espaço livre: para antes de baixar, com DISK_SPACE_LOW, sem alterar nem apagar nada do servidor', async t => {
+  const f = await fixture(t, { service: { freeSpace: () => 50 * MB } });
+  let downloads = 0; const original = f.service.snapshot;
+  f.service.snapshot = async () => { downloads++; return original(); };
+  await f.put('updates/backup-20260101-000000/release.json', '{"saved":[]}');
+  await assert.rejects(f.service.update('bot'), error => {
+    assert.equal(error.code, 'DISK_SPACE_LOW');
+    assert.match(error.message, /50 MB livres/); assert.match(error.message, /Nada foi alterado nem apagado/);
+    return true;
+  });
+  assert.equal(downloads, 0, 'nem consultou o GitHub');
+  assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
+  assert.equal(await f.read('updates/backup-20260101-000000/release.json'), '{"saved":[]}', 'backup intacto');
+  const saved = JSON.parse(await f.read('updates/last-report.json'));
+  assert.equal(saved.ok, false); assert.equal(saved.code, 'DISK_SPACE_LOW'); assert.match(saved.reason, /Falta espaço em disco/);
+  assert.ok(Number.isFinite(saved.diskFreeMb), 'o relatório mostra o espaço livre medido');
+});
+
+test('com pouco espaço, apaga só sobras do próprio bot (stage antigo) e segue; sessão, banco, .env e backups ficam', async t => {
+  const f = await fixture(t);
+  const stale = path.join(f.root, 'updates', 'stage-interrompida');
+  await f.put('updates/stage-interrompida/lixo.bin', 'x'.repeat(2048));
+  await f.put('updates/backup-20260101-000000/release.json', '{"saved":[]}');
+  f.service.freeSpace = () => fsSync.existsSync(stale) ? 20 * MB : 5000 * MB;
+  const result = await f.service.update('bot');
+  assert.ok(result.backup);
+  assert.equal(fsSync.existsSync(stale), false, 'a sobra de uma tentativa interrompida foi limpa');
+  assert.equal(await f.read('src/index.js'), 'new code'); await f.preserved();
+  assert.equal(await f.read('updates/backup-20260101-000000/release.json'), '{"saved":[]}');
+});
+
+test('pasta temporária do sistema cheia: os testes usam uma pasta dentro da instalação (e só então)', async t => {
+  const f = await fixture(t, { sameDependencies: true, service: { tempDir: () => '/pasta-temporaria-pequena', freeSpace: dir => dir === '/pasta-temporaria-pequena' ? 10 * MB : 5000 * MB } });
+  await f.service.update('bot');
+  const testCall = f.calls.find(call => call.args[0] === 'test');
+  assert.match(testCall.settings.env.TMPDIR, /updates[\\/]stage-[^\\/]+[\\/]\.tmp$/);
+  assert.equal(testCall.settings.env.TMP, testCall.settings.env.TMPDIR);
+  const normal = await fixture(t, { sameDependencies: true, service: { freeSpace: () => 5000 * MB } });
+  await normal.service.update('bot');
+  assert.doesNotMatch(String(normal.calls.find(call => call.args[0] === 'test').settings.env.TMPDIR), /stage-/, 'com espaço, a pasta temporária do sistema continua valendo');
+});
+
+test('sem espaço nem na pasta temporária nem na de preparo: falha nomeando o motivo antes de rodar os testes', async t => {
+  const f = await fixture(t, { sameDependencies: true, service: { tempDir: () => '/pasta-temporaria-pequena', freeSpace: dir => /stage-/.test(dir) || dir === '/pasta-temporaria-pequena' ? 10 * MB : 5000 * MB } });
+  await assert.rejects(f.service.update('bot'), error => error.code === 'DISK_SPACE_LOW' && /para os testes/.test(error.message));
+  assert.equal(f.calls.some(call => call.args[0] === 'test'), false, 'não chegou a rodar a suíte');
+  assert.equal(await f.read('src/index.js'), 'old code'); await f.preserved();
+});
+
+test('instalar dependências exige bastante espaço: avisa antes do npm ci, não no meio dele', async t => {
+  const f = await fixture(t, { service: { freeSpace: dir => /stage-/.test(dir) ? 300 * MB : 5000 * MB } });
+  await assert.rejects(f.service.update('bot'), error => error.code === 'DISK_SPACE_LOW' && /instalar as dependências/.test(error.message));
+  assert.equal(f.calls.some(call => call.args[0] === 'ci'), false);
+  assert.equal(await f.read('node_modules/old-marker'), 'old dependency', 'dependências instaladas intactas');
+});
+
+test('teste reprovado por ENOSPC vira DISK_SPACE_LOW (defeito do servidor, não do código) e o diagnóstico diz o espaço livre', async t => {
+  const report = { ok: false, exitCode: 1, signal: null, concurrency: 2, durationMs: 4000, memory: { limitMb: 512 }, counts: { pass: 9, fail: 1 },
+    failed: [{ file: 'test/ghost-player.test.js', name: 'x', line: 5, message: "ENOSPC: no space left on device, copyfile '<raiz>/src/a.js' -> '<tmp>/lobo-x/src/a.js'" }], unfinished: [] };
+  const f = await failingTests(t, { report, error: { code: 1, stdout: '', stderr: '' } });
+  await assert.rejects(f.service.update('bot'), error => error.code === 'DISK_SPACE_LOW' && /Libere espaço/.test(error.message));
+  const saved = JSON.parse(await f.read('updates/last-report.json'));
+  assert.equal(saved.code, 'DISK_SPACE_LOW'); assert.equal(saved.stage, 'testes críticos');
+  const { diagnosisLines } = require('../src/commands/update');
+  const text = diagnosisLines({ report: saved, tests: null, status: {}, remote: {} }).join('\n');
+  assert.match(text, /DISK_SPACE_LOW/); assert.match(text, /Espaço livre/);
+});
+
+test('limpeza segura: só apaga pastas lobo-* e stage-* antigas, nunca link simbólico, sessão ou backup', async t => {
+  const { cleanOwnTemporaries, pruneLogs, freeSpace } = require('../src/utils/safe-os');
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'lobo-limpeza-'));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const tmp = path.join(base, 'tmp'), updates = path.join(base, 'updates'), logs = path.join(base, 'logs'), outside = path.join(base, 'fora');
+  for (const dir of [tmp, updates, logs, outside]) await fs.mkdir(dir, { recursive: true });
+  const old = new Date(Date.now() - 3 * 3600_000);
+  for (const [dir, name] of [[tmp, 'lobo-ghost-velho'], [tmp, 'lobo-ghost-novo'], [tmp, 'outro-programa'], [updates, 'stage-velho'], [updates, 'backup-20260101-000000']]) {
+    await fs.mkdir(path.join(dir, name)); await fs.writeFile(path.join(dir, name, 'a.txt'), 'dado');
+  }
+  await fs.writeFile(path.join(outside, 'precioso.txt'), 'não apagar');
+  await fs.symlink(outside, path.join(tmp, 'lobo-link'));
+  for (const name of ['lobo-ghost-velho', 'outro-programa']) await fs.utimes(path.join(tmp, name), old, old);
+  await fs.utimes(path.join(tmp, 'lobo-link'), old, old).catch(() => {});
+  const removed = cleanOwnTemporaries({ tmp, updates, staleStages: true });
+  assert.deepEqual(removed.sort(), ['lobo-ghost-velho', 'stage-velho']);
+  assert.ok(fsSync.existsSync(path.join(tmp, 'lobo-ghost-novo')), 'recente: fica');
+  assert.ok(fsSync.existsSync(path.join(tmp, 'outro-programa')), 'não é do bot: fica');
+  assert.ok(fsSync.existsSync(path.join(updates, 'backup-20260101-000000')), 'backup: fica');
+  assert.ok(fsSync.existsSync(path.join(outside, 'precioso.txt')), 'o link simbólico nunca é seguido');
+  assert.deepEqual(cleanOwnTemporaries({ tmp, updates }), [], 'sem staleStages as pastas stage-* não são tocadas');
+
+  // logs: apaga só os diários antigos e gira o error.log grande
+  const oldLog = path.join(logs, 'lobo-2020-01-01.log'), freshLog = path.join(logs, 'lobo-2099-01-01.log');
+  await fs.writeFile(oldLog, 'x'); await fs.writeFile(freshLog, 'y'); await fs.utimes(oldLog, old.getTime() / 1000 - 40 * 86400, old.getTime() / 1000 - 40 * 86400);
+  await fs.writeFile(path.join(logs, 'error.log'), Buffer.alloc(6 * MB, 65)); await fs.writeFile(path.join(logs, 'notas.txt'), 'meu texto');
+  const result = pruneLogs(logs);
+  assert.deepEqual(result.removed, ['lobo-2020-01-01.log']); assert.deepEqual(result.rotated, ['error.log']);
+  assert.equal((await fs.stat(path.join(logs, 'error.log'))).size, 0); assert.equal((await fs.stat(path.join(logs, 'error.log.1'))).size, 6 * MB);
+  assert.ok(fsSync.existsSync(freshLog) && fsSync.existsSync(path.join(logs, 'notas.txt')), 'o que não é log do bot não é tocado');
+  assert.ok(freeSpace(base) > 0); assert.equal(freeSpace(path.join(base, 'nao-existe')), null);
+});
+
+// ── test/update-lock.test.js ── (mesmo conteúdo e ordem; junto aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { acquireLock, processState } = require('../src/updater/lock');
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-update-lock-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'updates'));
+  const preserved = { '.env': 'BOT_NAME=fixture', 'sessions/creds.json': '{"fixture":true}', 'data/lobo.db': 'sqlite fixture bytes' };
+  for (const [name, value] of Object.entries(preserved)) {
+    const file = path.join(root, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, value);
+  }
+  return {
+    root, lock: path.join(root, 'updates/update.lock'),
+    verifyData() { for (const [name, value] of Object.entries(preserved)) assert.equal(fs.readFileSync(path.join(root, name), 'utf8'), value, name); },
+  };
+}
+function exitedPid() {
+  const result = spawnSync(process.execPath, ['-e', ''], { timeout: 10000 });
+  assert.equal(result.status, 0); assert.ok(result.pid > 0);
+  return result.pid;
+}
+function putLegacy(file, record) { fs.writeFileSync(file, JSON.stringify(record)); }
+
+test('update lock is atomically published with complete ownership and released', t => {
+  const f = fixture(t), lease = acquireLock(f.root, { action: 'bot' });
+  assert.ok(fs.statSync(f.lock).isDirectory());
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.lock, 'owner.json'), 'utf8')), lease.record);
+  assert.equal(lease.record.pid, process.pid);
+  lease.assertOwned();
+  assert.throws(() => acquireLock(f.root), { code: 'BUSY' });
+  lease.release(); assert.equal(fs.existsSync(f.lock), false); f.verifyData();
+});
+
+test('dead legacy updater lock recovers automatically without touching session or database', t => {
+  const f = fixture(t); putLegacy(f.lock, { pid: exitedPid(), at: 1 });
+  const lease = acquireLock(f.root, { action: 'bot' });
+  assert.equal(lease.recovered, true); lease.assertOwned();
+  assert.ok(fs.readdirSync(path.dirname(f.lock)).some(name => name.startsWith('retired-lock-')));
+  lease.release(); f.verifyData();
+});
+
+test('a stale directory owner is recovered and the old complete record remains archived', t => {
+  const f = fixture(t); fs.mkdirSync(f.lock);
+  const old = { pid: exitedPid(), at: 1, token: 'old-directory-owner' };
+  fs.writeFileSync(path.join(f.lock, 'owner.json'), JSON.stringify(old));
+  const lease = acquireLock(f.root);
+  assert.equal(lease.recovered, true); assert.notDeepEqual(lease.record, old);
+  const archive = fs.readdirSync(path.dirname(f.lock)).find(name => name.startsWith('retired-lock-'));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(path.dirname(f.lock), archive, 'owner.json'), 'utf8')), old);
+  lease.release(); f.verifyData();
+});
+
+test('live legacy updater remains busy and its lock is not rewritten', t => {
+  const f = fixture(t); putLegacy(f.lock, { pid: process.pid, at: 1 });
+  const before = fs.readFileSync(f.lock);
+  assert.throws(() => acquireLock(f.root), { code: 'BUSY' });
+  assert.deepEqual(fs.readFileSync(f.lock), before); f.verifyData();
+});
+
+test('uncertain process permissions are never classified as a dead updater', t => {
+  const f = fixture(t); putLegacy(f.lock, { pid: process.pid, at: 1 });
+  assert.throws(() => acquireLock(f.root, { probe: () => 'unknown' }), { code: 'BUSY' });
+  assert.equal(JSON.parse(fs.readFileSync(f.lock, 'utf8')).pid, process.pid); f.verifyData();
+});
+
+for (const [label, bytes] of [
+  ['empty', ''], ['truncated', '{"pid":'], ['missing PID', '{}'], ['zero PID', '{"pid":0}'],
+  ['negative PID', '{"pid":-2}'], ['string PID', '{"pid":"123"}'],
+]) test(`invalid ${label} lock fails closed without removing evidence`, t => {
+  const f = fixture(t); fs.writeFileSync(f.lock, bytes);
+  assert.throws(() => acquireLock(f.root), { code: 'LOCK_INVALID' });
+  assert.equal(fs.readFileSync(f.lock, 'utf8'), bytes); f.verifyData();
+});
+
+test('an incomplete directory lock is not silently replaced', t => {
+  const f = fixture(t); fs.mkdirSync(f.lock);
+  assert.throws(() => acquireLock(f.root), { code: 'LOCK_INVALID' });
+  assert.deepEqual(fs.readdirSync(f.lock), []); f.verifyData();
+});
+
+test('lock file and updates directory symlinks cannot alter an outside target', t => {
+  const f = fixture(t), outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-lock-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const original = path.join(outside, 'original.json'); putLegacy(original, { pid: exitedPid(), at: 1 });
+  const bytes = fs.readFileSync(original);
+  fs.symlinkSync(original, f.lock);
+  assert.throws(() => acquireLock(f.root), { code: 'LOCK_UNSAFE' });
+  assert.deepEqual(fs.readFileSync(original), bytes);
+  fs.unlinkSync(f.lock); fs.rmdirSync(path.dirname(f.lock)); fs.symlinkSync(outside, path.dirname(f.lock));
+  assert.throws(() => acquireLock(f.root), { code: 'LOCK_UNSAFE' });
+  assert.deepEqual(fs.readFileSync(original), bytes); f.verifyData();
+});
+
+test('a previous lease cannot remove or claim ownership of a replacement lock', t => {
+  const f = fixture(t), previous = acquireLock(f.root);
+  fs.renameSync(f.lock, path.join(path.dirname(f.lock), 'old-lease'));
+  const replacement = acquireLock(f.root);
+  assert.throws(() => previous.assertOwned());
+  try { previous.release(); } catch (error) { assert.equal(error.code, 'LOCK_LOST'); }
+  replacement.assertOwned();
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.lock, 'owner.json'), 'utf8')), replacement.record);
+  replacement.release(); f.verifyData();
+});
+
+test('process probe distinguishes a running process and a positively exited process', () => {
+  assert.equal(processState({ pid: process.pid }), 'alive');
+  assert.equal(processState({ pid: exitedPid() }), 'dead');
+});
+
+test('Linux process fingerprint detects reused PID and malformed PID remains unknown', t => {
+  assert.equal(processState({ pid: -1 }), 'unknown');
+  if (!fs.existsSync('/proc/self/stat')) return t.skip('procfs unavailable');
+  assert.equal(processState({ pid: process.pid, identity: { boot: 'previous-boot', start: '0' } }), 'dead');
+});
+
+function nextMessage(child) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(Error('child lock contender did not respond')), 10000);
+    const onMessage = message => finish(null, message);
+    const onError = error => finish(error);
+    const onExit = (code, signal) => finish(Error(`lock contender exited before replying (${code}, ${signal})`));
+    function finish(error, message) {
+      clearTimeout(timer); child.off('message', onMessage); child.off('error', onError); child.off('exit', onExit);
+      if (error) reject(error); else resolve(message);
+    }
+    child.once('message', onMessage); child.once('error', onError); child.once('exit', onExit);
+  });
+}
+
+test('a contender that sees the stale legacy file replaced by the winner\'s new lease reports BUSY, not LOCK_INVALID', t => {
+  const f = fixture(t); putLegacy(f.lock, { pid: exitedPid(), at: 1 });
+  const dir = path.dirname(f.lock), realLstat = fs.lstatSync;
+  let reads = 0;
+  // Reproduz a corrida de forma determinística: a primeira leitura do caminho vê o ARQUIVO antigo; logo depois o vencedor
+  // aposenta esse arquivo e publica a trava nova (pasta com owner.json de um processo vivo, este mesmo).
+  t.mock.method(fs, 'lstatSync', (target, ...rest) => {
+    const info = realLstat.call(fs, target, ...rest);
+    if (target === f.lock && ++reads === 1) {
+      const winner = path.join(dir, '.lock-ready-winner');
+      fs.mkdirSync(winner); fs.writeFileSync(path.join(winner, 'owner.json'), JSON.stringify({ pid: process.pid, at: Date.now(), token: 'winner' }));
+      fs.renameSync(f.lock, path.join(dir, 'retired-lock-simulated'));
+      fs.renameSync(winner, f.lock);
+    }
+    return info;
+  });
+  assert.throws(() => acquireLock(f.root), { code: 'BUSY' });
+  t.mock.restoreAll();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.lock, 'owner.json'), 'utf8')).token, 'winner', 'a trava do vencedor continua intacta');
+  f.verifyData();
+});
+
+test('a lock that stays incomplete is still reported invalid (the retry only follows a replaced lock)', t => {
+  const f = fixture(t); fs.mkdirSync(f.lock);                       // pasta sem owner.json, ninguém a substituindo
+  assert.throws(() => acquireLock(f.root), { code: 'LOCK_INVALID' });
+  assert.ok(fs.existsSync(f.lock)); f.verifyData();
+});
+
+test('two simultaneous processes recover one stale lock without deleting the winning lease', async t => {
+  const f = fixture(t); putLegacy(f.lock, { pid: exitedPid(), at: 1 });
+  const modulePath = path.resolve(__dirname, '../src/updater/lock');
+  const source = `
+    const { acquireLock } = require(process.argv[1]);
+    let lease;
+    process.on('message', message => {
+      if (message === 'go') {
+        try { lease = acquireLock(process.argv[2]); process.send({ result: 'acquired' }); }
+        catch (error) { process.send({ result: error.code || error.message }); }
+      } else if (message === 'verify') {
+        try { lease.assertOwned(); process.send({ result: 'owned' }); }
+        catch (error) { process.send({ result: error.code || error.message }); }
+      } else if (message === 'release') {
+        if (lease) lease.release(); process.exit(0);
+      }
+    });
+    process.send({ result: 'ready' });
+  `;
+  const children = [0, 1].map(() => spawn(process.execPath, ['-e', source, modulePath, f.root], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] }));
+  t.after(() => { for (const child of children) if (child.exitCode === null) child.kill('SIGKILL'); });
+  assert.deepEqual(await Promise.all(children.map(nextMessage)), [{ result: 'ready' }, { result: 'ready' }]);
+  const replies = children.map(nextMessage);
+  for (const child of children) child.send('go');
+  const results = await Promise.all(replies);
+  assert.equal(results.filter(x => x.result === 'acquired').length, 1, JSON.stringify(results));
+  assert.equal(results.filter(x => x.result === 'BUSY').length, 1, JSON.stringify(results));
+  const winner = children[results.findIndex(x => x.result === 'acquired')], verified = nextMessage(winner);
+  winner.send('verify'); assert.deepEqual(await verified, { result: 'owned' });
+  const exits = children.map(child => new Promise(resolve => child.once('exit', resolve)));
+  for (const child of children) child.send('release');
+  await Promise.all(exits); assert.equal(fs.existsSync(f.lock), false); f.verifyData();
+});
+}

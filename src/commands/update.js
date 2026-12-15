@@ -18,6 +18,7 @@ function diagnosisLines(data) {
     if (report.testsUnfinished?.length) lines.push(`⏳ *Não terminou:* ${report.testsUnfinished.map(mono).join(', ')}`);
     if (report.timeline?.length) lines.push(`⏱️ ${report.timeline.slice(-8).map(item => `${item.step}${item.failed ? ' ✖' : ''} ${Math.round(item.ms / 100) / 10}s`).join(' • ')}`);
     lines.push(`🖥️ Node ${mono(report.node)} • ${mono(report.platform)} • ${report.memoryMb} MB`);
+    if (Number.isFinite(report.diskFreeMb)) lines.push(`💾 *Espaço livre:* ${mono(report.diskFreeMb + ' MB')} na instalação${Number.isFinite(report.tmpFreeMb) ? ` • ${mono(report.tmpFreeMb + ' MB')} na pasta temporária` : ''}`);
   }
   const run = tests || report?.testRun;
   if (run) lines.push(`🔬 *Execução dos testes:* ${run.counts ? `${run.counts.pass ?? run.pass ?? '?'} ok, ${run.counts.fail ?? run.fail ?? 0} falhas` : `${run.pass ?? '?'} ok, ${run.fail ?? 0} falhas`} • saída ${run.exitCode ?? '-'}${run.signal ? ` • sinal ${run.signal}` : ''}${run.timedOut ? ' • tempo esgotado' : ''}${run.suspectedMemoryKill || run.memoryKill ? ' • suspeita de falta de memória' : ''} • ${run.concurrency ?? '?'} em paralelo`);

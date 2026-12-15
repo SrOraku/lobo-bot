@@ -8,10 +8,16 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const semver = require('semver');
 const { githubSnapshot, remoteHead, managedPath, ROOT_FILES, ROOT_DIRS } = require('./source');
-const { privatePaths } = require('../utils/safe-os');
+const { privatePaths, freeSpace, cleanOwnTemporaries, tempDir } = require('../utils/safe-os');
 const execute = promisify(execFile);
 const MiB = 1024 * 1024;
 const MAX_UPDATE_BYTES = 96 * MiB;      // soma dos arquivos baixados (o limite antigo, 15 MiB, travava o crescimento do projeto)
+// Espaço livre mínimo antes de cada etapa pesada (seção 17). Falhar cedo, com o motivo claro, é melhor que ENOSPC no meio dos testes.
+const SPACE = Object.freeze({
+  start: 192 * MiB,   // pasta de preparo + backup dos arquivos trocados (a atualização em si pesa ~12 MB)
+  tmp: 96 * MiB,      // pasta temporária usada pelos testes (a suíte usa ~10 MB, com folga)
+  deps: 768 * MiB,    // npm ci das dependências de produção (~350 MB instalados + cache de download)
+});
 const TEST_TIMEOUT_MS = 12 * 60_000;     // o executor de testes se encerra sozinho aos 9 min e deixa o relatório
 const DEFAULT_ROOT = path.resolve(__dirname, '../..');
 const TEST_FILE = /^(?:test|addons\/[\w-]+\/test)\/[\w./-]{1,90}\.[cm]?js$/;
@@ -48,6 +54,7 @@ function describeFailure(error, stage, testReport = null) {
   else if (code === 'LOCK_INVALID') reason = 'A trava de atualização está incompleta ou corrompida. Preserve updates/ para diagnóstico; não apague backups ou o diário de aplicação.';
   else if (code === 'LOCK_UNSAFE' || code === 'LOCK_LOST') reason = 'Não foi possível confirmar a posse segura da trava de atualização.';
   else if (code === 'EALLOWREMOTE' || code === 'EALLOWGIT') reason = 'A hospedagem bloqueou o download de uma dependência. Solicite ao suporte a liberação da dependência oficial do Baileys (libsignal).';
+  else if (code === 'DISK_SPACE_LOW') reason = String(error.message || '').split('\n')[0].slice(0, 400);
   else if (code === 'ENOSPC') reason = 'Falta espaço em disco para preparar a atualização e o backup.';
   else if (['EACCES','EPERM'].includes(code)) reason = 'O processo não tem permissão para gravar nos arquivos da instalação.';
   else if (code === 'BACKUP_SYMLINK') reason = 'Há um link simbólico dentro da sessão ou dos dados. O backup foi interrompido para não copiar arquivos externos. Verifique os volumes e atalhos da instalação.';
@@ -83,6 +90,8 @@ function describeFailure(error, stage, testReport = null) {
 }
 
 function testOutcome(error, report) {
+  // Teste reprovado por falta de espaço (ENOSPC) não é defeito do código: o servidor ficou sem disco na pasta temporária.
+  if ((report?.failed || []).some(item => /ENOSPC/.test(String(item?.message || '')))) return { code: 'DISK_SPACE_LOW', reason: 'O servidor ficou sem espaço em disco durante os testes (pasta temporária cheia); nada foi aplicado. Libere espaço e tente de novo.' };
   if (report?.timedOut || error.killed || error.code === 124 || error.signal === 'SIGTERM') return { code: 'TESTS_TIMEOUT', reason: 'Os testes passaram do tempo limite neste servidor e foram encerrados; nada foi aplicado. Veja qual teste não terminou em !atualizar diagnostico.' };
   if (report?.suspectedMemoryKill || error.signal === 'SIGKILL' || error.code === 137) return { code: 'TESTS_KILLED', reason: 'Um processo de teste foi encerrado de repente, provavelmente por falta de memória do servidor; nada foi aplicado. Aumente a memória do painel ou use LOBO_TEST_CONCURRENCY=1.' };
   return { code: 'TESTS_FAILED', reason: 'Os testes da versão nova reprovaram neste servidor; nada foi aplicado e o bot continua na versão anterior.' };
@@ -159,7 +168,8 @@ function childEnvironment() {
 
 class UpdateService {
   constructor({ root = DEFAULT_ROOT, snapshot = githubSnapshot, run = execute, head = remoteHead, bootSha, remoteTimeoutMs = 6000,
-    nodeVersion = process.versions.node, logger = console } = {}) {
+    nodeVersion = process.versions.node, logger = console, freeSpace: free = freeSpace, tempDir: temp = tempDir } = {}) {
+    this.freeSpace = free; this.tempDir = temp;
     this.root = path.resolve(root); this.snapshot = snapshot; this.run = run; this.head = head; this.remoteTimeoutMs = remoteTimeoutMs;
     this.nodeVersion = nodeVersion; this.logger = logger; this.running = false; this.needsRestart = false;
     this.directory = path.join(this.root, 'updates');
@@ -219,6 +229,9 @@ class UpdateService {
       lock = require('./lock').acquireLock(this.root, { action });
       require('./recovery').recover(this.root, { lease: lock });
       if(await readJSON(path.join(this.directory,'pending-release.json')))throw new UpdateError('A versão está no período de saúde. Aguarde três minutos de conexão estável antes de outra atualização.','RELEASE_IN_TRIAL');
+      // Preparo de espaço (seção 17): sobras de tentativas interrompidas são nossas e a trava já nos pertence.
+      const sweep = () => cleanOwnTemporaries({ tmp: this.tempDir(), updates: this.directory, staleStages: true });
+      this._assertSpace(this.root, SPACE.start, 'para preparar a atualização e o backup', sweep);
       stage = await fs.mkdtemp(path.join(this.directory, 'stage-'));
       let targetVersion;
       installedBefore = (await readJSON(path.join(this.directory, 'state.json')))?.sha || null;
@@ -286,6 +299,7 @@ class UpdateService {
         catch { await fs.unlink(path.join(stage, 'node_modules')); reuseDependencies = false; }
       }
       if (!reuseDependencies) {
+        this._assertSpace(stage, SPACE.deps, 'para instalar as dependências');
         enter('instalação de dependências');
         await this._run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund'], stage);
         enter('verificação de inicialização');
@@ -296,7 +310,15 @@ class UpdateService {
       enter('testes críticos');
       await fs.rm(testReportFile, { force: true });
       // O executor de testes (npm test) grava aqui o relatório com os testes reprovados, a saída, o sinal e a memória.
-      await this._run('npm', ['test'], stage, { env: { LOBO_TEST_REPORT: testReportFile }, timeout: TEST_TIMEOUT_MS, maxBuffer: 32 * MiB });
+      // Se a pasta temporária do sistema tem pouco espaço (comum em hospedagem), os testes usam uma pasta dentro da instalação.
+      const testEnv = { LOBO_TEST_REPORT: testReportFile };
+      const tmpFree = this.freeSpace(this.tempDir());
+      if (tmpFree !== null && tmpFree < SPACE.tmp) {
+        this._assertSpace(stage, SPACE.tmp, 'para os testes (a pasta temporária do sistema também está cheia)');
+        const alt = path.join(stage, '.tmp'); await fs.mkdir(alt, { recursive: true });
+        Object.assign(testEnv, { TMPDIR: alt, TEMP: alt, TMP: alt });
+      }
+      await this._run('npm', ['test'], stage, { env: testEnv, timeout: TEST_TIMEOUT_MS, maxBuffer: 32 * MiB });
       testReport = await readJSON(testReportFile).catch(() => null);
       enter('backup e aplicação');
       lock.assertOwned();
@@ -327,6 +349,18 @@ class UpdateService {
       this.running = false;
     }
   }
+  // Confere o espaço livre do volume de "dir". Se faltar, tenta primeiro apagar só sobras do próprio bot (cleanup) e confere de novo.
+  // Nunca apaga sessões, bancos, configurações nem backups. Sem informação do sistema (null), segue sem bloquear.
+  _assertSpace(dir, need, what, cleanup = null) {
+    let free = this.freeSpace(dir);
+    if (free === null) return null;
+    if (free < need && cleanup) { try { cleanup(); } catch { /* melhor esforço */ } free = this.freeSpace(dir); }
+    if (free !== null && free < need) {
+      const mb = value => Math.max(0, Math.floor(value / MiB));
+      throw Object.assign(new UpdateError(`Falta espaço em disco ${what}: há ${mb(free)} MB livres e preciso de cerca de ${mb(need)} MB. Nada foi alterado nem apagado. Libere espaço (por exemplo, backups antigos em updates/ ou logs que você não precisa) e tente de novo.`, 'DISK_SPACE_LOW'), { freeMb: mb(free), needMb: mb(need) });
+    }
+    return free;
+  }
   async _run(command, args, cwd, { env = {}, timeout = 10 * 60_000, maxBuffer = 8 * MiB } = {}) {
     return this.run(command === 'npm' && process.platform === 'win32' ? 'npm.cmd' : command, args,
       { cwd, env: { ...childEnvironment(), ...env }, shell: false, encoding: 'utf8', timeout, maxBuffer });
@@ -340,6 +374,7 @@ class UpdateService {
       const report = { at: new Date().toISOString(), action, ok, durationMs: Date.now() - startedAt, installedBefore: shortSha(installedBefore), target: shortSha(target),
         files, bytes, timeline, node: this.nodeVersion, platform: `${process.platform}-${process.arch}`,
         memoryMb: Math.round(Math.min(os.totalmem(), constrained || Infinity) / MiB),
+        ...(() => { const root = this.freeSpace(this.root), tmp = this.freeSpace(this.tempDir()); return { ...(root === null ? {} : { diskFreeMb: Math.floor(root / MiB) }), ...(tmp === null ? {} : { tmpFreeMb: Math.floor(tmp / MiB) }) }; })(),
         ...(ok ? { reuseDependencies: outcome.reuseDependencies, integrity: outcome.integrity, backup: outcome.backup }
           : { stage, code, reason, ...(detail ? { detail } : {}), ...(file ? { file } : {}), ...(httpStatus ? { httpStatus } : {}), ...(tests ? { tests } : {}), ...(details ? { testDetails: details } : {}), ...(testsUnfinished ? { testsUnfinished } : {}), ...(testRun ? { testRun } : {}) }) };
       await atomicWrite(path.join(this.directory, 'last-report.json'), JSON.stringify(report, null, 2) + '\n', 0o600);
