@@ -160,8 +160,10 @@ test('o bot usa o console novo ao conectar e ao receber comandos', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const runtime = read('src/runtime.js');
   assert.match(runtime, /await announceOnline\(currentSocket, user\)/); assert.match(runtime, /createOnlineNotice\(/);
-  assert.doesNotMatch(runtime, /terminal\.interactive\(require\('\.\/menus\/render'\)\.connectionNotice\(\)\)/, 'o cartão do WhatsApp não é mais impresso cru no console');
-  assert.match(runtime, /sendMessage\(`\$\{ownerJid\}@s\.whatsapp\.net`, \{ text: require\('\.\/menus\/render'\)\.connectionNotice\(\) \}\)/, 'o dono continua recebendo o aviso no WhatsApp');
+  assert.doesNotMatch(runtime, /terminal\.interactive\(require\('\.\/menus\/render'\)\.connectionNotice\(\)\)/, 'o cartão do WhatsApp não é impresso cru (com * e _) no console');
+  // O cartão de conexão vai para o console; o privado do dono só recebe com CONNECTION_NOTICE=whatsapp.
+  assert.match(runtime, /CONNECTION_NOTICE \|\| ''\)\.trim\(\)\.toLowerCase\(\) === 'whatsapp' && ownerJid\) await currentSocket\.sendMessage\(`\$\{ownerJid\}@s\.whatsapp\.net`, \{ text: notice \}\)/, 'no WhatsApp só se o dono pedir');
+  assert.match(runtime, /else \{ const \{ clean \} = require\('\.\/ui\/console'\); terminal\.interactive\(notice\.split/, 'por padrão, aparece no console');
   assert.match(runtime, /session\.listen\('groups\.upsert'/);
   assert.match(read('src/handlers/message.js'), /groupNames\.nameOf\(jid\) \|\| db\.getGroup\(jid\)\?\.name/);
 });

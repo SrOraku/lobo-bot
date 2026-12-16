@@ -196,8 +196,11 @@ async function startBot() {
     catch (error) { logger.error({ component: 'panel', code: error.code || 'PANEL_ATTACH_FAILED' }, 'Falha ao ligar o painel web; o bot segue normalmente.'); }
     await announceOnline(currentSocket, user);
     if (!session.isActive()) return;
-    const ownerJid = config.get('BOT_OWNER');
-    if (ownerJid) await currentSocket.sendMessage(`${ownerJid}@s.whatsapp.net`, { text: require('./menus/render').connectionNotice() }).catch(() => {});
+    // O cartão "CONEXÃO ESTABELECIDA" aparece no console da hospedagem, não no privado do dono a cada reconexão.
+    // Para voltar a receber no WhatsApp: CONNECTION_NOTICE=whatsapp no .env.
+    const ownerJid = config.get('BOT_OWNER'), notice = require('./menus/render').connectionNotice();
+    if (String(process.env.CONNECTION_NOTICE || '').trim().toLowerCase() === 'whatsapp' && ownerJid) await currentSocket.sendMessage(`${ownerJid}@s.whatsapp.net`, { text: notice }).catch(() => {});
+    else { const { clean } = require('./ui/console'); terminal.interactive(notice.split('\n').map(line => clean(line.replace(/[*_`]/g, ''))).join('\n')); }
   } });
   store.bind(currentSocket.ev);
 

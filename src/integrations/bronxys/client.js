@@ -18,7 +18,10 @@ async function publicURL(value,lookup=dns.lookup) {
   if(!addresses.length||addresses.some(item=>!publicAddress(item.address)))throw Error('BRONXYS_URL');
   return {url,addresses};
 }
-function createClient({getKey=require('./key').getKey,request=options=>require('axios').request(options),lookup=dns.lookup}={}) {
+// Falhas passageiras (servidor fora do ar por instantes, rede oscilando) são tentadas de novo antes de desistir.
+const RETRY_DELAYS=[1500,4000];
+const pause=(ms,signal)=>new Promise(resolve=>{const timer=setTimeout(resolve,ms);signal?.addEventListener?.('abort',()=>{clearTimeout(timer);resolve();},{once:true});});
+function createClient({getKey=require('./key').getKey,reject=getKey===require('./key').getKey?require('./key').reject:()=>false,request=options=>require('axios').request(options),lookup=dns.lookup,delays=RETRY_DELAYS}={}) {
  function endpoint(name,params={}) {
    if(!/^[a-zA-Z0-9_-]+$/.test(name))throw Error('BRONXYS_ENDPOINT');
    const key=getKey();if(!key)throw Error('BRONXYS_KEY');
@@ -26,7 +29,22 @@ function createClient({getKey=require('./key').getKey,request=options=>require('
    for(const [field,value]of Object.entries(params))url.searchParams.set(field,String(value));
    url.searchParams.set('apikey',key);return url.href;
  }
- async function response(value,{signal,responseType='stream',data,method='GET',headers}={}) {
+ async function response(value,options={}) {
+  let url=value;
+  for(let attempt=0;;attempt++) {
+   try {return await once(url,options);}
+   catch(error) {
+    if(options.data&&typeof options.data.pipe==='function')throw error; // corpo em fluxo não pode ser reenviado
+    const sent=(()=>{try{return new URL(url).searchParams.get('apikey');}catch{return null;}})();
+    // Chave recusada: troca pela chave embutida (bot 1) e tenta de novo, uma vez.
+    if(error.message==='BRONXYS_AUTH'&&sent&&reject(sent)&&getKey()!==sent){const swapped=new URL(url);swapped.searchParams.set('apikey',getKey());url=swapped.href;continue;}
+    if(error.message!=='BRONXYS_SERVICE'||options.signal?.aborted||attempt>=delays.length)throw error;
+    await pause(delays[attempt],options.signal);
+    if(options.signal?.aborted)throw Error('BRONXYS_TIMEOUT');
+   }
+  }
+ }
+ async function once(value,{signal,responseType='stream',data,method='GET',headers}={}) {
   let next=value;
   try {
    for(let redirects=0;redirects<5;redirects++) {
@@ -60,7 +78,7 @@ function createClient({getKey=require('./key').getKey,request=options=>require('
   form.append('file',buffer,{filename:mime.startsWith('image/')?'imagem.jpg':'audio.mp3',contentType:mime});
   const url=name==='transcrever'?new URL('/transcrever',ORIGIN):new URL('/api-bronxys/link_imagem',ORIGIN);
   const key=getKey();if(!key)throw Error('BRONXYS_KEY');url.searchParams.set('apikey',key);
-  const result=await response(url.href,{...options,method:'POST',data:form,headers:form.getHeaders(),responseType:'json'});
+  const result=await response(url.href,{...options,method:'POST',data:form.getBuffer(),headers:form.getHeaders(),responseType:'json'});
   if(!result.data||result.data.error||result.data.success===false)throw Error('BRONXYS_RESPONSE');return result.data.success===true&&Object.hasOwn(result.data,'data')?result.data.data:result.data;
  }
  return {endpoint,json,download,upload,configured:()=>!!getKey()};

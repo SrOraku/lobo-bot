@@ -150,7 +150,7 @@ Guia completo em [ASSISTENTE-VOZ-CONCIERGE.md](ASSISTENTE-VOZ-CONCIERGE.md).
 
 ## Regras para as próximas fases
 
-- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase H continuam **500**, ou seja, não sobra espaço. A partir daqui, ou o servidor já tem o atualizador novo (sem esse limite), ou cada arquivo novo precisa vir junto com uma consolidação.
+- **Limite de 500 arquivos**: atualizadores antigos da hospedagem (anteriores a 43ee925) recusam versões com mais de 500 arquivos gerenciados. Depois da Fase H continuam **500**. Em 13/12/2026 o limite do teste subiu para **10.000** a pedido do dono: o atualizador novo não tem teto, e arquivos novos não precisam mais de consolidação.
   - Cada fase precisa agrupar código em menos arquivos, ou o limite do atualizador precisa estar instalado em todos os servidores antes de passar disso.
   - A pasta `docs/` não conta.
 - **Custo de API**: tudo que for possível roda localmente (FFmpeg, sharp e falas próprias).

@@ -92,7 +92,7 @@ function diagnose({ root = ROOT, env = process.env, node = process.versions.node
   else if (/files\.length\s*>\s*(\d+)/.test(source)) {
     const limitFiles = Number(/files\.length\s*>\s*(\d+)/.exec(source)[1]);
     line(`  Atualizador: versão antiga (limite de ${limitFiles} arquivos${limitFiles === 500 ? '' : ', editado à mão'}).`);
-    if (limitFiles <= 500) problem('O atualizador antigo recusa versões com mais de 500 arquivos. Use "!atualizar bot": a main atual cabe nesse limite.');
+    if (limitFiles <= 500) problem('O atualizador antigo recusa versões com mais de 500 arquivos, e a main pode passar disso. Siga o passo manual de docs/ATUALIZACAO-BRONXYS.md para instalar o atualizador novo (sem limite).');
   } else line('  Atualizador: versão intermediária.');
   const hasDiagnosis = /diagnostico/.test(readText(path.join(root, 'src/commands/update.js')));
   line(`  Comando !atualizar diagnostico: ${hasDiagnosis ? 'existe' : 'ainda não existe (atualizador antigo)'}.`);

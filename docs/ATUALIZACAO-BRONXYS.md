@@ -81,7 +81,7 @@ Se aparecer erro, envie `!atualizar diagnostico` e me mande o resultado.
 2. Depois que o bot reiniciar, a instalação já tem o **atualizador novo, sem teto de arquivos**. Envie `!atualizar status` e confira que o **commit instalado** é igual ao **commit em execução**; `!atualizar diagnostico` passa a existir.
 3. Dali em diante o `!atualizar bot` aceita qualquer quantidade de arquivos.
 
-**Enquanto houver instalação com atualizador antigo, a main precisa ficar com no máximo 500 arquivos gerenciados e 15 MiB** (o atualizador antigo consulta sempre a main). Um teste (`transição: a main continua dentro do limite do atualizador antigo`) falha se alguém passar disso. Quando todas as instalações tiverem rodado `!atualizar bot` uma vez a partir desta versão, apague esse teste: a trava deixa de ser necessária.
+**Limite de arquivos da main: 10.000** (trocado de 500 a pedido do dono, em 13/12/2026). O atualizador novo não tem teto de quantidade; uma instalação que ainda tenha o atualizador antigo (anterior a `43ee925`) recusa a main quando ela passar de 500 arquivos gerenciados e precisa do passo manual acima uma única vez. O limite de 15 MiB continua no teste `transição: a main continua dentro do limite de arquivos`.
 
 **O que foi testado, e o que não foi:**
 - O código real de três atualizadores antigos (commits `7462adf`, `ebe8d4b` e `ec37093`) foi executado contra a versão de transição: a consulta passa e cada arquivo é baixado e conferido pelo hash.

@@ -465,8 +465,9 @@ test('o registro de comandos carrega sem abrir o WhatsApp e tem os comandos esse
     assert.equal(typeof registry.get(command)?.handler, 'function', `comando essencial ausente: ${command}`);
 });
 
-// TRAVA DE TRANSIÇÃO. O atualizador atual não tem teto de quantidade de arquivos, mas as instalações que ainda têm o atualizador antigo
-// recusam qualquer versão com mais de 500 arquivos gerenciados ou mais de 15 MiB e falham na "consulta ao GitHub" (UPDATE_FAILED).
+// TRAVA DE TAMANHO. O atualizador atual (na main desde 09/12/2026) não tem teto de quantidade de arquivos. O teto de 500 do atualizador
+// antigo foi trocado por 10.000 a pedido do dono: instalações que ainda tenham o atualizador antigo precisam do passo manual de
+// docs/ATUALIZACAO-BRONXYS.md quando a main passar de 500 arquivos. O limite de 15 MiB continua.
 // Elas só aceitam a main assim: o atualizador antigo consulta sempre a main. Quando todas as instalações tiverem rodado `!atualizar bot`
 // uma vez a partir desta versão (o commit instalado aparece em `!atualizar status`), esta trava deixa de fazer sentido: apague estes testes.
 // Detalhes e o passo manual para instalações travadas: docs/ATUALIZACAO-BRONXYS.md.
@@ -483,12 +484,12 @@ function managedFootprint(root) {
   return { files: names.length, bytes, missing };
 }
 
-test('transição: a main continua dentro do limite do atualizador antigo (500 arquivos e 15 MiB)', () => {
-  const LEGACY_UPDATER_MAX_FILES = 500, LEGACY_UPDATER_MAX_BYTES = 15 * 1024 * 1024;
+test('transição: a main continua dentro do limite de arquivos (10.000) e do tamanho do atualizador antigo (15 MiB)', () => {
+  const LEGACY_UPDATER_MAX_FILES = 10_000, LEGACY_UPDATER_MAX_BYTES = 15 * 1024 * 1024;
   const { files, bytes, missing } = managedFootprint(path.join(__dirname, '..'));
   assert.deepEqual(missing, [], 'o manifest.json lista arquivos que não existem');
   assert.ok(files > 400, `a lista tem de existir (${files})`);
-  assert.ok(files <= LEGACY_UPDATER_MAX_FILES, `${files} arquivos gerenciados: acima de ${LEGACY_UPDATER_MAX_FILES}, o limite do atualizador antigo. As instalações antigas deixariam de conseguir atualizar. Junte arquivos de teste pequenos ou, se todas as instalações já têm o atualizador novo, apague este teste.`);
+  assert.ok(files <= LEGACY_UPDATER_MAX_FILES, `${files} arquivos gerenciados: acima de ${LEGACY_UPDATER_MAX_FILES}. Junte arquivos pequenos ou revise este limite.`);
   assert.ok(bytes <= LEGACY_UPDATER_MAX_BYTES, `${(bytes / 1048576).toFixed(1)} MiB gerenciados: acima do limite de 15 MiB do atualizador antigo.`);
   // O atualizador atual, ao contrário do antigo, não limita a quantidade.
   assert.equal(require('../src/updater/source').MAX_FILES, Infinity);

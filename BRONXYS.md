@@ -18,7 +18,7 @@ O painel é opcional e só liga com `PANEL_PORT` no `.env`. Defina também `PANE
 
 ## Atualização pelo WhatsApp: diagnóstico e commit instalado — 08/12/2026
 
-**`UPDATE_FAILED` na etapa "consulta ao GitHub"?** Os atualizadores anteriores ao commit `43ee925` recusam versões com mais de 500 arquivos. A main está dentro desse limite (500 arquivos gerenciados contando o `manifest.json`, exatamente no teto; um teste trava a main se passar disso), então `!atualizar bot` volta a funcionar nas instalações antigas e já traz o atualizador novo, sem teto de arquivos. Detalhes, o que foi testado e o plano B sem terminal: `docs/ATUALIZACAO-BRONXYS.md`.
+**`UPDATE_FAILED` na etapa "consulta ao GitHub"?** Os atualizadores anteriores ao commit `43ee925` recusam versões com mais de 500 arquivos. Desde 13/12/2026 a main pode passar de 500 arquivos (o limite do teste subiu para 10.000). O atualizador novo, na main desde 09/12/2026, não tem teto de arquivos; uma instalação que ainda tenha o antigo precisa do passo manual uma única vez. Detalhes, o que foi testado e o plano B sem terminal: `docs/ATUALIZACAO-BRONXYS.md`.
 
 **`UPDATE_FAILED` na etapa "testes críticos"?** A Bronxys instala por Git Clone (há um `.git` na pasta do bot) e um teste meu dependia do git dentro da pasta de preparo: reprovava só lá. Corrigido; basta `!atualizar bot` de novo. Se falhar, abra `updates/last-test-report.json` e me mande. `node scripts/diagnostico-instalacao.js` (campo EXTRA) mostra o diagnóstico completo no console, sem alterar nada. Detalhes: `docs/ATUALIZACAO-BRONXYS.md`.
 
@@ -39,6 +39,12 @@ Integração modular própria baseada no catálogo CASES.js fornecido pelo usuá
 O bot agora reconhece sozinho a chave `Lobo_Bot_v1` (identificação **bot 1**), embutida em `src/integrations/bronxys/key.js`. Não é mais preciso mandar `!apibronxys chave` depois de atualizar, reinstalar ou reconectar. Ordem de prioridade: `BRONXYS_API_KEY` no ambiente > `data/bronxys-api-key` salvo > chave embutida. O console mostra `🔑 Bronxys ✔ chave embutida (bot 1)` e o `!apibronxys status` informa a origem "chave embutida (bot 1)". Para trocar a chave, continue usando `!apibronxys chave NOVA_CHAVE` (vale o arquivo salvo) ou a variável de ambiente. `BRONXYS_DISABLE_EMBEDDED_KEY=1` desliga a chave embutida.
 
 **Atenção:** o repositório é público, então a chave embutida fica visível para qualquer pessoa. Se a cota começar a ser gasta por terceiros, gere uma nova chave no painel Bronxys e configure-a pelo ambiente ou pelo arquivo privado.
+
+## Chave sempre funcionando — 15/12/2026
+
+- Se a API recusar (401/403) a chave salva com `!apibronxys chave` ou a do ambiente, o bot passa **sozinho** para a chave embutida `Lobo_Bot_v1` (bot 1) e repete o pedido, sem o play parar. Salvar outra chave com `!apibronxys chave` volta a usá-la.
+- Falhas passageiras do servidor Bronxys (erro 5xx, rede oscilando) são tentadas de novo mais duas vezes (1,5 s e 4 s) antes de mostrar erro. Cota/limite (429) não é repetido, para não gastar requisições.
+- O cartão "CONEXÃO ESTABELECIDA" não é mais mandado no privado do dono a cada reconexão: aparece no console da hospedagem. `CONNECTION_NOTICE=whatsapp` no `.env` volta ao comportamento antigo.
 
 ## Configuração privada
 
