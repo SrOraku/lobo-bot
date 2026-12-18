@@ -68,7 +68,7 @@ const GROUPS = {
   adm: 'ativacoes ban unban mute unmute kick add promover rebaixar abrirgrupo fechargrupo antilink antifake anticontato antimarcacao antiinatividade limparinatividade marcartodos resetarlobos agendarmensagem autoreply removeautoreply',
   economia: 'gold enviargold rankgold daily loja comprar premiun',
   rp: 'level perfil ranking',
-  grupo: 'estatisticas',
+  grupo: 'estatisticas silenciar dessilenciar slowmode inativos convite anuncio apagar',
   pesquisa: 'spotify',
   midia: 'play ytmp3 ytmp4 tiktok ig',
   figurinhas: 'sticker stickeranim toimg',

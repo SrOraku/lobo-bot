@@ -91,7 +91,7 @@ function loadAllCommands() {
   // Mídia
   r({name:'play',                              description:'Baixar MP3; use play video para MP4',       category:'midia',  usage:'!play [audio|video] nome/url',                      example:'!play Shape of You',          handler:media.play});
   r({name:'ytmp3',    aliases:['playmp3','play_audio'],     description:'Baixar MP3',          category:'midia',  usage:'!ytmp3 [nome/url]',                     example:'!ytmp3 Bohemian Rhapsody',    handler:media.playMp3});
-  r({name:'ytmp4',    aliases:['playmp4','play_video'],     description:'Baixar MP4',          category:'midia',  usage:'!ytmp4 [nome/url]',                     example:'!ytmp4 tutorial Node.js',     handler:media.playMp4});
+  r({name:'ytmp4',    aliases:['playmp4','play_video','video'],     description:'Baixar MP4',          category:'midia',  usage:'!ytmp4 [nome/url]',                     example:'!ytmp4 tutorial Node.js',     handler:media.playMp4});
   r({name:'tiktok',   aliases:['tk'],          description:'Baixar TikTok',       category:'midia',  usage:'!tiktok [url]',                         example:'!tiktok https://vm.tiktok.com/...',handler:media.tiktok});
   r({name:'ig',       aliases:['instagram'],   description:'Baixar Instagram',    category:'midia',  usage:'!ig [url]',                             example:'!ig https://www.instagram.com/p/...', handler:media.instagram});
   r({name:'spotify',  aliases:['spot'],        description:'Buscar Spotify',      category:'midia',  usage:'!spotify [nome]',                       example:'!spotify Blinding Lights',    handler:media.spotify});
@@ -160,6 +160,7 @@ function loadAllCommands() {
   require('../lobo/office').registerOfficeCommands(r); // Lobo Office + Creative (seções 5 e 13): sem serviço externo
   require('../lobo/search').registerSearchCommands(r); // Lobo Search + Alert + Protect (seções 7, 12 e 8): fontes públicas, anti-repetição, análise de link
   require('../lobo/intelligence').registerIntelligenceCommands(r); // Lobo Intelligence (seção 6): memória voluntária, persona, base, tokens
+  require('../lobo/grupo').registerGrupoCommands(r); // Lobo Group: silêncio com prazo, modo lento, admins, membros, inativos, convite, anúncio, apagar, baixar
   require('../lobo/ux').registerUxCommands(r); // Lobo UX (seção 16): buscar comando, "você quis dizer", favoritos, histórico opcional
   require('../automation/rotinas').registerRoutineCommands(r);
   r({name:'setores',description:'Catálogo informativo dos setores e permissões',category:'info',menuShortcut:true,handler:require('../commands/sectors').sectors});

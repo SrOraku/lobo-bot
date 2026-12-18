@@ -457,7 +457,7 @@ function register(r, registry) {
   const old = name => registry.get(name);
   const def = (name, description, usage, handler, extra = {}) => r({ name, description, usage, example: usage, category: 'ia', handler: tag(handler, name), ...extra });
   def('pergunta', 'Perguntar à IA (API Bronxys) com modos, contexto opcional e limite diário', '!pergunta [modo:] texto', a.pergunta,
-    { aliases: old('pergunta')?.aliases || ['openai', 'gpt', 'chatgpt'], replace: !!old('pergunta'), cost: 5, rateLimit: { max: 3, window: 60000 } });
+    { aliases: [...new Set([...(old('pergunta')?.aliases || ['openai', 'gpt', 'chatgpt']), 'perguntar'])], replace: !!old('pergunta'), cost: 5, rateLimit: { max: 3, window: 60000 } });
   def('transcrever', 'Transcrever áudio ou vídeo (API); resumo ou tradução pela IA', '!transcrever [resumo|traduzir]', a.transcrever,
     { aliases: old('transcrever')?.aliases || [], replace: !!previous, cost: 5, rateLimit: { max: 3, window: 60000 } });
   def('resumir', 'Resumir um texto ou a mensagem respondida (IA)', '!resumir texto', a.resumir, { aliases: ['resumo'], cost: 5, rateLimit: { max: 3, window: 60000 } });

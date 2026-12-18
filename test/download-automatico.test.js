@@ -78,6 +78,8 @@ test('message pipeline applies protection before automatic downloads and keeps p
   '../isolation/context':{run:(jid,callback)=>callback()},
   // Cache de nomes vazio: o nome do grupo vem do banco ('Grupo de teste').
   '../utils/group-names':{groupNames:{nameOf:()=>null,lookup(){}}},
+  // Silêncio com prazo e modo lento: grupo sem regra não apaga nada nem muda a ordem dos passos.
+  '../lobo/grupo':{enforce:async()=>false},
  };
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/handlers/message.js'),'utf8'),{module,require:name=>{if(!replacements[name])throw Error(name);return replacements[name];}});
  const msg={key:{remoteJid:'123@g.us',participant:'1@s.whatsapp.net',id:'msg'},message:{conversation:links[0][0]}};
@@ -608,6 +610,8 @@ function fixture(prefix = '$$') {
     // Lobo Vivo desligado: não responde e não muda a ordem dos passos acima.
     '../persona/lobo-vivo': { loboVivo: () => ({ handle: async () => false, celebration: () => null }) },
     '../moderation/gestao': { gestao: () => ({ observe: async () => null }) },
+    // Silêncio com prazo e modo lento (Lobo Group): grupo sem regra não apaga nada e não muda a ordem dos passos.
+    '../lobo/grupo': { enforce: async () => false },
   };
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/handlers/message.js'), 'utf8'), {
