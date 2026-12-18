@@ -144,6 +144,10 @@ for (const [id, name, description] of [
   ['colecoes', 'Coleções de cartas', 'Cartas de 10 raridades, álbuns, trocas e medalhas conquistadas jogando.'],
   ['eventosalcateia', 'Eventos da alcateia', 'Desafios do dia, temporadas, hall da fama e calendário de eventos.'],
 ]) add(id, name, 'sistemas', async () => false, { default: true, bulkSafe: true, description });
+add('lobomoderacao', 'Lobo Moderação', 'sistemas', async () => false, {
+  default: true, bulkSafe: false, aliases: ['moderacaoextra', 'silenciogrupo'], menu: 'grupo',
+  description: 'Silêncio com prazo e modo lento (o bot apaga as mensagens enquanto a regra vale), além de !admins, !membros, !inativos, !convite, !anuncio e !apagar.',
+});
 add('lobocomunidade', 'Lobo Comunidade', 'sistemas', async () => false, {
   default: true, bulkSafe: true, aliases: ['comunidadegrupo', 'chamadosgrupo'], menu: 'comunidade',
   description: 'Chamados, denúncias para admins, FAQ, biblioteca de documentos e diretório voluntário do grupo (!chamado, !faq, !biblioteca).',

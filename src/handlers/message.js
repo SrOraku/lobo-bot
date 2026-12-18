@@ -71,6 +71,8 @@ async function processMessage(sock, msg) {
     bus.emit(EVENTS.MESSAGE_RECEIVED, { sender, jid, isGroup, body });
 
     if (isGroup) {
+      // Silêncio com prazo e modo lento (Lobo Group): só atuam em grupos que têm a regra; admins e donos ficam de fora.
+      if (await require('../lobo/grupo').enforce(sock, msg, { jid })) return;
       const blocked = await handleProtection(sock, msg, { jid, sender, body, isGroup });
       if (blocked) return;
       if (groupSwitch) return await dispatch(user);

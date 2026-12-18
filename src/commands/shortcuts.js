@@ -28,6 +28,7 @@ const SHORT = Object.freeze({
   mj:'jogos', ma:'alcateia', mm:'midia', mad:'adm', mdo:'dono', mut:'util',
   mf:'figurinhas', mp:'pesquisa', mia:'ia', mdiv:'diversao', mg:'grupo',
   mi:'info', mfer:'ferramentas', mrp:'rp', mec:'economia',
+  limparinativos:'limparinatividade', // nome usado por outros bots; fica só como atalho para o menu !menu adm não crescer
 });
 const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const ACTIONS = Object.freeze({
