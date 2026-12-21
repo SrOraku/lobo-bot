@@ -115,6 +115,8 @@ Perfis, Gold, WOK Coin, níveis, rankings, lobos, RP, clãs, famílias e cooldow
 
 Somente o dono configurado pode usar `!atualizar status`, `!atualizar bot` e `!atualizar baileys` (respeitando o prefixo configurado). O primeiro mostra versões; o segundo busca este repositório em `main`; o terceiro verifica a versão mais recente publicada pelo projeto oficial WhiskeySockets/Baileys. A versão atual é `7.0.0-rc14`.
 
+`!atualizar espaco` mostra o que ocupa a pasta do bot. `!atualizar limpar` mostra o que dá para apagar com segurança (backups antigos além dos 2 mais novos, logs velhos, cache do npm, sobras do bot e arquivos de bibliotecas que o servidor nunca usa) e `!atualizar limpar confirmar` apaga. Sessão, banco, carteira, `.env`, plugins e mídias nunca entram.
+
 A atualização prepara e verifica os arquivos antes de substituir o código, mantém backup em `updates/` e preserva `.env`, sessões e dados dos jogos. Funciona também em instalações por ZIP. Após concluir, **reinicie pelo painel** para carregar a atualização. O Node é atualizado pelo painel do servidor, com mínimo **22.12**. Para receber estes comandos pela primeira vez, instale esta versão via GitHub ou ZIP.
 
 ## 👑 Dono do bot e criador
