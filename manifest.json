@@ -490,7 +490,7 @@
     "test/terminal.test.js": "cf1d5f421938760a4adde88ad8bbd01f0ba65c501c3ea9bd153d3f0e38519fc8",
     "test/test-runner-stdout.test.js": "793de963d02b5aa3437f0ff5e7fb9e87d610629075fe474b0804621104e9906f",
     "test/update-diagnostics.test.js": "af3ad04c7216fd08c1d4c542efc728b81f1fbdeb2e2a06db514b4cb521aa3dde",
-    "test/update-service.test.js": "2e8f5b2bf21d57f9938bf52a38f5cde412e9b9b64695e00473b6cfbde2b1d966",
+    "test/update-service.test.js": "dc139c319fd9537a5a4761bcd0a3c6e8d7549ee0f33263040f7bfa59ad719803",
     "test/update-source-command.test.js": "c01f46bcf669e84bb9b51411aafdeadb2351f11d2e6e52a2fc415f2b48213ab0",
     "test/web-admin.test.js": "f85481e09d33d2ce6be4b3b5b57c75df02aa83a56aa102e580234dc3d368e872",
     "test/web-alcateias.test.js": "9a5cb393a0a2f795df59e810b2c271086a44295884edba3692fc12a2af5b3ba1",

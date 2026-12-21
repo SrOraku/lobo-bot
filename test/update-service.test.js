@@ -6,6 +6,10 @@ const fsSync = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { UpdateService } = require('../src/updater/service');
+// O !atualizarbot roda estes testes no servidor do dono, que pode ter pouco disco livre. Eles conferem a atualização, não o
+// disco da máquina: por padrão o serviço vê espaço de sobra. A guarda real continua valendo fora dos testes, e os testes
+// da guarda de espaço injetam o valor que querem (options.service ou service.freeSpace).
+const ROOMY = Object.freeze({ freeSpace: () => 5000 * 1024 * 1024 });
 
 async function fixture(t, options = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'lobo-update-'));
@@ -49,7 +53,7 @@ async function fixture(t, options = {}) {
   };
   const source = { sha: 'a'.repeat(40), files, async download(file) { return Buffer.from(contents[file.path]); } };
   const snapshot = async () => { if (options.beforeSnapshot) await options.beforeSnapshot(); return source; };
-  const service = new UpdateService({ root, run, snapshot, nodeVersion: options.node || '22.23.3', logger: { error(...args) { logs.push(args); } }, ...(options.service || {}) });
+  const service = new UpdateService({ ...ROOMY, root, run, snapshot, nodeVersion: options.node || '22.23.3', logger: { error(...args) { logs.push(args); } }, ...(options.service || {}) });
   return { root, service, run, snapshot, calls, logs, source, pkg, put, setChecker(fn) { checker = fn; },
     async read(name) { return fs.readFile(path.join(root, name), 'utf8'); },
     async preserved() { for (const [name, data] of Object.entries(protectedFiles)) assert.equal(await fs.readFile(path.join(root, name), 'utf8'), data, name); assert.equal(await fs.readFile(path.join(root, 'plugins/custom.js'), 'utf8'), 'custom plugin'); } };
@@ -113,7 +117,7 @@ test('filesystem lock and in-process guard reject concurrent updates across two 
   const f = await fixture(t, { beforeSnapshot: async () => { started(); await gate; } });
   const pending = f.service.update('bot'); await ready;
   await assert.rejects(f.service.update('baileys'), { code: 'BUSY' });
-  const other = new UpdateService({ root: f.root, run: f.run, snapshot: f.snapshot, nodeVersion: '22.23.3' });
+  const other = new UpdateService({ ...ROOMY, root: f.root, run: f.run, snapshot: f.snapshot, nodeVersion: '22.23.3' });
   await assert.rejects(other.update('bot'), { code: 'BUSY' }); release(); await pending; await f.preserved();
 });
 
@@ -211,7 +215,7 @@ async function failingTests(t, { report, error }) {
     }
     return f.run(command, args, settings);
   };
-  const service = new UpdateService({ root: f.root, run, snapshot: f.snapshot, nodeVersion: '22.23.3', logger: { error: (...args) => logs.push(args), info() {}, warn() {} } });
+  const service = new UpdateService({ ...ROOMY, root: f.root, run, snapshot: f.snapshot, nodeVersion: '22.23.3', logger: { error: (...args) => logs.push(args), info() {}, warn() {} } });
   return { ...f, service, logs };
 }
 const readJson = async (f, name) => JSON.parse(await f.read(name));
@@ -349,6 +353,11 @@ test('falha sem código na consulta ao GitHub: WhatsApp, relatório e diagnósti
 
 // ── seção 17: espaço em disco (a atualização falha cedo e com o motivo, sem apagar nada que não seja do próprio bot) ──
 const MB = 1024 * 1024;
+test('os testes de atualização não dependem do disco livre do servidor; a atualização de verdade usa o disco real', async t => {
+  const f = await fixture(t);
+  assert.ok(f.service.freeSpace(f.root) >= 192 * MB, 'no teste o serviço vê espaço de sobra, mesmo numa hospedagem quase cheia');
+  assert.equal(new UpdateService({ root: f.root }).freeSpace, require('../src/utils/safe-os').freeSpace, 'fora dos testes a guarda mede o disco real');
+});
 
 test('pouco espaço livre: para antes de baixar, com DISK_SPACE_LOW, sem alterar nem apagar nada do servidor', async t => {
   const f = await fixture(t, { service: { freeSpace: () => 50 * MB } });
