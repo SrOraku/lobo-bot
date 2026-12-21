@@ -65,7 +65,8 @@ const assert = require('node:assert/strict');
 const { EXCEPTIONS, evaluate, main } = require('../scripts/check-audit');
 
 const NESTED = 'node_modules/@imgly/background-removal-node/node_modules/zod';
-const installed = node => ({ [NESTED]: '3.25.76', 'node_modules/zod': '4.6.7' }[node]);
+const PARSE5 = 'node_modules/parse5';
+const installed = node => ({ [NESTED]: '3.25.76', 'node_modules/zod': '4.6.7', [PARSE5]: '7.3.0' }[node]);
 const advisory = (id, severity = 'high', title = 'Aviso de teste') => ({ source: 1, name: 'x', title, url: 'https://github.com/advisories/' + id, severity, range: '*' });
 
 // Relatório como o npm devolve hoje: o aviso no zod aninhado e a entrada transitiva da biblioteca.
@@ -77,27 +78,108 @@ function report(extra = {}, zod = {}) {
   }, metadata: { vulnerabilities: { high: 2 } } };
 }
 
-test('a única exceção é o zod 3 aninhado da biblioteca do !sfundo, com motivo e condição de remoção', () => {
-  assert.equal(EXCEPTIONS.length, 1, 'novas exceções precisam ser decididas e testadas uma a uma');
-  const [exception] = EXCEPTIONS;
+// Entradas do parse5 como o npm devolve hoje: o aviso no parse5 e as transitivas até o cheerio do yt-search.
+function parse5Entries(entry = {}) {
+  const transitive = name => ({ name, severity: 'high', via: ['parse5'], nodes: ['node_modules/' + name] });
+  return {
+    parse5: { name: 'parse5', severity: 'high', via: [advisory('GHSA-wp8c-jm64-5g84')], nodes: [PARSE5], ...entry },
+    'parse5-htmlparser2-tree-adapter': transitive('parse5-htmlparser2-tree-adapter'),
+    'parse5-parser-stream': transitive('parse5-parser-stream'),
+    cheerio: { name: 'cheerio', severity: 'high', via: ['parse5', 'parse5-htmlparser2-tree-adapter', 'parse5-parser-stream'], nodes: ['node_modules/cheerio'] },
+  };
+}
+
+test('as únicas exceções são o zod 3 do !sfundo e o parse5 7 do yt-search, com motivo e condição de remoção', () => {
+  assert.equal(EXCEPTIONS.length, 2, 'novas exceções precisam ser decididas e testadas uma a uma');
+  const [exception, parse5] = EXCEPTIONS;
   assert.equal(exception.advisory, 'GHSA-mrhx-c7xc-m3w5'); assert.equal(exception.package, 'zod');
   assert.equal(exception.version, '3.25.76'); assert.equal(exception.node, NESTED);
-  assert.ok(exception.reason.length > 40); assert.ok(exception.remove.length > 10);
-  assert.ok(Object.isFrozen(EXCEPTIONS) && Object.isFrozen(exception));
-  // A exceção descreve exatamente o que o lockfile instala.
+  assert.equal(parse5.advisory, 'GHSA-wp8c-jm64-5g84'); assert.equal(parse5.package, 'parse5');
+  assert.equal(parse5.version, '7.3.0'); assert.equal(parse5.node, 'node_modules/parse5');
+  for (const item of EXCEPTIONS) { assert.ok(item.reason.length > 40); assert.ok(item.remove.length > 10); assert.ok(Object.isFrozen(item)); }
+  assert.ok(Object.isFrozen(EXCEPTIONS));
+  // Cada exceção descreve exatamente o que o lockfile instala: atualizou a versão, a exceção tem de ser revista.
   const lock = require('../package-lock.json');
   assert.equal(lock.packages[NESTED].version, exception.version);
   assert.match(lock.packages['node_modules/zod'].version, /^4\./);
+  assert.equal(lock.packages['node_modules/parse5'].version, parse5.version);
+  assert.equal(Object.keys(lock.packages).filter(name => /(?:^|\/)node_modules\/parse5$/.test(name)).length, 1, 'um único parse5 instalado');
+});
+
+// GHSA-wp8c-jm64-5g84: o parse5 7 lança RangeError com dois "low surrogates" soltos seguidos (U+DC00 U+DC00). A exceção acima
+// só vale enquanto isso não puder chegar a ele: o único caminho é o yt-search, que entrega ao cheerio as páginas baixadas pelo dasu.
+test('parse5: o bot não usa cheerio/parse5 direto e o yt-search só entrega texto decodificado da rede, sem surrogate solto', async t => {
+  const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
+  const root = path.join(__dirname, '..');
+  const direct = [];
+  const uses = /(?:require\(|import\(|from\s*)\s*['"](?:cheerio|parse5|htmlparser2|parse5-[\w-]+)(?:\/[^'"]*)?['"]/;
+  const isCode = name => /\.(?:c|m)?js$/.test(name);
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (isCode(entry.name) && uses.test(fs.readFileSync(file, 'utf8'))) direct.push(path.relative(root, file));
+    }
+  };
+  // Só o código do próprio bot (plugins/ guarda os plugins pessoais do dono, que não são deste repositório).
+  for (const dir of ['src', 'addons', 'scripts']) walk(path.join(root, dir));
+  for (const entry of fs.readdirSync(root, { withFileTypes: true }))
+    if (entry.isFile() && isCode(entry.name) && uses.test(fs.readFileSync(path.join(root, entry.name), 'utf8'))) direct.push(entry.name);
+  assert.deepEqual(direct, [], 'código do bot passando texto direto ao cheerio/parse5 invalida a exceção');
+
+  const ytSearch = path.dirname(require.resolve('yt-search'));
+  const cheerio = require(require.resolve('cheerio', { paths: [ytSearch] }));
+  const dasu = require(require.resolve('dasu', { paths: [ytSearch] }));
+  // Controle: com o parse5 instalado, o par do aviso derruba mesmo o cheerio. É isso que não pode chegar até ele.
+  assert.throws(() => cheerio.load('<p>a\udc00\udc00b</p>'), RangeError);
+  assert.equal('a\udc00\udc00b'.isWellFormed(), false); assert.equal('a\ud83d\ude00b'.isWellFormed(), true);
+  // Bytes que, num decodificador que aceitasse surrogates codificados, virariam U+DC00 U+DC00.
+  const hostile = Buffer.concat([Buffer.from('<html><body><p>a'), Buffer.from([0xed, 0xb0, 0x80, 0xed, 0xb0, 0x80]), Buffer.from('b</p></body></html>')]);
+  const server = http.createServer((req, res) => {
+    const type = { '/utf8': 'text/html; charset=utf-8', '/ascii': 'text/plain; charset=us-ascii', '/binary': 'application/octet-stream' }[req.url];
+    res.writeHead(200, { 'content-type': type });
+    res.write(hostile.subarray(0, 18)); res.end(hostile.subarray(18)); // o par chega partido entre dois pedaços
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const { port } = server.address();
+  for (const mode of ['utf8', 'ascii', 'binary']) {
+    const body = await new Promise((resolve, reject) => dasu.req({ method: 'GET', protocol: 'http:', hostname: '127.0.0.1', port, path: '/' + mode }, (error, res, text) => error ? reject(error) : resolve(text)));
+    assert.equal(typeof body, 'string', mode);
+    assert.ok(body.includes('<p>a') && body.includes('b</p>'), `${mode}: a página chegou inteira`);
+    assert.equal(body.isWellFormed(), true, `${mode}: o texto entregue ao cheerio não tem surrogate solto`);
+    assert.doesNotThrow(() => cheerio.load(body), mode);
+  }
 });
 
 test('o aviso aceito passa, fica visível e não libera mais nada', () => {
   const result = evaluate(report(), { installed });
-  assert.deepEqual(result.blocking, []); assert.deepEqual(result.unused, []);
+  assert.deepEqual(result.blocking, []); assert.deepEqual(result.unused.map(item => item.package), ['parse5']);
   assert.equal(result.accepted.length, 1);
   assert.equal(result.accepted[0].advisory, 'GHSA-mrhx-c7xc-m3w5'); assert.deepEqual(result.accepted[0].nodes, [NESTED]);
   assert.ok(result.accepted[0].reason);
-  // Sem relatório de vulnerabilidade, a exceção aparece como sem uso.
+  // Com os dois avisos do relatório de hoje, as duas exceções são usadas e nada mais passa.
+  const both = evaluate(report(parse5Entries()), { installed });
+  assert.deepEqual(both.blocking, []); assert.deepEqual(both.unused, []);
+  assert.deepEqual(both.accepted.map(item => item.package).sort(), ['parse5', 'zod']);
+  // Sem relatório de vulnerabilidade, as exceções aparecem como sem uso.
   assert.deepEqual(evaluate({ vulnerabilities: {} }, { installed }).unused, [...EXCEPTIONS]);
+});
+
+test('parse5: só o 7.3.0 em node_modules/parse5 passa; outro caminho, versão ou aviso reprova', () => {
+  const blocked = (data, options = { installed }) => evaluate(report(data), options).blocking.map(item => item.package);
+  assert.deepEqual(blocked(parse5Entries()), []);
+  // Outro parse5 instalado em outro lugar (ex.: trazido por outra biblioteca) não é coberto.
+  assert.deepEqual(blocked(parse5Entries({ nodes: ['node_modules/cheerio/node_modules/parse5'] })), ['parse5']);
+  assert.deepEqual(blocked(parse5Entries({ nodes: [PARSE5, 'node_modules/jsdom/node_modules/parse5'] })), ['parse5']);
+  assert.deepEqual(blocked(parse5Entries({ nodes: [] })), ['parse5']);
+  // Mesmo caminho com outra versão.
+  assert.deepEqual(blocked(parse5Entries(), { installed: node => node === PARSE5 ? '7.2.1' : installed(node) }), ['parse5']);
+  // Aviso novo no mesmo parse5 continua reprovando, e o aceito não vale para outro pacote.
+  assert.deepEqual(blocked(parse5Entries({ via: [advisory('GHSA-wp8c-jm64-5g84'), advisory('GHSA-dddd-eeee-ffff', 'critical')] })), ['parse5']);
+  const other = blocked({ ...parse5Entries(), htmlparser2: { name: 'htmlparser2', severity: 'high', via: [advisory('GHSA-wp8c-jm64-5g84')], nodes: [PARSE5] } });
+  assert.deepEqual(other, ['htmlparser2']);
 });
 
 test('o mesmo aviso em outro caminho, versão ou pacote continua reprovando', () => {
