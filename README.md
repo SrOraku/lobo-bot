@@ -67,6 +67,10 @@ Nada foi apagado ou reiniciado: saldos, itens, inventários e lobos continuam ig
 
 58 comandos novos (menus `!pessoal`, `!comunidade`, `!negocios`, `!escritorio`; busca com `!buscar`): bloco de notas, afazeres, hábitos, estudo e finanças pessoais (só no privado), chamados, denúncias, FAQ, biblioteca e rede entre grupos, catálogo, pedidos e fila (sem pagamento automático), PDF, ZIP seguro, QR, código de barras, docx/xlsx, consultas públicas (Wikipédia, CNPJ, feriados, DDD), análise de link, memória voluntária e persona da IA, e uma aba **Ecossistema** no painel web. Nada existente foi alterado; saldos, jogos e a identidade visual seguem iguais. Limites, privacidade, validação e o que **não** foi feito (OCR, Google, webhooks): `docs/ECOSSISTEMA-UNIVERSAL.md`.
 
+## Acesso pago (Painel Lobo Bot) 🔑
+
+Opcional e desligado por padrão. As chaves `LOBO1` são geradas no Painel Lobo Bot (app Muse). A pessoa resgata com `!resgatar SUA-CHAVE` e consulta com `!meuacesso`. O dono administra no privado com `!acessos` (`lista`, `gerar`, `testar`, `liberar`, `bloquear`, `desbloquear`, `remover`). A única ligação com o painel é o mesmo segredo `LOBO_ACCESS_SECRET` no `.env`. Sem ele, nada muda no bot. O painel web do bot (`!painel`) continua igual. Onde colar o segredo, como testar a ligação e os limites: [docs/ACESSO-PAGO.md](docs/ACESSO-PAGO.md).
+
 ## Inicialização com atualização
 
 No painel Bronxys, você pode usar **`bash atualizar.sh`** como comando de inicialização, na raiz que contém package.json. Ele verifica a versão oficial, usa staging/validação/backup do atualizador existente e inicia o supervisor com a sessão e os dados atuais. Se já estiver atualizado, inicia diretamente; se a rede falhar antes da aplicação, inicia a versão local preservada. Travas de processos comprovadamente encerrados são recuperadas automaticamente. Se houver aplicação interrompida, o backup é validado e restaurado antes de iniciar. Uma atualização ativa, trava inválida ou falha de restauração continua impedindo iniciar por segurança. `npm start` continua disponível para iniciar sem a verificação remota.
