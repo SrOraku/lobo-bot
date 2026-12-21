@@ -134,8 +134,15 @@ function createConsoleStyle({ color = false, width = WIDTH } = {}) {
     return paint(origin === 'ilegivel' ? '✖ ilegível (permissão)' : '✖ não configurada', 'yellow');
   }
 
+  // Acesso pago (Painel Lobo Bot): ligado ou não e por quê; nunca o valor do segredo.
+  function accessText({ enabled, valid, present } = {}) {
+    if (enabled && valid) return paint('✔ ligado', 'green');
+    if (enabled) return paint('⚠ ligado sem segredo', 'yellow');
+    return paint(present && !valid ? '⚠ segredo curto: desligado' : '○ desligado', present && !valid ? 'yellow' : 'dim');
+  }
+
   // Cabeçalho mostrado uma vez, quando o bot fica no ar.
-  function banner({ name, account, groups, commands, prefix, startedAt, bronxys } = {}) {
+  function banner({ name, account, groups, commands, prefix, startedAt, bronxys, access } = {}) {
     // Nome próprio só quando a instalação definiu um; o padrão usa símbolos que o painel não desenha.
     const title = clean(name) ? fit(clean(name), width - 18) : 'LOBO-BOT'; // 7 colunas antes, 11 depois
     const rule = char => paint(char.repeat(width - 6), 'magenta');
@@ -150,6 +157,7 @@ function createConsoleStyle({ color = false, width = WIDTH } = {}) {
       row('👥', 'Grupos', count(groups)),
       row('🧩', 'Comandos', `${count(commands)}  ${paint('•', 'magenta')}  prefixo ${paint(clean(prefix, '!').slice(0, 8), 'bold', 'cyan')}`),
       ...(bronxys ? [row('🔑', 'Bronxys', bronxysText(bronxys))] : []),
+      ...(access ? [row('🔒', 'Acesso', accessText(access))] : []),
       row('🕒', 'Início', `${started.date} ${started.time}`),
       rule('─'),
     ].join('\n');
