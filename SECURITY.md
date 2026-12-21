@@ -43,17 +43,28 @@ O atualizador ainda usa `main`, validando o snapshot e preparando backup antes d
 
 A CI executa testes, sintaxe e diagnóstico em Node 22/24. Verificação de sintaxe não substitui ESLint ou uma auditoria de segurança. A configuração Compose foi validada com o exemplo de ambiente. O build da imagem e a conexão real do WhatsApp não foram executados nesta revisão.
 
-## Auditoria das dependências e exceção aceita
+## Auditoria das dependências e exceções aceitas
 
 `npm run security` (executado em toda CI) roda `scripts/check-audit.js`, com o mesmo critério de `npm audit --omit=dev --audit-level=high`: qualquer vulnerabilidade **alta ou crítica** nas dependências de produção reprova. A diferença é que as exceções aceitas ficam no próprio script, documentadas, e são **mostradas em toda execução** — no GitHub Actions também como anotação de aviso —, em vez de silenciadas.
 
-Hoje existe uma única exceção:
+Hoje existem duas exceções:
 
 | Aviso | Pacote | Onde | Versão |
 | --- | --- | --- | --- |
 | [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) (alta) | `zod` | `node_modules/@imgly/background-removal-node/node_modules/zod` | `3.25.76` |
+| [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84) (alta) | `parse5` | `node_modules/parse5` | `7.3.0` |
+
+### zod (biblioteca do `!sfundo`)
 
 - **Por que existe:** a biblioteca do `!sfundo` só funciona com o zod 3 (usa `z.function().args()`), e não há zod 3 corrigido para esse aviso. Com o zod 4 a biblioteca nem carrega.
 - **Por que o risco é aceito:** nessa biblioteca o zod valida apenas a configuração fixa que o próprio bot passa ao iniciar o recorte, nunca dados enviados por usuários; o esgotamento de memória descrito no aviso depende de validar coleções grandes controladas por um atacante. O restante do projeto continua no zod 4 corrigido.
 - **Limites da exceção:** vale só para esse aviso, nesse pacote, nesse caminho e nessa versão. O mesmo aviso em outro lugar (por exemplo, no zod do topo do projeto), outra versão instalada ou qualquer aviso novo no mesmo pacote reprova normalmente. `test/seguranca.test.js` (bloco de security-audit) cobre esses casos e falha se alguém acrescentar outra exceção sem revisar o teste.
 - **Quando remover:** assim que `@imgly/background-removal-node` aceitar o zod 4. O script avisa quando a exceção deixa de ser usada.
+
+### parse5 (busca do YouTube)
+
+- **Por que existe:** o `yt-search`, usado na busca do YouTube dos comandos de música e vídeo, depende do `cheerio`, que depende do `parse5` 7. O aviso passou a aparecer no `npm audit` em dezembro de 2026, sem nenhuma mudança nas dependências do bot (a `main` reprovou do mesmo jeito). Só o `parse5` 8.1.1 é corrigido: não existe `parse5` 7 corrigido, o `cheerio` mais novo (1.2.0) exige o `parse5` 7 e o `yt-search` mais novo (2.13.1) usa o `cheerio`. O `npm audit fix` sem `--force` não propõe nenhuma mudança.
+- **Por que o risco é aceito:** o defeito é o `parse5` lançar um erro quando o texto traz dois "low surrogates" soltos seguidos (por exemplo U+DC00 U+DC00). No bot, o `parse5` só recebe as páginas do YouTube que o cliente HTTP do `yt-search` (`dasu`) baixa e transforma em texto com os decodificadores `utf8`, `ascii` ou `binary` do Node. Nenhum deles gera surrogate solto (no `utf8`, bytes inválidos viram U+FFFD). Nenhum código do bot chama `cheerio` ou `parse5` direto.
+- **Limites da exceção:** vale só para esse aviso, nesse pacote, nesse caminho e nessa versão. Outro `parse5` instalado em outro lugar, outra versão ou um aviso novo reprova normalmente. `test/seguranca.test.js` cobre esses casos. O mesmo arquivo também testa que nenhum código do bot importa `cheerio`/`parse5`, e que uma página com bytes "hostis", partida em dois pedaços, chega ao `cheerio` sem surrogate solto nos três modos do `dasu`. Como controle, confere que o par do aviso derruba mesmo o `parse5` instalado.
+- **Por que não trocar a dependência agora:** mudar o `package-lock.json` faria a próxima atualização pelo WhatsApp reinstalar todas as dependências (`npm ci`), que pede muito mais espaço livre (cerca de 768 MiB). É justamente o que falta no servidor hoje. Forçar o `parse5` 8 com `overrides` também mudaria o lockfile, e essa combinação não foi testada com o `cheerio` 1.2.0.
+- **Quando remover:** quando o `cheerio` aceitar o `parse5` 8.1.1 ou mais novo, ou quando a busca do YouTube deixar de usar o `cheerio`. O script avisa quando a exceção deixa de ser usada.

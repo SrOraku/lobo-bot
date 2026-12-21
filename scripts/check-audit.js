@@ -25,6 +25,18 @@ const EXCEPTIONS = Object.freeze([
       'então o esgotamento de memória descrito no aviso não é alcançável. O restante do projeto usa o zod 4 corrigido.',
     remove: 'Remover quando @imgly/background-removal-node aceitar o zod 4.',
   }),
+  Object.freeze({
+    advisory: 'GHSA-wp8c-jm64-5g84',
+    package: 'parse5',
+    version: '7.3.0',
+    node: 'node_modules/parse5',
+    reason: 'O aviso derruba o parse5 quando o texto traz dois "low surrogates" soltos seguidos. Aqui o parse5 só entra pelo ' +
+      'yt-search (busca do YouTube), via cheerio, e só recebe páginas baixadas da rede, que o cliente HTTP do yt-search (dasu) ' +
+      'decodifica como utf8, ascii ou binary. Nenhum desses decodificadores produz surrogate solto (no utf8, bytes inválidos ' +
+      'viram U+FFFD), então o erro não é alcançável. Nenhum código do bot chama cheerio ou parse5 direto. Os dois pontos são ' +
+      'testados em test/seguranca.test.js. Não existe parse5 7 corrigido e o cheerio mais novo (1.2.0) exige o parse5 7.',
+    remove: 'Remover quando o cheerio aceitar o parse5 8.1.1 ou mais novo, ou quando o yt-search deixar de usar o cheerio.',
+  }),
 ]);
 
 function lockedVersions(root = path.resolve(__dirname, '..')) {

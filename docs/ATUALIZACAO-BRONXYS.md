@@ -103,6 +103,30 @@ Ou use o ZIP, como na seção "recuperação segura" acima: ele troca os arquivo
 - Erro sem código conhecido mostra `Detalhe: …` na mensagem do `!atualizar bot`, em `!atualizar diagnostico` e na tela Administração do painel. O detalhe é a primeira linha da mensagem do erro, filtrada (sem caminhos do servidor nem segredos, até 200 caracteres); nunca vem de stderr/stdout nem dos testes críticos.
 - Isso só vale depois que o servidor estiver com o atualizador novo.
 
+## Falhou com "Falta espaço em disco … há 97 MB livres e preciso de cerca de 192 MB"
+
+**Sintoma:** `!atualizar bot` respondeu "ATUALIZAÇÃO NÃO CONCLUÍDA — Etapa: testes críticos. Código: TESTS_FAILED", com o primeiro erro em `test/update-service.test.js:58` dizendo "Falta espaço em disco … há 97 MB livres e preciso de cerca de 192 MB". Nada foi aplicado.
+
+**Causa:** quem reprovou foi um **teste**, não a checagem do atualizador. Os testes do atualizador montam uma instalação de mentira na pasta temporária do sistema, e esse teste media o espaço livre de verdade dela. No Pterodactyl a pasta temporária costuma ser uma área pequena, na memória (100 MB por padrão): 97 MB livres, abaixo dos 192 MB que a checagem pedia. A checagem do próprio atualizador, na pasta do bot, tinha passado; se não tivesse, o erro seria `DISK_SPACE_LOW` antes de baixar. Dentro do contêiner o sistema informa o espaço livre do disco da máquina, não o do seu plano: o limite do plano só aparece no painel.
+
+**Correção:**
+- PR #60: os testes do atualizador não dependem mais do espaço livre do servidor.
+- Depois: atualizador mais leve e limpeza automática (veja "Infraestrutura" em `docs/ECOSSISTEMA-UNIVERSAL.md`). Ele pede 96 MiB para começar e 48 MiB no temporário, o backup guarda só os arquivos que mudam, ficam os 2 backups mais novos, os logs têm prazo e teto, o npm do atualizador usa um cache próprio que não fica, e há `!atualizar espaco` e `!atualizar limpar`.
+
+**Como atualizar pelo celular:**
+1. Envie `!atualizar bot` no privado. O atualizador instalado roda os testes **da versão nova**, que já vêm corrigidos. Nesta primeira vez ainda vale a checagem dele (192 MiB livres na pasta do bot), que passou na última tentativa.
+2. Quando o bot voltar, envie `!atualizar espaco` para ver o que ocupa a pasta.
+3. Envie `!atualizar limpar` para ver a prévia (não apaga nada) e, se concordar, `!atualizar limpar confirmar`. Três minutos depois de a versão nova ficar estável, os backups além dos 2 mais novos e as `node_modules` antigas guardadas neles já saem sozinhos.
+
+**Se essa primeira atualização parar em `DISK_SPACE_LOW` (antes de baixar):** o atualizador antigo ainda não tem o `!atualizar limpar`. Pelo gerenciador de arquivos do painel, sem nenhuma atualização em andamento, dá para apagar sem risco para sessão, banco, carteira, `.env` e plugins:
+- a pasta `.npm` (cache do npm; o npm baixa de novo o que precisar);
+- dentro de `updates/`, as pastas `stage-…` (sobras de tentativas) e as `backup-…` antigas. Fique com a mais recente (o número logo depois de `backup-` é a hora em que foi criada: a última da lista em ordem alfabética é a mais nova) e com a que aparece no campo `"backup"` de `updates/state.json`. Se existir `updates/pending-release.json` ou `updates/apply-journal.json`, não apague backup nenhum;
+- em `logs/`, os `lobo-AAAA-MM-DD.log` de dias antigos e os arquivos terminados em `.log.1`.
+
+Não apague `sessions/`, `auth/`, `data/`, `storage/`, `plugins/`, `.env`, `node_modules/` nem os arquivos `updates/state.json`, `pending-release.json` e `apply-journal.json`. A pasta `.git` não é usada pelo bot, mas o "Git Pull" do painel depende dela: apagar é decisão sua.
+
+**O que foi e o que não foi testado:** a suíte inteira passou aqui com o espaço livre simulado em 97 MB e também com uma pasta temporária real de 100 MB com 97 MB livres. A limpeza das bibliotecas foi feita de verdade numa instalação Linux x64 com Node 22 (117 MB liberados); depois dela, a verificação de inicialização, a remoção de fundo do `!sfundo` (modelos small e medium) e a suíte inteira passaram. Um `npm ci` deste projeto com o cache vazio deixou 226 MB no cache do npm. **Nada disso foi executado na Bronxys real**: quanto será liberado aí, só o `!atualizar espaco` vai mostrar.
+
 ## Se os testes reprovarem por falta de memória
 
 O executor escolhe sozinho quantos testes rodam juntos pela memória livre. Para forçar um por vez, crie no painel a variável de ambiente `LOBO_TEST_CONCURRENCY=1`. O resumo `🧠 Suspeita de falta de memória` e o código `TESTS_KILLED` indicam esse caso.
