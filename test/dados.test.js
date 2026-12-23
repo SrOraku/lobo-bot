@@ -841,6 +841,31 @@ test('o lembrete sai na hora, mencionando quem pediu, e não se repete', async t
   assert.equal(w.db.prepare('SELECT result FROM schedules WHERE id=1').get().result, 'enviado');
 });
 
+test('sem licença ativa nada agendado sai; o lembrete espera e sai quando a licença volta', async t => {
+  const w = world(t);
+  let licensed = false;
+  const scheduler = w.make({ licensed: () => licensed });
+  scheduler.attach(w.sock); scheduler.start();
+  scheduler.add({ chat: GROUP, kind: 'lembrete', at: T0 + 30 * MIN, text: 'beber água', createdBy: ANA });
+  scheduler.add({ chat: OTHER, kind: 'mensagem', cron: '0 11 * * *', text: 'Bom dia, matilha!', createdBy: BIA });
+  await w.advance(2 * HOUR);
+  assert.equal(w.sent.length, 0, 'nem o lembrete nem a mensagem repetida saem sem licença');
+  assert.equal(scheduler.list(GROUP).length, 1, 'o lembrete continua ativo, como com o bot fora do ar');
+  assert.equal(scheduler.list(OTHER).length, 1, 'a repetição continua ativa para o próximo horário');
+  licensed = true;
+  await w.advance(LIMITS.retry);
+  assert.equal(w.sent.length, 1, 'com a licença de volta, o lembrete atrasado sai uma vez');
+  assert.match(w.sent[0].message.text, /beber água/); assert.match(w.sent[0].message.text, /ATRASADO/);
+  // Com a licença vencida por mais de 24 h, o lembrete é dado como perdido (como com o bot fora do ar).
+  licensed = false;
+  scheduler.add({ chat: GROUP, kind: 'lembrete', at: w.clock.now + 10 * MIN, text: 'perdido', createdBy: ANA });
+  await w.advance(LIMITS.lateGrace + 20 * MIN);
+  licensed = true;
+  await w.advance(DAY);
+  assert.ok(!w.sent.some(entry => /perdido/.test(entry.message.text)), 'atraso grande não é enviado');
+  assert.ok(w.sent.some(entry => entry.chat === OTHER && /Bom dia, matilha!/.test(entry.message.text)), 'a repetição volta no horário seguinte');
+});
+
 test('reiniciar o bot não perde nada: tudo é recarregado do banco', async t => {
   const w = world(t);
   const first = w.make(); first.attach(w.sock); first.start();

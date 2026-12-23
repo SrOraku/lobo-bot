@@ -882,6 +882,7 @@ test('conta logada só executa comandos próprios se for dona, sem loop de respo
       if (id === '../core/eventBus') return { bus: { emit: () => {} }, EVENTS: {} };
       if (id === '../core/commandRegistry')
         return { execute: async (name, sock, ctx) => commands.push([name, ctx.sender]) };
+      if (id === '../licensing/paid-access') return require('../src/licensing/paid-access'); // sem chave pública: trava desligada
       return {};
   };
   loaded._compile(fs.readFileSync(filename, 'utf8'), filename);

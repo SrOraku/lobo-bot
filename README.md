@@ -67,9 +67,9 @@ Nada foi apagado ou reiniciado: saldos, itens, inventários e lobos continuam ig
 
 58 comandos novos (menus `!pessoal`, `!comunidade`, `!negocios`, `!escritorio`; busca com `!buscar`): bloco de notas, afazeres, hábitos, estudo e finanças pessoais (só no privado), chamados, denúncias, FAQ, biblioteca e rede entre grupos, catálogo, pedidos e fila (sem pagamento automático), PDF, ZIP seguro, QR, código de barras, docx/xlsx, consultas públicas (Wikipédia, CNPJ, feriados, DDD), análise de link, memória voluntária e persona da IA, e uma aba **Ecossistema** no painel web. Nada existente foi alterado; saldos, jogos e a identidade visual seguem iguais. Limites, privacidade, validação e o que **não** foi feito (OCR, Google, webhooks): `docs/ECOSSISTEMA-UNIVERSAL.md`.
 
-## Acesso pago (Painel Lobo Bot) 🔑
+## Licença do bot (Painel Lobo Bot) 🔑
 
-Opcional e desligado por padrão. As chaves `LOBO1` são geradas no Painel Lobo Bot (app Muse). A pessoa resgata com `!resgatar SUA-CHAVE` e consulta com `!meuacesso`. O dono administra no privado com `!acessos` (`lista`, `gerar`, `testar`, `liberar`, `bloquear`, `desbloquear`, `remover`). A única ligação com o painel é o mesmo segredo `LOBO_ACCESS_SECRET` no `.env`. Sem ele, nada muda no bot. O painel web do bot (`!painel`) continua igual. Onde colar o segredo, como testar a ligação e os limites: [docs/ACESSO-PAGO.md](docs/ACESSO-PAGO.md).
+Uma licença por instalação. Quem aluga o bot cadastra o próprio número como dono (`BOT_OWNER`) e manda `!resgatar CHAVE` **uma vez**; a partir daí o bot funciona para todos, em todos os grupos e no privado, até vencer. Membros e admins nunca precisam de chave. Sem licença ativa o bot fica parado e calado, e só responde ao dono ou ao criador pedindo a chave. A chave `LOBO2` é assinada (Ed25519) no Painel Lobo Bot; no bot fica só a chave pública. **Nesta versão a chave pública está vazia, então a trava está desligada e nada muda.** `LOBO_ACCESS_SECRET`, `LOBO_ACCESS_REQUIRED` e o antigo `!acessos` não existem mais. Regras, formato da chave e limites: [docs/ACESSO-PAGO.md](docs/ACESSO-PAGO.md).
 
 ## Inicialização com atualização
 

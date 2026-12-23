@@ -29,7 +29,7 @@ const SHORT = Object.freeze({
   mf:'figurinhas', mp:'pesquisa', mia:'ia', mdiv:'diversao', mg:'grupo',
   mi:'info', mfer:'ferramentas', mrp:'rp', mec:'economia',
   limparinativos:'limparinatividade', // nome usado por outros bots; fica só como atalho para o menu !menu adm não crescer
-  // Atalhos automáticos que existiam antes do acesso pago (!acessos e !meuacesso tomariam esses prefixos) continuam valendo.
+  // Atalhos automáticos antigos continuam valendo (o !meuacesso, comando do dono, tomaria o prefixo "meu").
   ace:'aceitar', meu:'meusdados',
 });
 const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();

@@ -89,11 +89,12 @@ function createCelebrationStore(db, { now = Date.now } = {}) {
 }
 
 // ── parabéns automáticos (verifica a cada 10 minutos; envia no máximo uma vez por pessoa por ano) ──
-function createCelebrations({ store, allowed = () => true, now = Date.now, random = Math.random, every = 10 * MINUTE, log = () => {} } = {}) {
+function createCelebrations({ store, allowed = () => true, now = Date.now, random = Math.random, every = 10 * MINUTE, log = () => {},
+  licensed = () => require('../licensing/paid-access').liberado() } = {}) {
   let socket = null, timer = null, running = false;
   const pick = list => list[Math.floor(random() * list.length) % list.length];
   async function tick() {
-    if (!socket || running) return { sent: 0 };
+    if (!socket || running || !licensed()) return { sent: 0 }; // sem licença ativa não há parabéns automáticos
     running = true;
     let sent = 0;
     try {

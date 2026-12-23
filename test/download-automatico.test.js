@@ -80,6 +80,8 @@ test('message pipeline applies protection before automatic downloads and keeps p
   '../utils/group-names':{groupNames:{nameOf:()=>null,lookup(){}}},
   // Silêncio com prazo e modo lento: grupo sem regra não apaga nada nem muda a ordem dos passos.
   '../lobo/grupo':{enforce:async()=>false},
+  // Licença do bot como vem no código: sem chave pública a trava fica desligada.
+  '../licensing/paid-access':require('../src/licensing/paid-access'),
  };
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/handlers/message.js'),'utf8'),{module,require:name=>{if(!replacements[name])throw Error(name);return replacements[name];}});
  const msg={key:{remoteJid:'123@g.us',participant:'1@s.whatsapp.net',id:'msg'},message:{conversation:links[0][0]}};
@@ -612,6 +614,8 @@ function fixture(prefix = '$$') {
     '../moderation/gestao': { gestao: () => ({ observe: async () => null }) },
     // Silêncio com prazo e modo lento (Lobo Group): grupo sem regra não apaga nada e não muda a ordem dos passos.
     '../lobo/grupo': { enforce: async () => false },
+    // Licença do bot como vem no código: sem chave pública a trava fica desligada.
+    '../licensing/paid-access': require('../src/licensing/paid-access'),
   };
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/handlers/message.js'), 'utf8'), {

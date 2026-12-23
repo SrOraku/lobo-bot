@@ -157,14 +157,15 @@ function defaultWarAllowed(upstream, chat) {
 
 function createPlugin({ root = path.join(__dirname, '..'), loadModules = defaultLoadModules,
   loadUpstream = defaultLoadUpstream, now = () => Date.now(), random = Math.random,
-  warInterval = WAR_TICK_MS, warAllowed = defaultWarAllowed } = {}) {
+  warInterval = WAR_TICK_MS, warAllowed = defaultWarAllowed, licensed = () => require('../src/licensing/paid-access').liberado() } = {}) {
   let initialization;
   const startedAt = now();
   const background = new Set();
   let currentSock = null, warTimer = null, warRunning = false;
 
   async function warTick() {
-    if (warRunning || !currentSock) return 0;
+    // Sem licença ativa a guerra não avança nem anuncia nada (src/licensing/paid-access.js).
+    if (warRunning || !currentSock || !licensed()) return 0;
     warRunning = true;
     let sent = 0;
     try {
