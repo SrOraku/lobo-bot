@@ -118,6 +118,22 @@ test('agenda abre e fecha uma vez por dia pelo caminho da LOBO SECURITY e respei
   assert.equal(f.store.actions(CHAT).filter(row => row.action === 'FECHAMENTO_AGENDADO').length, 1);
 });
 
+test('sem licença ativa a agenda não abre nem fecha o grupo; com a licença de volta, segue normal', async () => {
+  const f = fixture(Date.UTC(2026, 11, 12, 2, 0)); // 23:00 em Brasília
+  const operations = [];
+  const security = () => ({ engine: { operation: async (_sock, jid, op, fn) => { operations.push(op); return fn(); } } });
+  let licensed = false;
+  const engine = createGestao({ store: f.store, now: f.now, security, licensed: () => licensed });
+  f.store.set(CHAT, { close_time: '23:00', open_time: '08:00' }, ADMIN);
+  engine.attach(f.sock);
+  await engine.tick(); await engine.tick();
+  assert.equal(operations.length, 0, 'sem licença o grupo não fecha');
+  assert.equal(f.sent.length, 0, 'e nada é enviado');
+  licensed = true;
+  await engine.tick();
+  assert.equal(operations.length, 1, 'licença de volta dentro da janela de 10 minutos: fecha uma vez');
+});
+
 test('advertências expiram depois de N dias sem nova, com registro no histórico', () => {
   const f = fixture();
   const warnings = createWarningStore(f.db);
@@ -280,6 +296,23 @@ test('statsgrupo compara períodos; horários, top comandos, resumos e crescimen
   f.enabledChats.delete(CHAT);
   await f.commands.statsgrupo(f.sock, f.ctx());
   assert.match(f.last(), /estatísticas estão desligadas/);
+});
+
+test('sem licença ativa a meta batida não é anunciada; com a licença de volta, sai uma vez', async () => {
+  const f = statsFixture();
+  let licensed = false;
+  const now = () => f.clock.t, enabled = chat => f.enabledChats.has(chat);
+  const engine = stats.createGroupStats({ store: f.store, now, enabled, licensed: () => licensed });
+  const commands = stats.createStatsCommands({ store: () => f.store, engine: () => engine, now, enabled });
+  await commands.metasgrupo(f.sock, f.ctx(['mensagens', '3'], 1));
+  const before = f.sent.length;
+  engine.attach(f.sock);
+  for (let i = 0; i < 3; i++) engine.message({ jid: CHAT, sender: ANA, isGroup: true });
+  await engine.tick(); await engine.tick();
+  assert.equal(f.sent.length, before, 'nada é enviado sem licença');
+  licensed = true;
+  await engine.tick(); await engine.tick();
+  assert.equal(f.sent.filter(m => /META DA SEMANA BATIDA/.test(m.text)).length, 1);
 });
 
 test('metas: só admins definem; aviso uma vez por semana; a semana começa na segunda', async () => {
@@ -489,6 +522,21 @@ test('pausa geral e horário de silêncio: só admins mudam; calam reações; pa
   await f.commands.horariosilencio(f.sock, f.admin(['off']));
   assert.equal(f.engine.resting(CHAT), false);
   assert.equal(rot.resting('nao-e-grupo'), false, 'nunca lança erro');
+});
+
+test('sem licença ativa a contagem regressiva não é anunciada nem dada como anunciada', async () => {
+  const f = rotFixture();
+  let licensed = false;
+  const engine = rot.createRoutines({ store: f.store, now: () => f.clock.t, licensed: () => licensed });
+  engine.attach(f.sock);
+  await f.commands.contagemregressiva(f.sock, f.admin(['14/12', '10:00', 'Festa']));
+  const before = f.sent.length;
+  f.clock.t = Date.UTC(2026, 11, 14, 13, 1); // segunda 10:01
+  await engine.tick(); await engine.tick();
+  assert.equal(f.sent.length, before, 'nada sai sem licença');
+  licensed = true;
+  await engine.tick(); await engine.tick();
+  assert.equal(f.sent.filter(m => /CHEGOU O DIA/.test(m.text || '')).length, 1, 'com a licença de volta, sai uma vez');
 });
 
 test('contagem regressiva: anuncia uma vez, espera o silêncio, aviso diário às 9h e não anuncia atrasado', async () => {

@@ -91,14 +91,16 @@ async function sweep(fun, sock, chat) {
   if (due.length) await announceDue(fun, sock, due);
 }
 let timer = null;
+// Uma volta do varredor. Sem licença ativa nenhuma sala fecha nem é anunciada: esperam o bot voltar.
+function sweepAll(fun, licensed = () => require('../../licensing/paid-access').liberado()) {
+  const live = fun.services.lastSock;
+  if (!live || !licensed()) return 0;
+  try { const due = serviceOf(fun).tick(); if (due.length) announceDue(fun, live, due).catch(() => {}); return due.length; } catch { return 0; /* o varredor nunca derruba o bot */ }
+}
 function keepTicking(fun, sock) {
   fun.services.lastSock = sock;
   if (timer || process.env.LOBO_NO_ARENA_SWEEPER) return;
-  timer = setInterval(() => {
-    const live = fun.services.lastSock;
-    if (!live) return;
-    try { const due = serviceOf(fun).tick(); if (due.length) announceDue(fun, live, due).catch(() => {}); } catch { /* o varredor nunca derruba o bot */ }
-  }, SWEEP_EVERY);
+  timer = setInterval(() => sweepAll(fun), SWEEP_EVERY);
   timer.unref?.();
 }
 
@@ -210,4 +212,4 @@ function definitions() {
   ];
 }
 
-module.exports = { definitions, serviceOf, sweep, render };
+module.exports = { definitions, serviceOf, sweep, sweepAll, render };

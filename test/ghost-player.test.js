@@ -566,6 +566,18 @@ test('o varredor só vigia grupos ativos, ataca por grupo e não liga em teste',
   assert.equal(f.sent.length, 1);
 });
 
+test('sem licença ativa o Vladren não ataca nem manda nada; com a licença de volta, ataca', async t => {
+  const f = install(t);
+  f.player(ANA, 'Ana');
+  f.active(ANA);
+  const now = 50_000_000;
+  f.ghost.watch(f.sock, CHAT, now);
+  assert.deepEqual(await f.ghost.tick(now + 1_000, () => false), []);
+  assert.equal(f.sent.length, 0, 'nada é enviado sem licença');
+  assert.deepEqual(await f.ghost.tick(now + 2_000, () => true), [{ chat: CHAT, target: ANA }]);
+  assert.equal(f.sent.length, 1);
+});
+
 test('o ataque automático é de 5 em 5 minutos', t => {
   const f = install(t);
   assert.equal(f.identity.RAID_EVERY_MS, 5 * 60 * 1000);

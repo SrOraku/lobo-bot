@@ -134,11 +134,12 @@ function createConsoleStyle({ color = false, width = WIDTH } = {}) {
     return paint(origin === 'ilegivel' ? '✖ ilegível (permissão)' : '✖ não configurada', 'yellow');
   }
 
-  // Acesso pago (Painel Lobo Bot): ligado ou não e por quê; nunca o valor do segredo.
-  function accessText({ enabled, valid, present } = {}) {
-    if (enabled && valid) return paint('✔ ligado', 'green');
-    if (enabled) return paint('⚠ ligado sem segredo', 'yellow');
-    return paint(present && !valid ? '⚠ segredo curto: desligado' : '○ desligado', present && !valid ? 'yellow' : 'dim');
+  // Licença do bot (Painel Lobo Bot): liberado até quando, ou parado e por quê; nunca a chave.
+  function accessText({ state, until, permanent } = {}) {
+    if (state === 'active') return paint(permanent ? '✔ liberado (permanente)' : `✔ liberado até ${clean(until, '—').slice(0, 22)}`, 'green');
+    if (state === 'off') return paint('○ trava desligada nesta versão', 'dim');
+    if (state === 'invalid') return paint('✖ chave pública com defeito: bot parado', 'red');
+    return paint(state === 'expired' ? '✖ vencida: bot parado (!resgatar)' : '✖ sem licença: bot parado (!resgatar)', 'yellow');
   }
 
   // Cabeçalho mostrado uma vez, quando o bot fica no ar.
@@ -157,7 +158,8 @@ function createConsoleStyle({ color = false, width = WIDTH } = {}) {
       row('👥', 'Grupos', count(groups)),
       row('🧩', 'Comandos', `${count(commands)}  ${paint('•', 'magenta')}  prefixo ${paint(clean(prefix, '!').slice(0, 8), 'bold', 'cyan')}`),
       ...(bronxys ? [row('🔑', 'Bronxys', bronxysText(bronxys))] : []),
-      ...(access ? [row('🔒', 'Acesso', accessText(access))] : []),
+      ...(access ? [row('🔒', 'Licença', accessText(access))] : []),
+      ...(access?.legacy ? [row('📝', '.env', paint('LOBO_ACCESS_* não têm mais efeito', 'dim'))] : []),
       row('🕒', 'Início', `${started.date} ${started.time}`),
       rule('─'),
     ].join('\n');

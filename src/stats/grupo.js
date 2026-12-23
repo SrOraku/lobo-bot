@@ -70,7 +70,8 @@ function goalProgress(store, chat, today) {
   return store.goals(chat).map(goal => ({ ...goal, value: value[goal.kind] || 0, done: (value[goal.kind] || 0) >= goal.target, week: from }));
 }
 
-function createGroupStats({ store, enabled = () => true, now = Date.now, every = MINUTE, maxKeys = 5000, log = () => {} } = {}) {
+function createGroupStats({ store, enabled = () => true, now = Date.now, every = MINUTE, maxKeys = 5000, log = () => {},
+  licensed = () => require('../licensing/paid-access').liberado() } = {}) {
   let buffer = { hourly: new Map(), active: new Map(), commands: new Map(), flow: new Map() };
   let socket = null, timer = null, flushes = 0, pending = 0;
   const bump = (map, key, base, field, n = 1) => { const row = map.get(key) || { ...base }; row[field] = (row[field] || 0) + n; map.set(key, row); pending++; };
@@ -126,7 +127,8 @@ function createGroupStats({ store, enabled = () => true, now = Date.now, every =
   async function tick() {
     flush();
     flushes++;
-    try { await checkGoals(); } catch (error) { log({ code: error?.code || 'STATS_GOALS_FAILED' }); }
+    // Sem licença ativa a meta batida não é anunciada (os contadores já param junto com as mensagens).
+    if (licensed()) { try { await checkGoals(); } catch (error) { log({ code: error?.code || 'STATS_GOALS_FAILED' }); } }
     if (flushes % 360 === 1) { try { store.purge(brt(now()).day); } catch { /* limpeza na próxima */ } }
   }
 

@@ -665,6 +665,18 @@ test('concierge por setor: sinônimos novos, menu certo e aviso de comando de ad
     assert.match(f.last(), /ninguém cadastrado/);
   });
 
+  test('sem licença ativa não há parabéns automático; com a licença de volta, sai normalmente', async () => {
+    const f = partyFixture({ at: '2026-12-25T13:00:00Z' }); // 10h em Brasília
+    f.store.setBirthday(CHAT, ANA, ANA, 25, 12);
+    let licensed = false;
+    const celebrations = party.createCelebrations({ store: f.store, allowed: jid => f.enabled.has(jid), now: () => f.clock.at, random: () => 0, licensed: () => licensed });
+    celebrations.attach(f.sock);
+    assert.equal((await celebrations.tick()).sent, 0);
+    assert.equal(f.sent.length, 0, 'nada é enviado sem licença');
+    licensed = true;
+    assert.equal((await celebrations.tick()).sent, 1);
+  });
+
   test('parabéns automático: no horário do grupo, uma vez por ano, juntando todos do dia e respeitando a ativação', async () => {
     const f = partyFixture({ at: '2026-12-25T11:00:00Z' }); // 8h em Brasília
     f.store.setBirthday(CHAT, ANA, ANA, 25, 12);

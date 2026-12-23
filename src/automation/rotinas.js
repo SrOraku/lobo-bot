@@ -87,7 +87,8 @@ function createRoutineStore(db, { now = Date.now } = {}) {
 }
 
 // ── motor: tick de 1 minuto e reações automáticas ──
-function createRoutines({ store, enabled = () => true, now = Date.now, every = MINUTE, log = () => {} } = {}) {
+function createRoutines({ store, enabled = () => true, now = Date.now, every = MINUTE, log = () => {},
+  licensed = () => require('../licensing/paid-access').liberado() } = {}) {
   const reactWindows = new Map();
   const cache = new Map(); // reações e configuração por grupo, para não ler o banco a cada mensagem
   let socket = null, timer = null, ticks = 0;
@@ -120,7 +121,7 @@ function createRoutines({ store, enabled = () => true, now = Date.now, every = M
   }
 
   async function tick() {
-    if (!socket) return;
+    if (!socket || !licensed()) return; // sem licença ativa nada é anunciado (e nada é dado como anunciado)
     ticks++;
     const { day, time } = brt(now());
     // Contagem chegou: avisa uma vez (se o grupo estiver em silêncio ou pausado, espera e avisa depois).

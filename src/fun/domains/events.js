@@ -50,16 +50,20 @@ function parseWhen(words, now) {
 
 // ── varredor e anúncios ──
 let timer = null;
+// Uma volta do varredor. Sem licença ativa nada é anunciado nem dado como vencido: fica para quando o bot voltar.
+function sweepEvents(fun, licensed = () => require('../../licensing/paid-access').liberado()) {
+  const live = fun.services.lastSock;
+  if (!live || !licensed()) return 0;
+  let sent = 0;
+  try {
+    for (const item of fun.events.dueAll()) if (fun.enabled(item.chat, 'eventosalcateia')) { sent++; fun.say(live, { jid: item.chat }, { title: '🏆 EVENTOS DA ALCATEIA', sections: [item.text], mentions: item.mentions, quote: false }).catch(() => {}); }
+  } catch { /* o varredor nunca derruba o bot */ }
+  return sent;
+}
 function keepTicking(fun, sock) {
   fun.services.lastSock = sock;
   if (timer || process.env.LOBO_NO_ARENA_SWEEPER) return;
-  timer = setInterval(() => {
-    const live = fun.services.lastSock;
-    if (!live) return;
-    try {
-      for (const item of fun.events.dueAll()) if (fun.enabled(item.chat, 'eventosalcateia')) fun.say(live, { jid: item.chat }, { title: '🏆 EVENTOS DA ALCATEIA', sections: [item.text], mentions: item.mentions, quote: false }).catch(() => {});
-    } catch { /* o varredor nunca derruba o bot */ }
-  }, SWEEP_EVERY);
+  timer = setInterval(() => sweepEvents(fun), SWEEP_EVERY);
   timer.unref?.();
 }
 // Depois de cada comando do grupo: calendário em dia, eventos automáticos e UMA mensagem com as novidades.
@@ -302,4 +306,4 @@ function definitions() {
   return defs.map(([name, emoji, description, usage, run]) => ({ ...base, name, aliases: ALIASES[name] || [], emoji, description, usage, run }));
 }
 
-module.exports = { definitions, afterRun, parseDuration, parseWhen };
+module.exports = { definitions, afterRun, parseDuration, parseWhen, sweepEvents };

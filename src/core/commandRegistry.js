@@ -81,8 +81,6 @@ async function executeCommand(commandName, sock, ctx, { chained = false } = {}) 
   if (cmd || pluginCommands[commandName]) logCommand(ctx.sender, commandName, ctx.isGroup ? ctx.jid : null, { userName: ctx.pushName, groupName: ctx.groupName, prefix: config.get('PREFIX') });
   if (cmd) require('../lobo/ux').record(ctx.sender, cmd.name); // histórico só de quem ligou (!recentes on); nunca lança erro
   if (cmd && !await require('../activations/gate').checkActivation(sock,ctx,commandName,cmd)) return;
-  // Acesso pago (Painel Lobo Bot): sem LOBO_ACCESS_SECRET fica desligado; o dono, !menu, !criador, !resgatar e !meuacesso sempre passam.
-  if (cmd && !await require('../licensing/paid-access').gate(sock,ctx,cmd.name,cmd)) return;
 
   // Verificar plugins dinamicamente
   if (!cmd) {
@@ -90,7 +88,6 @@ async function executeCommand(commandName, sock, ctx, { chained = false } = {}) 
     const pluginCmds = getPluginCommands();
     if (pluginCmds[commandName]) {
       if (!await require('../activations/gate').checkActivation(sock,ctx,commandName)) return;
-      if (!await require('../licensing/paid-access').gate(sock,ctx,commandName)) return;
       try { return await reactions.run(sock, ctx, { name: commandName, category: 'plugin' }, () => pluginCmds[commandName](sock, ctx)); }
       catch (error) {
         logError(`plugin:${commandName}`, error);

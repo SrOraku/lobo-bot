@@ -160,7 +160,7 @@ function loadAllCommands() {
   require('../lobo/office').registerOfficeCommands(r); // Lobo Office + Creative (seções 5 e 13): sem serviço externo
   require('../lobo/search').registerSearchCommands(r); // Lobo Search + Alert + Protect (seções 7, 12 e 8): fontes públicas, anti-repetição, análise de link
   require('../lobo/intelligence').registerIntelligenceCommands(r); // Lobo Intelligence (seção 6): memória voluntária, persona, base, tokens
-  require('../licensing/paid-access').registerAccessCommands(r); // Acesso pago: !resgatar, !meuacesso e !acessos (chaves LOBO1 do Painel Lobo Bot)
+  require('../licensing/paid-access').registerAccessCommands(r); // Licença do bot (Painel Lobo Bot): !resgatar e !meuacesso, só do dono (chave LOBO2)
   require('../lobo/grupo').registerGrupoCommands(r); // Lobo Group: silêncio com prazo, modo lento, admins, membros, inativos, convite, anúncio, apagar, baixar
   require('../lobo/ux').registerUxCommands(r); // Lobo UX (seção 16): buscar comando, "você quis dizer", favoritos, histórico opcional
   require('../automation/rotinas').registerRoutineCommands(r);

@@ -44,7 +44,8 @@ function brt(ms, { year = false } = {}) {
 }
 
 function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
-  allowed = () => true, paused = () => false, log = () => {}, render = defaultRender } = {}) {
+  allowed = () => true, paused = () => false, log = () => {}, render = defaultRender,
+  licensed = () => require('../licensing/paid-access').liberado() } = {}) {
   const timers = new Map();
   let socket = null, started = false;
   const sql = text => db.prepare(text);
@@ -86,6 +87,15 @@ function createScheduler({ db, now = Date.now, setTimer = setTimeout, clearTimer
     const once = item.kind === 'lembrete';
     // O atraso conta do horário original, não da última tentativa.
     const late = current - (once ? Number(item.run_at) : at);
+    // Sem licença ativa nada sai: o lembrete espera, como se o bot estivesse fora do ar (até 24 h de atraso),
+    // e a mensagem repetida pula este horário.
+    if (!licensed()) {
+      if (once) {
+        if (late > LIMITS.lateGrace) { close(id, current, 'perdido'); return 'perdido'; }
+        arm(item, current + LIMITS.retry);
+      } else { sql('UPDATE schedules SET last_run_at=? WHERE id=?').run(at, id); arm({ ...item, last_run_at: at }); }
+      return 'sem_licenca';
+    }
     if (!allowed(item.chat_jid) || (!once && paused(item.chat_jid))) {
       // Bot pausado no grupo: o lembrete é descartado e a repetição segue para o próximo horário.
       if (once) close(id, current, 'pausado');

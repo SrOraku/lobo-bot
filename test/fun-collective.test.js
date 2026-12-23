@@ -93,6 +93,21 @@ test('eu nunca: respostas por reação, sem spam, fechamento pelo autor e resumo
   assert.match(timed, /EU NUNCA — resultado/); assert.match(timed, /Já fizeram \(1\)/);
 });
 
+test('sem licença ativa o varredor não fecha salas nem anuncia; com a licença de volta, fecha uma vez', async t => {
+  const f = make(t);
+  await f.run('eununca', 'ana'); await f.run('eununca', 'bia', ['eu']);
+  f.advance(2 * 60_000 + 1_000);
+  f.fun.services.lastSock = f.sock;
+  const before = f.sent.length;
+  assert.equal(domain.sweepAll(f.fun, () => false), 0);
+  assert.equal(f.sent.length, before, 'nada é enviado sem licença');
+  assert.equal(f.live().length, 1, 'a sala espera a licença voltar');
+  assert.equal(domain.sweepAll(f.fun, () => true), 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.live().length, 0);
+  assert.match(f.plain(f.sent.slice(before)), /EU NUNCA — resultado/);
+});
+
 test('quem é mais: exige 3 pessoas que topam brincar, um voto por pessoa, empate e fechamento', async t => {
   const f = make(t);
   assert.match(f.plain(await f.run('quemmais', 'ana')), /Poucas pessoas/);
