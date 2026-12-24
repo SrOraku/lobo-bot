@@ -1,0 +1,19 @@
+{
+  "name": "era-imperial",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Era Imperial: jogo de estratégia em tempo real para Android",
+  "scripts": {
+    "montar": "node montar.mjs",
+    "android": "node montar.mjs && node preparar-android.mjs",
+    "apk": "npm run android && cd android && ./gradlew assembleDebug",
+    "test": "node --test testes/*.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11"
+  }
+}

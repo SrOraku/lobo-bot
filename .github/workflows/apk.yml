@@ -1,0 +1,49 @@
+# Gera o APK do jogo Era Imperial. Baixe em Actions > a última execução > Artifacts.
+name: Era Imperial APK
+
+on:
+  push:
+    paths: ["era-imperial/**", ".github/workflows/apk.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: era-imperial-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: era-imperial
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: era-imperial/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Mantém a mesma assinatura de teste entre execuções, para atualizar por cima sem desinstalar.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: era-imperial-assinatura-de-teste
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run android
+      - run: ./gradlew assembleDebug --no-daemon -q
+        working-directory: era-imperial/android
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "EraImperial-$(node -p "require('./package.json').version").apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: era-imperial-apk
+          path: era-imperial/EraImperial-*.apk
+          if-no-files-found: error
