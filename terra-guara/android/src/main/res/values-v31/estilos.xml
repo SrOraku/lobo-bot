@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Jogo" parent="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@drawable/abertura</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorAccent">@color/urucum</item>
+        <item name="android:windowSplashScreenBackground">@color/papel</item>
+    </style>
+</resources>
