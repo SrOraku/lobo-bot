@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Jogo" parent="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@drawable/abertura</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorAccent">@color/urucum</item>
+    </style>
+
+    <style name="Caixa" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/urucum</item>
+        <item name="android:textColorPrimary">@color/tinta</item>
+        <item name="android:windowBackground">@drawable/caixa</item>
+    </style>
+</resources>

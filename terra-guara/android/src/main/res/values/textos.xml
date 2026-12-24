@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nome">Terra Guará</string>
+    <string name="pronto">Pronto</string>
+    <string name="cancelar">Cancelar</string>
+    <string name="fechar">Fechar</string>
+    <string name="copiar">Copiar</string>
+    <string name="arquivo_da_copia">Terra Guará - %s.zip</string>
+    <string name="guardando">Guardando a cópia…</string>
+    <string name="trazendo">Trazendo o mundo…</string>
+    <string name="copia_guardada">Cópia guardada!</string>
+    <string name="copia_nao_guardada">Não deu para guardar a cópia. Confira se há espaço no celular.</string>
+    <string name="copia_chegou">Mundo trazido!</string>
+    <string name="copia_nao_chegou">Não deu para trazer a cópia. Confira se há espaço no celular.</string>
+    <string name="sem_arquivos">Este celular não tem um aplicativo de arquivos.</string>
+    <string name="falhou">O jogo fechou sozinho da última vez</string>
+    <string name="falhou_texto">Seus mundos continuam gravados. Se quiser ajudar a consertar, copie o texto abaixo e envie para quem fez o jogo.</string>
+</resources>
