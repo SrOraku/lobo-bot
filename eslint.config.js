@@ -21,7 +21,7 @@ const rules = {
 };
 
 module.exports = [
-  { ignores: ['**/node_modules/**', 'data/**', 'logs/**', 'storage/**', 'sessions/**', 'updates/**', 'tmp/**', 'auth/**', 'backups/**', 'era-imperial/**'] },
+  { ignores: ['**/node_modules/**', 'data/**', 'logs/**', 'storage/**', 'sessions/**', 'updates/**', 'tmp/**', 'auth/**', 'backups/**'] },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   { files: ['**/*.js', '**/*.cjs'], languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...NODE, ...COMMONJS } }, rules },
   // O addon da Alcateia é ESM ("type": "module" em addons/alcateia/package.json).

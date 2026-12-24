@@ -76,7 +76,7 @@
     "atualizar.sh": "f88dd0ab33ceaf0009923f13098eadeefced8e8c79c44a7bc75b9378acff245f",
     "docker-compose.yml": "f255d105494a708762089f15830965500203acdc47b0c6eaa3f4feb9991bc1cf",
     "ecosystem.config.js": "c4f856d03f0536346c78b7c05e91386dc512b34a48d3d184eaccd9f02fe00159",
-    "eslint.config.js": "894be869f8f30fca7619df672e3822d3010be1b3b95b80aff805c3961c96468a",
+    "eslint.config.js": "c9886d0d3313a4d3f9523daedba321fd13ef43ba2ada30c4302885c80f16f7b8",
     "package-lock.json": "af80798d72668fd9795e2626c3f1eb4b2549ac01ba254af50452477cd690da19",
     "package.json": "81db6b7eb4023f41a1f9f39f8c6463d1ffa1b7149a74df7ebad90e563c06e893",
     "plugins/alcateia-rp.js": "6e4aca6918f15dc8fd57ed8db2b2e2ae958acea409e900246224f3f1486f11e3",
