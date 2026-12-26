@@ -2,7 +2,7 @@
 
 A Fase H aprimora o que já existia, sem criar um sistema paralelo:
 
-- o `!pergunta` e o `!transcrever` da API Bronxys;
+- o `!pergunta` (Groq ou API Bronxys) e o `!transcrever` da API Bronxys;
 - o `!efeito` local;
 - o concierge do Lobo Vivo.
 
@@ -43,7 +43,7 @@ Responda a um áudio:
 
 | Comando | O que faz |
 |---|---|
-| `!pergunta texto` | pergunta à IA da API Bronxys, no seu modo atual |
+| `!pergunta texto` | pergunta à IA, no seu modo atual |
 | `!pergunta professor: texto` | usa um modo só nesta pergunta (os dois-pontos evitam confundir com o texto) |
 | `!modoia [modo]` | lista ou escolhe o seu modo neste chat |
 | `!resumir`, `!traduzir`, `!corrigir` | atalhos para os modos resumo, tradutor e corretor; aceitam texto ou a mensagem respondida |
@@ -55,6 +55,16 @@ Responda a um áudio:
 Os modos são: geral, professor, programador, resumo, tradutor, corretor, criativo e curto.
 
 O `!transcrever` sem opção continua exatamente como antes.
+
+**Quem responde:**
+
+- **Groq**, se houver `GROQ_API_KEY` no `.env`. Crie a chave em https://console.groq.com/keys, coloque no `.env` e reinicie o bot.
+- **API Bronxys**, se não houver chave da Groq ou se a Groq falhar (limite do dia, chave recusada, demora). A mesma pergunta vai para ela, sem gastar outro uso do limite.
+- O fim de cada resposta diz quem respondeu. O `!limiteia` mostra a ordem.
+- O modelo padrão é `openai/gpt-oss-120b`. Para trocar, use `GROQ_MODEL` no `.env`.
+- O plano gratuito da Groq tem limite por dia **para o bot inteiro**, somando todos os grupos. O limite por chat, abaixo, continua valendo.
+- Vão para o serviço que responde: a pergunta, a mensagem respondida e, se estiverem ligados, o contexto, as lembranças, a persona e a base do grupo. O bot não envia o número de quem perguntou.
+- A chave só fica no `.env`. Não existe comando para enviá-la pelo WhatsApp, e ela é apagada dos registros.
 
 **Limite diário (custo):**
 
@@ -75,7 +85,7 @@ O `!transcrever` sem opção continua exatamente como antes.
 - A API não devolve fontes, então o bot não inventa nenhuma.
 - A chave da API é apagada de qualquer texto antes de enviar.
 
-**Sem chave da API:** aparece "IA indisponível". O dono configura com `!apibronxys` no privado.
+**Sem nenhuma chave:** aparece "IA indisponível". O dono coloca a `GROQ_API_KEY` no `.env` ou usa `!apibronxys` no privado.
 
 ## 4. Concierge com ações (`lobo, …` + `!confirmar`)
 
@@ -130,7 +140,8 @@ Perguntas, respostas, textos falados e o contexto **não** vão para o banco.
   - sem chave aparece "indisponível";
   - modos, mensagem respondida e chave protegida;
   - acima do limite, a API não é chamada.
-  - A API foi **simulada**.
+  - Groq: pedido enviado, erros sem vazar a chave e troca para a API Bronxys.
+  - As APIs foram **simuladas**.
 - **Concierge:**
   - frases aceitas e recusadas;
   - só admin recebe a proposta;
@@ -141,5 +152,6 @@ Perguntas, respostas, textos falados e o contexto **não** vão para o banco.
 **Não testado:**
 
 - WhatsApp real e servidor Bronxys real.
-- A resposta real da API de IA: o formato exato não está documentado, e o bot procura o texto nos campos comuns do JSON.
+- A Groq real, com chave de verdade.
+- A resposta real da API Bronxys de IA: o formato exato não está documentado, e o bot procura o texto nos campos comuns do JSON.
 - O espeak-ng na hospedagem, onde ele provavelmente não está instalado.

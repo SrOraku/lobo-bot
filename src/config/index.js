@@ -32,6 +32,8 @@ const SCHEMA = {
   LASTFM_API_KEY:{required:false,type:'string',desc:'Chave opcional Last.fm'},
   ASSEMBLYAI_API_KEY:{required:false,type:'string',desc:'Chave opcional AssemblyAI'},
   BRONXYS_API_KEY:{required:false,type:'string',desc:'Chave privada da API Bronxys'},
+  GROQ_API_KEY:{required:false,type:'string',desc:'Chave opcional da Groq (IA do !pergunta)'},
+  GROQ_MODEL:{required:false,type:'string',desc:'Modelo opcional da Groq'},
   MAX_RECONNECT:{required:false,type:'number',min:0,max:100,desc:'Tentativas de reconexão'},
   XP_COOLDOWN_SEC:{required:false,type:'number',min:1,max:86400,desc:'Cooldown de XP'},
   NODE_ENV:{required:false,type:'enum',values:['production','development','test'],desc:'Ambiente'},

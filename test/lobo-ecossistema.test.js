@@ -662,7 +662,7 @@ const text = sock => sock.sent.map(m => m.text || m.caption || '').join('\n');
     const ctxOf = (sender, jid = '1@g.us') => ({ jid, sender: sender + '@s.whatsapp.net', isGroup: jid.endsWith('@g.us'), senderLevel: 0, PREFIX: '!', command: 'pergunta' });
     const queries = [], used = new Map();
     const fakeStore = { consume: chat => { used.set(chat, (used.get(chat) || 0) + 1); return { used: used.get(chat), limit: 30 }; }, refund() {}, mode: () => 'geral' };
-    const assistant = useAssistant ? A.createAssistant({ store: () => fakeStore, memory: A.createMemory({ now: () => clock }), augment,
+    const assistant = useAssistant ? A.createAssistant({ groq: { configured: () => false }, store: () => fakeStore, memory: A.createMemory({ now: () => clock }), augment,
       client: () => ({ configured: () => true, json: async (_e, params) => { queries.push(params.q); return { status: true, resposta: answer }; } }), getKey: () => 'CHAVE-FALSA-XYZ' }) : null;
     return { db, store, cstore, flags, c, augment, sock, ana: at('5511'), admin: at('5599', { senderLevel: 1 }), ctxOf, assistant, queries, advance: ms => { clock += ms; } };
   }
@@ -734,7 +734,7 @@ const text = sock => sock.sent.map(m => m.text || m.caption || '').join('\n');
   test('intelligence: sem o augmenter o assistente se comporta como antes (compatibilidade) e buildQuery sem preface não muda', async () => {
     assert.equal(A.buildQuery({ question: 'oi' }), 'oi'); assert.equal(A.buildQuery({ mode: 'professor', question: 'x', preface: 'CTX' }).split('\n\n').length, 3);
     const h = setup({ useAssistant: false }); const queries = [];
-    const a = A.createAssistant({ store: () => ({ consume: () => ({ used: 1, limit: 30 }), refund() {}, mode: () => 'geral' }), memory: A.createMemory(), client: () => ({ configured: () => true, json: async (_e, p) => { queries.push(p.q); return { resposta: 'ok' }; } }), getKey: () => 'K' });
+    const a = A.createAssistant({ groq: { configured: () => false }, store: () => ({ consume: () => ({ used: 1, limit: 30 }), refund() {}, mode: () => 'geral' }), memory: A.createMemory(), client: () => ({ configured: () => true, json: async (_e, p) => { queries.push(p.q); return { resposta: 'ok' }; } }), getKey: () => 'K' });
     await a.pergunta(h.sock, { ...h.ctxOf('5511'), args: ['pergunta', 'simples'], msg: {} }); assert.deepEqual(queries, ['pergunta simples']);
   });
 }

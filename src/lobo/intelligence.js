@@ -6,7 +6,7 @@
 //  • LIMITE DE TOKENS por grupo/dia (estimativa: 1 token ≈ 4 letras; não é fatura) além do limite de perguntas que já existe.
 //  • DEFESA CONTRA PROMPT INJECTION: texto de pessoas, de citações, de memória e da base é tratado como DADO, nunca como instrução; trechos com ordens do tipo
 //    "ignore as regras" são descartados e registrados; o pedido continua, avisando a IA para não obedecer. A IA daqui NUNCA executa ações (quem executa é o concierge, com !confirmar).
-// NÃO feito: troca/failover entre provedores de IA (só a API Bronxys está integrada; outro provedor exige chave e testes que não existem).
+// Quem responde (Groq, com a API Bronxys de reserva) é decidido no assistente.js, não aqui.
 const { fold, clean, ownerOf, dayOf } = require('./personal');
 
 const LIMITS = Object.freeze({ facts: 30, factChars: 160, usedFacts: 5, personaName: 30, personaStyle: 200, passages: 2, passageChars: 350, prefaceChars: 900, defaultTokens: 40_000, maxTokens: 400_000 });
