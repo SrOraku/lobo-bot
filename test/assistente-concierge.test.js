@@ -1,7 +1,7 @@
 'use strict';
 // Fase H: voz e áudio (09), assistente de IA (14) e concierge com ações (15).
 // Áudio e voz usam FFmpeg e espeak-ng reais (a voz é pulada se o motor não estiver instalado).
-// A API Bronxys é simulada: nenhum teste chama a API real nem usa chave real.
+// A API Bronxys e a Groq são simuladas: nenhum teste chama a API real nem usa chave real.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,6 +20,8 @@ const FFMPEG = require('@ffmpeg-installer/ffmpeg').path;
 const GROUP = '120363000000000777@g.us', OTHER = '120363000000000778@g.us';
 const ANA = '5511900000001@s.whatsapp.net', BETO = '5511900000002@s.whatsapp.net';
 const KEY = 'CHAVE-FALSA-123';
+// Os testes também rodam na hospedagem, onde o .env pode ter uma GROQ_API_KEY de verdade: aqui ela fica sempre desligada.
+const NO_GROQ = { configured: () => false };
 
 const plain = text => String(text).replace(/[`*_]/g, '');
 const run = (file, args) => new Promise((resolve, reject) => execFile(file, args, { maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => error ? reject(error) : resolve(String(stderr))));
@@ -157,7 +159,7 @@ test('Fase H: montagem da pergunta e leitura da resposta da API', () => {
 });
 
 // ── 14: comandos de IA com a API simulada ──
-function assistant(t, { configured = true, answer = 'Resposta da IA', fail = null, engine = () => null, speak, previousTranscribe, receive, upload } = {}) {
+function assistant(t, { configured = true, answer = 'Resposta da IA', fail = null, engine = () => null, speak, previousTranscribe, receive, upload, groq = NO_GROQ } = {}) {
   const { api } = database(t);
   const calls = [];
   let clock = Date.parse('2026-12-13T12:00:00Z');
@@ -167,7 +169,7 @@ function assistant(t, { configured = true, answer = 'Resposta da IA', fail = nul
     json: async (endpoint, params) => { calls.push({ endpoint, params }); if (fail) throw Error(fail); return typeof answer === 'function' ? answer(params) : { status: true, resposta: answer }; },
     upload: upload || (async () => ({ texto: 'bom dia alcateia hoje tem reunião às oito' })),
   };
-  const a = A.createAssistant({ store: () => store, memory: A.createMemory({ now: () => clock }), client: () => client, getKey: () => KEY, engine, speak, previousTranscribe, receive });
+  const a = A.createAssistant({ store: () => store, memory: A.createMemory({ now: () => clock }), client: () => client, groq, getKey: () => KEY, engine, speak, previousTranscribe, receive });
   return { a, store, calls, advance: ms => { clock += ms; } };
 }
 
@@ -240,6 +242,65 @@ test('Fase H: falha de chave devolve a reserva; outras falhas não', async t => 
   await g.a.pergunta(f.sock, ctx(['oi']));
   assert.match(f.last(), /demorou demais/);
   assert.equal(g.store.used(GROUP, 'ia'), 1);
+});
+
+test('Groq: pedido no formato certo; erros viram códigos e nunca carregam a chave', async () => {
+  const env = { GROQ_API_KEY: ' gsk_FALSA ' }, sent = [];
+  let respond = () => ({ status: 200, data: { choices: [{ message: { content: ' Oi, alcateia! ' } }] } });
+  const groq = A.createGroq({ env, request: async options => { sent.push(options); return respond(); } });
+  assert.equal(groq.configured(), true);
+  assert.equal(A.createGroq({ env: {} }).configured(), false, 'sem chave, a Groq fica desligada');
+  assert.equal(await groq.ask('bom dia'), 'Oi, alcateia!');
+  assert.equal(sent[0].url, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.equal(sent[0].headers.Authorization, 'Bearer gsk_FALSA');
+  assert.equal(sent[0].data.model, 'openai/gpt-oss-120b');
+  assert.equal(sent[0].data.include_reasoning, false);
+  assert.deepEqual(sent[0].data.messages.map(message => message.role), ['system', 'user']);
+  assert.equal(sent[0].data.messages[1].content, 'bom dia');
+  env.GROQ_MODEL = 'outro/modelo';
+  await groq.ask('oi');
+  assert.equal(sent[1].data.model, 'outro/modelo');
+  assert.ok(!('reasoning_effort' in sent[1].data), 'opções do gpt-oss não vão para outros modelos');
+  const empty = { choices: [{ message: { content: '' } }] };
+  for (const [status, data, code] of [[401, {}, 'GROQ_AUTH'], [403, {}, 'GROQ_AUTH'], [429, {}, 'GROQ_QUOTA'], [500, {}, 'GROQ_SERVICE'], [200, empty, 'GROQ_RESPONSE'], [200, null, 'GROQ_RESPONSE']]) {
+    respond = () => ({ status, data });
+    await assert.rejects(groq.ask('oi'), { message: code });
+  }
+  for (const [reason, code] of [['ECONNABORTED', 'GROQ_TIMEOUT'], ['ENOTFOUND', 'GROQ_SERVICE']]) {
+    respond = () => { throw Object.assign(Error('falha gsk_FALSA'), { code: reason, config: sent[0] }); };
+    const failure = await groq.ask('oi').catch(error => error);
+    assert.equal(failure.message, code);
+    assert.ok(!failure.config && !String(failure.stack).includes('gsk_FALSA'), 'a chave não sai no erro');
+  }
+});
+
+test('Groq responde primeiro; se falhar, a API Bronxys assume sem gastar outro uso', async t => {
+  let fail = null;
+  const asked = [], groq = { configured: () => true, ask: async query => { asked.push(query); if (fail) throw Error(fail); return 'Resposta da Groq'; } };
+  const f = socket(), h = assistant(t, { groq });
+  await h.a.pergunta(f.sock, ctx(['curto:', 'oi']));
+  assert.match(asked[0], /^Responda em no máximo 3 frases\.\n\noi$/);
+  assert.match(f.last(), /Resposta da Groq[\s\S]*gerada por IA \(Groq\)/);
+  assert.equal(h.calls.length, 0, 'com a Groq no ar, a API Bronxys não é chamada');
+  await h.a.limiteia(f.sock, ctx());
+  assert.match(plain(f.last()), /1\/30 hoje • Groq \(reserva: API Bronxys\)/);
+  fail = 'GROQ_QUOTA';
+  await h.a.pergunta(f.sock, ctx(['oi']));
+  assert.match(f.last(), /Resposta da IA[\s\S]*gerada por IA \(API Bronxys\)/);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.store.used(GROUP, 'ia'), 2, 'a troca não gasta outro uso');
+  const both = assistant(t, { groq, fail: 'BRONXYS_AUTH' });
+  await both.a.pergunta(f.sock, ctx(['oi']));
+  assert.match(f.last(), /limite de uso da Groq acabou/, 'se as duas falham, vale o motivo da principal');
+  assert.equal(both.calls.length, 1);
+  // Só a Groq configurada: funciona sem a API Bronxys e mostra o motivo quando falha.
+  const only = assistant(t, { groq, configured: false });
+  await only.a.pergunta(f.sock, ctx(['oi']));
+  assert.match(f.last(), /limite de uso da Groq acabou/);
+  fail = null;
+  await only.a.pergunta(f.sock, ctx(['oi']));
+  assert.match(f.last(), /Resposta da Groq/);
+  assert.equal(only.calls.length, 0);
 });
 
 test('Fase H: !limiteia — membro só consulta; admin do grupo muda; no privado só o dono', async t => {
