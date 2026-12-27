@@ -177,7 +177,7 @@
         stat('Usuários', num(d.totals.users), 'cadastrados no banco'),
         stat('Ativos em 24 h', num(d.totals.active24h), 'quem falou em algum grupo'),
         stat('Banco de dados', bytes(d.totals.dbBytes), 'arquivo lobo.db'),
-        stat('Licença', lic.status, lic.lastAuthorizedAt ? 'última confirmação: ' + when(lic.lastAuthorizedAt) : lic.configured ? 'aguardando confirmação' : 'verificação opcional desligada', false),
+        stat('Licença', lic.status, lic.detail, false),
       ),
       h('section', { class: 'grid two' },
         h('div', { class: 'card' }, h('h3', { text: 'Memória' }), h('div', { class: 'big', text: bytes(r.rss) }),

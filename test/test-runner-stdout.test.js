@@ -106,8 +106,8 @@ const capture = () => { const chunks = []; return { stream: { write: chunk => ch
 test('executor: os testes recebem só o ambiente do CI, sem segredos do bot', () => {
   const env = runner.testEnvironment({ PATH: '/bin', HOME: '/home/x', LANG: 'pt_BR.UTF-8', BOT_OWNER: '5511999999999', LOBO_LICENSE_KEY: 'segredo', LOBO_API_KEY: 'x',
     GITHUB_TOKEN: 'ghp_x', REDIS_URL: 'redis://x', SERVER_MEMORY: '512', NODE_ENV: 'production', LOBO_TEST_CONCURRENCY: '2', LOBO_NO_GHOST: '1', CI: 'true' });
-  assert.deepEqual(Object.keys(env).sort(), ['CI', 'HOME', 'LANG', 'LOBO_API_URL', 'LOBO_LICENSE_KEY', 'LOBO_NO_GHOST', 'LOBO_TEST_CONCURRENCY', 'NODE_ENV', 'PATH']);
-  assert.equal(env.NODE_ENV, 'test'); assert.equal(env.LOBO_API_URL, ''); assert.equal(env.LOBO_LICENSE_KEY, '');
+  assert.deepEqual(Object.keys(env).sort(), ['CI', 'HOME', 'LANG', 'LOBO_NO_GHOST', 'LOBO_TEST_CONCURRENCY', 'NODE_ENV', 'PATH']);
+  assert.equal(env.NODE_ENV, 'test');
   assert.equal(runner.testEnvironment({ PATH: '/bin', BOT_OWNER: '1', LOBO_TEST_KEEP_ENV: '1' }).BOT_OWNER, '1', 'depuração: o ambiente inteiro pode ser mantido de propósito');
 });
 

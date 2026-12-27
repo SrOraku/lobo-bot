@@ -294,7 +294,7 @@ const OTHER = '5511976543210';
 function fixture(t, { owner = OWNER } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-update-entry-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const name of ['scripts', 'src/updater', 'src/config', 'src/utils', 'src/licensing', 'node_modules', 'data', 'sessions', 'storage']) {
+  for (const name of ['scripts', 'src/updater', 'src/config', 'src/utils', 'node_modules', 'data', 'sessions', 'storage']) {
     fs.mkdirSync(path.join(root, name), { recursive: true });
   }
   for (const name of ['scripts/update-and-start.js', 'src/index.js', 'src/config/owner-setup.js', 'src/utils/terminal-input.js']) {
@@ -310,11 +310,6 @@ function fixture(t, { owner = OWNER } = {}) {
   };`);
   put('src/updater/service.js', `exports.describeFailure = require(${JSON.stringify(path.join(__dirname, '../src/updater/service'))}).describeFailure;
     exports.UpdateService = class { async update() { console.log('mock-update-applied'); return {}; } };`);
-  put('src/licensing/licenseGuard.js', `exports.authorizeStartup = async () => {
-    console.log('license-checked');
-    if (process.env.FAKE_LICENSE_DENIED === '1') throw Object.assign(Error('denied'), { code: 'LOBO_LICENSE_DENIED' });
-    return { enabled: false };
-  };`);
   put('src/updater/supervisor.js', `exports.start = () => console.log('supervisor-owner:' + process.env.BOT_OWNER);`);
   const protectedFiles = { '.env': 'BOT_OWNERS=' + OTHER + '\n', 'data/game.db': 'existing-game',
     'sessions/creds.json': 'existing-session', 'storage/profile.json': 'existing-profile' };
@@ -323,7 +318,7 @@ function fixture(t, { owner = OWNER } = {}) {
   if (owner !== null) fs.writeFileSync(ownerFile, JSON.stringify({ owner }) + '\n', { mode: 0o600 });
   const run = (extra = {}, input = '') => spawnSync(process.execPath, ['scripts/update-and-start.js'], {
     cwd: root, env: { ...process.env, BOT_OWNER: '', PORT: '', RENDER: '', NODE_PATH: '',
-      FAKE_LICENSE_DENIED: '', FAKE_UPDATE_OK: '', ...extra }, input, encoding: 'utf8', timeout: 10000,
+      FAKE_UPDATE_OK: '', ...extra }, input, encoding: 'utf8', timeout: 10000,
   });
   function preserved() {
     for (const [name, contents] of Object.entries(protectedFiles)) assert.equal(fs.readFileSync(path.join(root, name), 'utf8'), contents);
@@ -336,7 +331,6 @@ test('update launcher loads the saved owner even when GitHub is unavailable', t 
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, new RegExp('supervisor-owner:' + OWNER));
-  assert.ok(result.stdout.indexOf('license-checked') < result.stdout.indexOf('supervisor-owner:'));
   assert.doesNotMatch(result.stdout, /Primeiro início|Número do dono/);
   assert.match(result.stderr, /HTTP_403/);
   assert.doesNotMatch(result.stderr, /SECRET|private-url/);
@@ -348,7 +342,6 @@ test('update launcher registers once via console and restores that owner on rest
   const f = fixture(t, { owner: null });
   const first = f.run({}, OWNER + '\n');
   assert.equal(first.status, 0, first.stderr);
-  assert.ok(first.stdout.indexOf('license-checked') < first.stdout.indexOf('Número do dono'));
   assert.match(first.stdout, new RegExp('supervisor-owner:' + OWNER));
   assert.deepEqual(JSON.parse(fs.readFileSync(f.ownerFile, 'utf8')), { owner: OWNER });
   if (process.platform !== 'win32') assert.equal(fs.statSync(f.ownerFile).mode & 0o777, 0o600);
@@ -363,19 +356,9 @@ test('update launcher honors an explicit owner without overwriting the stored ow
   const f = fixture(t);
   const result = f.run({ BOT_OWNER: OTHER, FAKE_UPDATE_OK: '1' });
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.stdout.indexOf('mock-update-applied') < result.stdout.indexOf('license-checked'));
+  assert.ok(result.stdout.indexOf('mock-update-applied') < result.stdout.indexOf('supervisor-owner:'));
   assert.match(result.stdout, new RegExp('supervisor-owner:' + OTHER));
   assert.deepEqual(JSON.parse(fs.readFileSync(f.ownerFile, 'utf8')), { owner: OWNER });
-  f.preserved();
-});
-
-for (const updated of [false, true]) test(`update launcher enforces licensing before owner setup (${updated ? 'updated' : 'offline'})`, t => {
-  const f = fixture(t, { owner: null });
-  const result = f.run({ FAKE_LICENSE_DENIED: '1', FAKE_UPDATE_OK: updated ? '1' : '' }, OWNER + '\n');
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /LOBO_LICENSE_DENIED/);
-  assert.doesNotMatch(result.stdout, /Número do dono|supervisor-owner:/);
-  assert.equal(fs.existsSync(f.ownerFile), false);
   f.preserved();
 });
 

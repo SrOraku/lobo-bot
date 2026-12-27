@@ -36,7 +36,7 @@ function testEnvironment(source = process.env) {
   if (source.LOBO_TEST_KEEP_ENV === '1') return { ...source, NODE_ENV: 'test' };
   const env = {};
   for (const [key, value] of Object.entries(source)) if (KEEP_ENV.test(key) && typeof value === 'string') env[key] = value;
-  return { ...env, NODE_ENV: 'test', LOBO_API_URL: '', LOBO_LICENSE_KEY: '' }; // igual ao CI
+  return { ...env, NODE_ENV: 'test' }; // igual ao CI
 }
 
 // ── recursos ──

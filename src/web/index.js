@@ -2,7 +2,6 @@
 // Liga o painel web ao bot. Só sobe quando PANEL_PORT está definido: sem isso nada muda no bot.
 // Idempotente: o bot chama attach() a cada reconexão e o servidor sobe uma única vez.
 
-const fs = require('node:fs');
 const path = require('node:path');
 const { createAuth } = require('./auth');
 const { createAudit } = require('./audit');
@@ -58,11 +57,7 @@ function withTimeout(promise, ms) {
 }
 
 function readLicense() {
-  let configured = false;
-  try { configured = require('../licensing/licenseClient').configured(); } catch { /* licenciamento indisponível */ }
-  let lastAuthorizedAt = 0;
-  try { lastAuthorizedAt = Number(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../data/lobo-license-state.json'), 'utf8')).lastAuthorizedAt) || 0; } catch { /* ainda não há registro */ }
-  return { configured, lastAuthorizedAt };
+  try { return require('../licensing/paid-access').describe(); } catch { return {}; }
 }
 
 function build(cfg, deps = {}) {
