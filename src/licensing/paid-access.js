@@ -24,6 +24,7 @@ const path = require('node:path');
 
 // Chave pública Ed25519 do Painel Lobo Bot. Aceita PEM ("-----BEGIN PUBLIC KEY-----"), os 32 bytes da chave em
 // base64, base64url ou hex, a SPKI em base64 ou um JWK. Vazia: trava desligada.
+// Com dois painéis gerando chaves, use uma lista: ['pública de um', 'pública do outro'].
 const PUBLIC_KEY = '';
 
 const PREFIX = 'LOBO2';
@@ -45,6 +46,11 @@ const STATUS = new Set(['meuacesso', 'meuplano']);
 // ── Chave pública ────────────────────────────────────────────────────────────────────────────────────────
 // { off: true } = trava desligada; { invalid: true } = chave com defeito (o bot fica parado); { key } = pronta.
 function parsePublicKey(value) {
+  if (Array.isArray(value)) {
+    const all = value.map(item => parsePublicKey(item)).filter(item => !item.off);
+    if (!all.length) return { off: true };
+    return all.some(item => item.invalid) ? { invalid: true } : { key: all[0].key, keys: all.map(item => item.key) };
+  }
   const text = String(value ?? '').trim();
   if (!text) return { off: true };
   try {
@@ -101,7 +107,7 @@ function verifyKey(input, verifier, { now = Date.now(), future = true } = {}) {
   if (signature.length !== 64 || signature.toString('base64url') !== parts[2]) return fail('FORMAT');
   if (!verifier?.key) return fail(verifier?.invalid ? 'BROKEN' : 'DISABLED');
   let valid = false;
-  try { valid = crypto.verify(null, Buffer.from(`${PREFIX}.${parts[1]}`), verifier.key, signature); } catch { valid = false; }
+  try { valid = (verifier.keys || [verifier.key]).some(key => crypto.verify(null, Buffer.from(`${PREFIX}.${parts[1]}`), key, signature)); } catch { valid = false; }
   if (!valid) return fail('SIGNATURE');
   let data;
   try { data = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')); } catch { return fail('PAYLOAD'); }

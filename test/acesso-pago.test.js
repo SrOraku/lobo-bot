@@ -119,6 +119,14 @@ test('chave pública: PEM, 32 bytes (base64, base64url, hex), SPKI e JWK; vazia 
   assert.deepEqual(L.parsePublicKey('   '), { off: true });
   const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey.export({ type: 'spki', format: 'pem' });
   for (const value of ['lixo!', 'abc', ec, '{"kty":"OKP"}']) assert.deepEqual(L.parsePublicKey(value), { invalid: true }, value.slice(0, 20));
+  // Dois painéis: vale a assinatura de qualquer um da lista, e só deles. Uma pública com defeito não abre nada.
+  const second = crypto.generateKeyPairSync('ed25519'), both = L.parsePublicKey(['', PEM, second.publicKey.export({ type: 'spki', format: 'pem' })]);
+  assert.equal(L.verifyKey(key, both, { now: T0 }).ok, true);
+  assert.equal(L.verifyKey(keyFor({ privateKey: second.privateKey }), both, { now: T0 }).ok, true);
+  assert.equal(L.verifyKey(keyFor({ privateKey: intruder.privateKey }), both, { now: T0 }).code, 'SIGNATURE');
+  assert.deepEqual(L.parsePublicKey([]), { off: true });
+  assert.deepEqual(L.parsePublicKey(['', ' ']), { off: true });
+  assert.deepEqual(L.parsePublicKey([PEM, 'lixo!']), { invalid: true });
   // A chave que vai no código: vazia (trava desligada) ou uma chave Ed25519 válida. Nunca um valor com defeito.
   assert.ok(L.PUBLIC_KEY === '' || L.parsePublicKey(L.PUBLIC_KEY).key, 'PUBLIC_KEY do código está com defeito');
 });
