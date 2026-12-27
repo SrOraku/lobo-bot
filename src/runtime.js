@@ -190,7 +190,8 @@ async function startBot() {
       }
     } catch (error) { logger.error({ component: 'stats', code: error.code || 'STATS_START_FAILED' }, 'Falha ao ligar as estatísticas do grupo.'); }
     // Se acabamos de reiniciar por uma atualização, quem pediu recebe a confirmação do commit que está de fato rodando.
-    try { await require('./updater/service').deliverRestartNotice(currentSocket); }
+    // Sem licença ativa o bot fica calado: a confirmação não é enviada (o console mostra o estado da licença).
+    try { if (require('./licensing/paid-access').liberado()) await require('./updater/service').deliverRestartNotice(currentSocket); }
     catch (error) { logger.warn({ component: 'updater', code: error.code || 'RESTART_NOTICE_FAILED' }, 'Não foi possível confirmar a atualização ao dono.'); }
     // Painel web (só sobe com PANEL_PORT; idempotente entre reconexões). Falha do painel nunca derruba o bot.
     try { require('./web').attach(currentSocket); }
@@ -198,8 +199,9 @@ async function startBot() {
     await announceOnline(currentSocket, user);
     if (!session.isActive()) return;
     // O cartão "CONEXÃO ESTABELECIDA" aparece no console da hospedagem, não no privado do dono a cada reconexão.
-    // Para voltar a receber no WhatsApp: CONNECTION_NOTICE=whatsapp no .env.
-    const ownerJid = config.get('BOT_OWNER'), notice = require('./menus/render').connectionNotice();
+    // Para voltar a receber no WhatsApp: CONNECTION_NOTICE=whatsapp no .env. Sem licença ativa o bot não manda nada
+    // no WhatsApp: o cartão fica só no console.
+    const ownerJid = require('./licensing/paid-access').liberado() ? config.get('BOT_OWNER') : null, notice = require('./menus/render').connectionNotice();
     if (String(process.env.CONNECTION_NOTICE || '').trim().toLowerCase() === 'whatsapp' && ownerJid) await currentSocket.sendMessage(`${ownerJid}@s.whatsapp.net`, { text: notice }).catch(() => {});
     else { const { clean } = require('./ui/console'); terminal.interactive(notice.split('\n').map(line => clean(line.replace(/[*_`]/g, ''))).join('\n')); }
   } });
@@ -210,12 +212,14 @@ async function startBot() {
   // ============================================================
 
   // ── Mensagens ────────────────────────────────────────────────
-  session.listen('messages.update',updates=>{require('./security/groups/service').security().engine.edits(currentSocket,updates,(jid,id)=>store.loadMessage(jid,id)).catch(error=>logger.error({component:'security',code:error.code||'EDIT_EVENT_FAILED'},'Falha no evento de edição.'));});
+  // Sem licença ativa (src/licensing/paid-access.js) as proteções também ficam paradas.
+  const licensed = () => require('./licensing/paid-access').liberado();
+  session.listen('messages.update',updates=>{if(!licensed())return;require('./security/groups/service').security().engine.edits(currentSocket,updates,(jid,id)=>store.loadMessage(jid,id)).catch(error=>logger.error({component:'security',code:error.code||'EDIT_EVENT_FAILED'},'Falha no evento de edição.'));});
   session.listen('messages.upsert', async ({ messages, type }) => {
     await pluginsReady;
     if (!session.isActive()) return;
     for (const msg of messages) {
-      if(type==='notify'&&msg.messageStubType===(await loadBaileys()).WAMessageStubType.GROUP_CHANGE_ICON)require('./security/groups/service').security().engine.picture(currentSocket,msg).catch(error=>logger.error({component:'security',code:error.code||'PICTURE_EVENT_FAILED'},'Falha no evento de foto.'));
+      if(type==='notify'&&msg.messageStubType===(await loadBaileys()).WAMessageStubType.GROUP_CHANGE_ICON&&licensed())require('./security/groups/service').security().engine.picture(currentSocket,msg).catch(error=>logger.error({component:'security',code:error.code||'PICTURE_EVENT_FAILED'},'Falha no evento de foto.'));
       if (!msg.message) continue;
 
       if (type !== 'notify') continue;

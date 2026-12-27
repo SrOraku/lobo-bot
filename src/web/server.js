@@ -9,6 +9,8 @@ const path = require('node:path');
 const { createLimiter } = require('./auth');
 const { maskIp, maskPhone } = require('./audit');
 const { PanelError } = require('./errors');
+// Sem licença ativa (src/licensing/paid-access.js) as ações do painel também ficam paradas; consultar continua.
+const LOCKED = 'O bot está sem licença ativa. O dono precisa mandar !resgatar CHAVE no WhatsApp para liberar.';
 
 const UI_DIR = path.join(__dirname, 'ui');
 const MAX_BODY = 4096;
@@ -47,6 +49,7 @@ function parseCookies(header) {
 }
 
 function createPanelServer({ auth, audit, status, groups = null, automation = null, economy = null, alcateias = null, admin = null, actions = null, publicUrl = '', allowHttp = false, trustProxy = false, logger = null, now = Date.now, assets = null,
+  licensed = () => require('../licensing/paid-access').liberado(),
   sessions = { api: 120, exchange: 10, unauthenticated: 60 } } = {}) {
   if (!auth || !audit || !status) throw new TypeError('auth, audit e status são obrigatórios');
   let ui = assets;
@@ -196,6 +199,7 @@ function createPanelServer({ auth, audit, status, groups = null, automation = nu
         if (automation && method === 'GET' && pathname === '/api/groups/security') return json(res, 200, automation.securityOverview(url.searchParams.get('jid')));
         if (automation && method === 'GET' && pathname === '/api/groups/ecosystem') return json(res, 200, automation.ecosystemOverview(url.searchParams.get('jid')));
         if ((pathname === '/api/groups/preview' || pathname === '/api/groups/apply') && method === 'POST') {
+          if (!licensed()) return fail(res, 423, 'licenca', {}, LOCKED);
           if (!writeLimiter.take(session.key)) return fail(res, 429, 'limite', { 'retry-after': String(writeLimiter.retryAfter(session.key)) });
           const body = await readJson(req);
           if (pathname === '/api/groups/preview') return json(res, 200, await groups.preview(body, actor));
@@ -233,6 +237,7 @@ function createPanelServer({ auth, audit, status, groups = null, automation = nu
       if (!actions) return fail(res, 404, 'nao_disponivel');
       if (method !== 'POST') return fail(res, 405, 'metodo', { allow: 'POST' });
       const actor = { phone: session.phone, sessionId: session.publicId };
+      if (!licensed()) return fail(res, 423, 'licenca', {}, LOCKED);
       try {
         if (!writeLimiter.take(session.key)) return fail(res, 429, 'limite', { 'retry-after': String(writeLimiter.retryAfter(session.key)) });
         const body = await readJson(req);

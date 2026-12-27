@@ -38,6 +38,11 @@ async function processMessage(sock, msg) {
 
     const parts = body.startsWith(PREFIX) ? body.slice(PREFIX.length).trim().split(/\s+/) : [];
     const command = parts.shift()?.toLowerCase();
+    // Licença do bot (Painel Lobo Bot): sem licença ativa nada roda daqui para baixo (comandos, proteções e
+    // automações). Só o BOT_OWNER ou o criador, quando manda um comando, recebe o pedido de !resgatar CHAVE.
+    const license = require('../licensing/paid-access');
+    const licenseCtx = { jid, sender, isGroup, msg, command, args: parts, PREFIX };
+    if (!license.liberado()) { await license.whileLocked(sock, licenseCtx); return; }
     const dispatch = (user) => {
       const { groupNames } = require('../utils/group-names');
       const groupName = isGroup ? groupNames.nameOf(jid) || db.getGroup(jid)?.name || null : null;
@@ -107,7 +112,11 @@ async function processMessage(sock, msg) {
     }
     if (!body.startsWith(PREFIX)) return;
 
+    // !resgatar e !meuacesso são só do dono: de qualquer outra pessoa ficam sem resposta e a chave não é usada.
+    if (license.handles(command)) { await license.command(sock, licenseCtx); return; }
     await dispatch(user);
+    // Licença perto do fim (3 dias e 1 dia): o dono é avisado depois de um comando dele no privado.
+    if (!isGroup) await license.remind(sock, licenseCtx).catch(() => {});
     try {
       const progress=require('../progression/service').progression();
       progress.touch(jid,sender);

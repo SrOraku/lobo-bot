@@ -857,7 +857,7 @@ function realModules() {
   return modulePromise;
 }
 
-async function fixture(t, { prefix = '!' } = {}) {
+async function fixture(t, { prefix = '!', licensed = () => true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-war-plugin-'));
   const modules = await realModules();
   const sent = [], logs = [];
@@ -874,7 +874,7 @@ async function fixture(t, { prefix = '!' } = {}) {
     async sendMessage(chatId, content, options) { sent.push({ chatId, content, options }); return { key: { id: `reply-${sent.length}` } }; },
   };
   const plugin = createPlugin({ root, now: () => clock.now, random: () => 0.5, warInterval: 0,
-    warAllowed: () => allowed, loadModules: async () => modules, loadUpstream: () => upstream });
+    warAllowed: () => allowed, licensed, loadModules: async () => modules, loadUpstream: () => upstream });
   t.after(async () => { await plugin.onUnload(); await plugin.drain(); fs.rmSync(root, { recursive: true, force: true }); });
   // Cada comando chega 2 s depois do anterior, como mensagens reais.
   async function say(sender, text, { chat = GROUP, wait = 2000 } = {}) {
@@ -916,6 +916,20 @@ test('!guerra é um comando do plugin e aparece no catálogo da alcateia', async
   assert.match(rules, /O Clã Sanguis Noctis, liderado por Vladren Noctis, o Soberano da Noite Eterna, é controlado pelo bot e ataca todos os dias às 9h, 12h, 15h, 18h, 21h\./);
   assert.match(rules, /O Clã Sanguis Noctis se alimenta da floresta doente: .* em 85 ou mais ele ataca 15% mais fraco; abaixo de 70, 10% mais forte; abaixo de 50, 25% mais forte\./);
   assert.doesNotMatch(rules, /Alcateia Sombria|ela ataca|A Clã/);
+});
+
+test('sem licença ativa a guerra não avança nem avisa; com a licença de volta, o ataque sai uma vez', async t => {
+  let licensed = false;
+  const f = await fixture(t, { licensed: () => licensed });
+  await f.plugin.onLoad(f.sock);
+  await conquer(f);
+  f.sent.length = 0;
+  f.clock.now = Date.parse('2027-01-15T12:01:00Z'); // 09:01 em Brasília
+  assert.equal(await f.plugin.warTick(), 0, 'sem licença nada é enviado');
+  assert.equal(f.sent.length, 0);
+  licensed = true;
+  assert.equal(await f.plugin.warTick(), 1);
+  assert.equal(f.sent.length, 1);
 });
 
 test('o relógio faz o Clã Sanguis Noctis atacar e avisa o grupo uma vez por ataque', async t => {

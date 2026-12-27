@@ -769,6 +769,18 @@ test('Gartic encerra a rodada sem anunciar em um grupo pausado', async t => {
   assert.equal(g.read(CHAT).active, false);
   assert.deepEqual(sent, [ARTIST]);
 });
+
+test('Gartic sem licença ativa encerra a rodada no prazo sem anunciar no grupo', async t => {
+  const { api } = setup(t);
+  let expire;
+  const g = createGartic(api, { licensed: () => false, schedule(fn) { expire = fn; return { unref() {} }; } });
+  t.after(() => g.stop());
+  const sent = [], sock = { sendMessage: async jid => sent.push(jid) };
+  await g.command(sock, { jid: CHAT, sender: ARTIST, args: ['iniciar'] });
+  expire();
+  assert.equal(g.read(CHAT).active, false, 'a rodada termina no prazo de qualquer jeito');
+  assert.deepEqual(sent, [ARTIST], 'só o segredo do desenhista (antes de vencer); nada no grupo');
+});
 }
 }
 

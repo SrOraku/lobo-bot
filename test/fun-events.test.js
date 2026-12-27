@@ -123,6 +123,21 @@ test('eventolobo: só admin inicia, predefinição e duração válidas, um por 
   assert.equal(PRESETS.duelos.kind, 'evento');
 });
 
+test('sem licença ativa o varredor não anuncia nem dá o evento como encerrado; com a licença de volta, anuncia uma vez', async t => {
+  const { sweepEvents } = require('../src/fun/domains/events');
+  const f = make(t);
+  await f.run('eventolobo', 'ana', ['iniciar', 'festa', '3h'], ADMIN);
+  f.advance(4 * HOUR);
+  f.fun.services.lastSock = f.sock;
+  const before = f.sent.length;
+  assert.equal(sweepEvents(f.fun, () => false), 0);
+  assert.equal(f.sent.length, before, 'nada é enviado sem licença');
+  assert.equal(sweepEvents(f.fun, () => true), 1, 'o evento continuava pendente');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(f.plain(f.sent.slice(before)), /Festa da Alcateia encerrado/);
+  assert.equal(sweepEvents(f.fun, () => true), 0, 'não anuncia duas vezes');
+});
+
 test('eventolobo: termina sozinho no prazo, agenda para depois, cancela e limita a quantidade por semana', async t => {
   const f = make(t);
   await f.run('eventolobo', 'ana', ['iniciar', 'festa', '3h'], ADMIN);

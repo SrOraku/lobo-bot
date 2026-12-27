@@ -7,8 +7,12 @@ const goodbyeImage = path.join(__dirname, '../assets/despedida.jpg');
 const { welcomeCaption, GOODBYE } = require('../menus/group-captions');
 const { cleanJid, getNumber, logger } = require('../utils/helpers');
 
+// Licença do bot: sem licença ativa os eventos de grupo não fazem nada (proteções, lista negra, boas-vindas e bônus).
+const licensed = () => require('../licensing/paid-access').liberado();
+
 async function processGroupParticipantsUpdate(sock, update) {
   try {
+    if (!licensed()) return;
     const { id, participants, action } = update;
     const guard = require('../security/groups/service').security();
     await guard.engine.participants(sock,update);
@@ -84,6 +88,7 @@ async function processGroupParticipantsUpdate(sock, update) {
 
 async function handleGroupsUpdate(sock, updates) {
   try {
+    if (!licensed()) return;
     for (const update of updates) {
       if (!update.id) continue;
       await require('../security/groups/service').security().engine.groups(sock,update);

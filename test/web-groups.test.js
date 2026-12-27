@@ -31,7 +31,7 @@ function request(port, { method = 'GET', url = '/', headers = {}, body } = {}) {
   });
 }
 
-async function setup(t, { botAdmin = true, owners = new Set([OWNER, OTHER]) } = {}) {
+async function setup(t, { botAdmin = true, owners = new Set([OWNER, OTHER]), licensed = () => true } = {}) {
   const db = new Database(':memory:');
   const log = console.log; console.log = () => {}; try { runMigrations(db); } finally { console.log = log; }
   for (const [jid, name] of [[G1, 'Matilha Alfa'], [G2, 'Matilha Beta']]) db.prepare('INSERT INTO groups(jid,name) VALUES (?,?)').run(jid, name);
@@ -44,7 +44,7 @@ async function setup(t, { botAdmin = true, owners = new Set([OWNER, OTHER]) } = 
   const status = createStatus({ db, now });
   const flags = { botAdmin };
   const groups = createGroups({ db, store, now, getBotAdmin: async () => flags.botAdmin });
-  const server = createPanelServer({ auth, audit, status, groups, allowHttp: true, now });
+  const server = createPanelServer({ auth, audit, status, groups, allowHttp: true, now, licensed });
   const { port } = await server.start({ port: 0, host: '127.0.0.1' });
   t.after(() => server.stop());
   const app = { db, store, manager, auth, audit, groups, server, port, flags, owners, clock };
@@ -119,6 +119,25 @@ test('ativar pelo painel: mesma regra, mesma auditoria e mesmo estado que o What
   await app.change(s, { jid: G1, features: [{ id: 'antilink', enabled: true }] });
   assert.equal(app.db.prepare('SELECT antilink FROM groups WHERE jid=?').get(G1).antilink, 1);
   assert.equal(app.db.prepare('SELECT antilink FROM groups WHERE jid=?').get(G2).antilink, 0);
+});
+
+test('sem licença ativa o painel não altera grupos (423); a leitura continua; com a licença de volta, altera', async t => {
+  let active = false;
+  const app = await setup(t, { licensed: () => active });
+  const s = await app.login();
+  assert.equal((await app.get('/api/groups', s.cookie)).status, 200, 'consultar continua liberado');
+  for (const url of ['/api/groups/preview', '/api/groups/apply']) {
+    const res = await app.post(url, { jid: G1, features: [{ id: 'antispam', enabled: true }] }, s);
+    assert.equal(res.status, 423, url);
+    assert.equal(res.json().error, 'licenca');
+    assert.match(res.json().message, /sem licença ativa.*!resgatar CHAVE/);
+  }
+  assert.equal(app.manager.isEnabled(G1, 'antispam'), false, 'nada mudou');
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM activation_audit').get().n, 0);
+  active = true;
+  const { apply } = await app.change(s, { jid: G1, features: [{ id: 'antispam', enabled: true }] });
+  assert.equal(apply.status, 200, apply.text);
+  assert.equal(app.manager.isEnabled(G1, 'antispam'), true);
 });
 
 test('isolamento entre grupos: nenhuma operação num grupo toca a política, o espelho ou a auditoria do outro', async t => {

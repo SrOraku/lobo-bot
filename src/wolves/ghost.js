@@ -118,9 +118,9 @@ function watch(sock, chat, now = Date.now()) {
   seen.set(chat, now);
   start();
 }
-async function tick(now = Date.now()) {
+async function tick(now = Date.now(), licensed = () => require('../licensing/paid-access').liberado()) {
   const sock = lastSock;
-  if (!sock) return [];
+  if (!sock || !licensed()) return []; // sem licença ativa o Vladren não ataca
   const done = [];
   for (const [chat, at] of [...seen]) {
     if (now - at > ACTIVE_GROUP_MS) { seen.delete(chat); continue; }

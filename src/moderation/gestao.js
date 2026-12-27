@@ -111,7 +111,7 @@ function brt(ms) {
   return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 function createGestao({ store, enabled = () => true, now = Date.now, security = () => require('../security/groups/service').security(), warnings = () => require('./warnings').getWarningStore(),
-  log = () => {}, every = MINUTE } = {}) {
+  log = () => {}, every = MINUTE, licensed = () => require('../licensing/paid-access').liberado() } = {}) {
   const recent = new Map(); // memória curta por grupo: escalada, insistência e repetição (nada vai para o banco)
   const alerts = new Map();
   let socket = null, timer = null, ticks = 0;
@@ -172,7 +172,7 @@ function createGestao({ store, enabled = () => true, now = Date.now, security = 
   }
 
   async function tick() {
-    if (!socket) return;
+    if (!socket || !licensed()) return; // sem licença ativa o grupo não abre/fecha sozinho
     ticks++;
     const t = brt(now());
     for (const row of store.scheduledGroups()) {

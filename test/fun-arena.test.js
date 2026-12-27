@@ -176,6 +176,21 @@ test('tempo limite: o varredor anuncia, o adversário vence, jogar tarde não re
   assert.equal(f.fun.store.stat(CHAT, f.fun.identity.keyOf(CHAT, USERS.ana), 'arena_partidas'), 2, 'cada partida conta uma vez');
 });
 
+test('sem licença ativa o varredor não encerra partidas por tempo nem anuncia; com a licença de volta, encerra uma vez', async t => {
+  const f = make(t);
+  await f.start('jogodavelha');
+  f.advance(BY_ID.jogodavelha.limit + 1_000);
+  f.fun.services.lastSock = f.sock;
+  const before = f.sent.length;
+  assert.equal(arenaDomain.sweepAll(f.fun, () => false), 0);
+  assert.equal(f.sent.length, before, 'nada é enviado sem licença');
+  assert.equal(f.row().status, 'ativa', 'a partida espera a licença voltar');
+  assert.equal(arenaDomain.sweepAll(f.fun, () => true), 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.row().status, 'encerrada');
+  assert.ok(f.sent.length > before, 'o encerramento é anunciado');
+});
+
 test('mão secreta: vai para o privado de cada jogador, nunca para o grupo, e !mao reenvia', async t => {
   const f = make(t);
   const opening = await f.start('uno');

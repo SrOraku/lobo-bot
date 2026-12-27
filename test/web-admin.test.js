@@ -40,7 +40,7 @@ function request(port, { method = 'GET', url = '/', headers = {}, body } = {}) {
   });
 }
 
-async function setup(t, { backups, updater, sendCode } = {}) {
+async function setup(t, { backups, updater, sendCode, licensed = () => true } = {}) {
   const raw = new Database(':memory:');
   const log = console.log; console.log = () => {}; try { runMigrations(raw); } finally { console.log = log; }
   const db = createScopedDatabase(raw);
@@ -54,7 +54,7 @@ async function setup(t, { backups, updater, sendCode } = {}) {
   const warnings = [];
   const admin = createAdmin({ owners: { config: () => config, settings: () => settings, lib: () => ownersLib }, updater: updater || { diagnostic: async () => ({ status: null, report: null }) }, backups: fakeBackups, now, logger: { warn: (...a) => warnings.push(a), error: (...a) => warnings.push(a) } });
   const actions = createActions({ domains: admin.domains, now, sendCode: sendCode === undefined ? async (phone, code, summary) => { sent.push({ phone, code, summary }); } : sendCode });
-  const server = createPanelServer({ auth, audit, status: createStatus({ db, now }), admin, actions, allowHttp: true, now });
+  const server = createPanelServer({ auth, audit, status: createStatus({ db, now }), admin, actions, allowHttp: true, now, licensed });
   const { port } = await server.start({ port: 0, host: '127.0.0.1' });
   t.after(() => { server.stop(); raw.close(); });
   const app = { raw, settings, auth, admin, actions, port, clock, sent, created, warnings };
@@ -97,6 +97,23 @@ test('acesso: sem sessão 401 e dono removido perde o acesso na hora', async t =
   assert.equal((await app.get('/api/admin', guest.cookie)).status, 200);
   app.settings.set('owners', [], ROOT, 'teste');
   assert.equal((await app.get('/api/admin', guest.cookie)).status, 401, 'removido pelo WhatsApp, perde o painel imediatamente');
+});
+
+test('sem licença ativa as ações do painel param (423): nenhum código é enviado e nada é gravado', async t => {
+  let active = false;
+  const app = await setup(t, { licensed: () => active });
+  const s = await app.login();
+  assert.equal((await app.get('/api/admin', s.cookie)).status, 200, 'a visão geral continua aberta');
+  for (const url of ['/api/actions/preview', '/api/actions/apply']) {
+    const res = await app.post(url, { domain: 'owners', action: 'add', number: NEW_OWNER }, s);
+    assert.equal(res.status, 423, url);
+    assert.equal(res.json().error, 'licenca');
+  }
+  assert.equal(app.sent.length, 0, 'nenhum código de confirmação sai pelo WhatsApp');
+  assert.deepEqual(app.settings.get('owners', []), []);
+  active = true;
+  const { apply } = await app.critical({ domain: 'owners', action: 'add', number: NEW_OWNER }, s);
+  assert.equal(apply.status, 200, apply.text);
 });
 
 test('cadastrar dono: revisão, código no WhatsApp, efeito no armazenamento do !donos e auditoria', async t => {

@@ -30,7 +30,7 @@ function progressiveHint(state, timestamp) {
 }
 
 function createGartic(api, { now = Date.now, pick = crypto.randomInt, schedule = setTimeout, cancel = clearTimeout,
-  groupEnabled = () => true } = {}) {
+  groupEnabled = () => true, licensed = () => require('../licensing/paid-access').liberado() } = {}) {
   const db = api.db, timers = new Map();
   const queue = new (require('../core/keyed-queue').KeyedQueue)({ maxKeys: 500, maxPending: 10 });
   const read = chat => {
@@ -52,7 +52,8 @@ function createGartic(api, { now = Date.now, pick = crypto.randomInt, schedule =
       const current = read(chat);
       if (current?.id !== state.id || !current.active) return;
       save(chat, { ...current, active: false });
-      try { if (!groupEnabled(chat)) return; }
+      // A rodada termina de qualquer jeito; o aviso só sai com o grupo ligado e a licença do bot ativa.
+      try { if (!groupEnabled(chat) || !licensed()) return; }
       catch { return; } // Sem acesso à configuração, não publique o aviso no grupo.
       sock.sendMessage(chat, { text: card('🎨 TEMPO ENCERRADO', [`*Palavra:* ${mono(current.word)}`], {
         tip: current.round < current.total ? `_Continue com_ ${commandText(require('../config').get('PREFIX') + 'gartic proxima')}` : '_Sessão concluída.',
