@@ -4,11 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const welcomeImage = path.join(__dirname, '../assets/bem-vindo.jpg');
 const goodbyeImage = path.join(__dirname, '../assets/despedida.jpg');
-const { welcomeCaption, GOODBYE } = require('../menus/group-captions');
+const { welcomeCaption, removedCaption, GOODBYE } = require('../menus/group-captions');
 const { cleanJid, getNumber, logger } = require('../utils/helpers');
 
 // Licença do bot: sem licença ativa os eventos de grupo não fazem nada (proteções, lista negra, boas-vindas e bônus).
 const licensed = () => require('../licensing/paid-access').liberado();
+
+// Saiu sozinho: quem fez a ação (author ou authorPn, LID ou telefone) é a própria pessoa. Sem autor, conta como saída (como antes).
+function selfLeave(update, ids) {
+  const authors = [update.author, update.authorPn].filter(Boolean).map(cleanJid);
+  return !authors.length || authors.some(author => ids.includes(author));
+}
 
 async function processGroupParticipantsUpdate(sock, update) {
   try {
@@ -72,11 +78,13 @@ async function processGroupParticipantsUpdate(sock, update) {
 
       } else if (action === 'remove') {
         if (require('../activations/manager').manager.isEnabled(id,'despedida')) {
+          // Saiu sozinho: despedida. Removido por um admin ou pelo bot: aviso de remoção, com a mesma imagem.
+          const caption = selfLeave(update, ids) ? GOODBYE : removedCaption(number);
           try {
-            await sock.sendMessage(id, {image: fs.readFileSync(goodbyeImage), caption: GOODBYE, mentions: [jid]});
+            await sock.sendMessage(id, {image: fs.readFileSync(goodbyeImage), caption, mentions: [jid]});
           } catch {
             logger.warn('Não foi possível enviar a imagem de despedida; enviando texto.');
-            await sock.sendMessage(id, {text: GOODBYE, mentions: [jid]});
+            await sock.sendMessage(id, {text: caption, mentions: [jid]});
           }
         }
       }

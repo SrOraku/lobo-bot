@@ -7,16 +7,31 @@
 {
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {WELCOME,GOODBYE,welcomeCaption}=require('../src/menus/group-captions');
+const {WELCOME,GOODBYE,REMOVED,welcomeCaption,removedCaption}=require('../src/menus/group-captions');
 test('welcome fills every group placeholder and mentions participant without changing the template',()=>{
  const caption=welcomeCaption('5543999999999','Lua Verde');
  assert.equal(caption,WELCOME.replaceAll('#numerodele#','@5543999999999').replaceAll('#nomedogp#','Lua Verde'));
  assert.equal(caption.includes('#nomedogp#'),false);
- assert.ok(caption.includes('🔮 𝐎𝐑𝐈𝐗𝐀́(𝐒)'));
- assert.ok(caption.includes('Compartilhe somente o que se sentir confortável.'));
+ // Pedido do dono: o Orixá saiu; signo, estado civil, cidade e foto ficam. O NFKC lê as letras em negrito (𝐒𝐈𝐆𝐍𝐎) como texto comum.
+ const plain=caption.normalize('NFKC');
+ assert.doesNotMatch(plain,/ORIX/i);
+ for(const field of ['SIGNO','ESTADO CIVIL','CIDADE'])assert.ok(plain.includes(field),field);
+ assert.ok(caption.includes('📸 E mande uma foto sua, se quiser.'));
+ assert.ok(caption.includes('🛡️ Não compartilhe endereço, documentos nem outros dados pessoais.'));
+ assert.ok(caption.includes('BEM-VINDO'));
 });
 test('group names are inserted literally rather than treated as replacement instructions',()=>{
  assert.ok(welcomeCaption('123','Lua $& #numerodele#').includes('Lua $& #numerodele#'));
+});
+test('removed notice inserts the mention literally rather than as replacement instructions',()=>{
+ assert.ok(removedCaption('55$&$1').includes('@55$&$1 foi removido(a) do grupo.'));
+});
+test('removed notice fills the mention and leaves no placeholder behind',()=>{
+ const caption=removedCaption('5543999999999');
+ assert.equal(caption,REMOVED.replaceAll('#numerodele#','@5543999999999'));
+ assert.equal(caption.includes('#numerodele#'),false);
+ assert.ok(caption.includes('REMOVIDO DA ALCATEIA'));
+ assert.ok(caption.includes('@5543999999999 foi removido(a) do grupo.'));
 });
 test('goodbye preserves the supplied satire, motto and closing',()=>{
  assert.ok(GOODBYE.includes('“MEU FILHO, ELE SÓ SAIU DO GRUPO.” 😂🌹'));
