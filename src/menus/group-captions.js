@@ -10,19 +10,26 @@ function caption(title, content) {
   return card(title, compact, { formatNumbers: false, tip: '🌹 _A alcateia continua sob a mesma lua._ 🐺' });
 }
 
-// Bem-vindo padrão, para qualquer grupo: curto, sem ficha de apresentação e sem dados pessoais.
+// Bem-vindo padrão, para qualquer grupo: apresentação curta (sem Orixás, signo ou estado civil) e aviso de privacidade.
 const WELCOME = caption('BEM-VINDO À ALCATEIA', `🌙 𝐎𝐥𝐚́, #numerodele#!
 𓆩 🐺 #nomedogp# 🐺 𓆪
 
 ────── 𓆩🌹𓆪 ──────
 
 🌹 Que bom ter você com a gente.
-Aqui a alcateia conversa, brinca e se ajuda.
+Para a alcateia te conhecer, faça sua apresentação:
+
+📝 𝐍𝐎𝐌𝐄 / 𝐀𝐏𝐄𝐋𝐈𝐃𝐎:
+🎂 𝐈𝐃𝐀𝐃𝐄:
+📍 𝐂𝐈𝐃𝐀𝐃𝐄 / 𝐄𝐒𝐓𝐀𝐃𝐎:
+🎮 𝐎 𝐐𝐔𝐄 𝐂𝐔𝐑𝐓𝐄:
+🐺 𝐎 𝐐𝐔𝐄 𝐁𝐔𝐒𝐂𝐀 𝐀𝐐𝐔𝐈:
+📸 E mande uma foto sua, se quiser.
+
+────── 𓆩🐺𓆪 ──────
 
 🤝 𝐑𝐄𝐒𝐏𝐄𝐈𝐓𝐎 𝐀𝐂𝐈𝐌𝐀 𝐃𝐄 𝐓𝐔𝐃𝐎
 Cada lobo tem sua história e seu caminho.
-
-💬 Se quiser, conte um pouco sobre você.
 🛡️ Não compartilhe endereço, documentos nem outros dados pessoais.
 
 ────── 🌹🐺🌹 ──────
