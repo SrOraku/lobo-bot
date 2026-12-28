@@ -1016,3 +1016,108 @@ test('automações pausadas (!automacoes pausar): repetição não sai, mas segu
   assert.equal(w.sent.length, 2); assert.match(w.sent[1].message.text, /Bom dia, matilha!/);
 });
 }
+
+// ── saída do grupo: despedida x aviso de remoção ── (bloco novo; fica aqui para caber no limite de 500 arquivos do atualizador antigo)
+{
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+
+test('saída do grupo: removido por admin ou pelo bot recebe o aviso de remoção; quem sai sozinho (ou sem autor) recebe a despedida', async t => {
+  const project = path.resolve(__dirname, '..');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lobo-saida-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.cpSync(path.join(project, 'src'), path.join(root, 'src'), { recursive: true, filter: name => path.basename(name) !== 'assets' });
+  // Das imagens, só a da despedida: o aviso de remoção usa a mesma.
+  const image = path.join(root, 'src', 'assets', 'despedida.jpg');
+  fs.mkdirSync(path.dirname(image));
+  fs.copyFileSync(path.join(project, 'src', 'assets', 'despedida.jpg'), image);
+  for (const name of ['addons', 'node_modules', 'package.json']) fs.symlinkSync(path.join(project, name), path.join(root, name));
+  const load = createRequire(path.join(root, 'package.json'));
+  const group = '12030021@g.us';
+  const admin = '5511990000023@s.whatsapp.net', adminLid = '77000023@lid', bot = '5511990000024@s.whatsapp.net';
+  const member = '5511990000021@s.whatsapp.net', phone = '5511990000022@s.whatsapp.net', lid = '77000022@lid';
+  const sent = [];
+  let imageFails = false;
+  const sock = {
+    user: { id: bot },
+    groupMetadata: async id => ({ id, subject: 'Grupo', participants: [] }),
+    sendMessage: async (jid, content) => {
+      if (imageFails && content.image) throw Error('imagem indisponível');
+      sent.push({ jid, ...content });
+      return { key: { id: 'sent-' + sent.length } };
+    },
+  };
+  const { handleGroupParticipantsUpdate } = load('./src/handlers/groupEvents');
+  const api = load('./src/utils/database');
+  t.after(() => api.db.close());
+  const leave = async update => {
+    const start = sent.length;
+    await handleGroupParticipantsUpdate(sock, { id: group, action: 'remove', ...update });
+    // Uma volta no laço de eventos: o arquivo de log abre depois, e a pasta temporária some no fim do teste.
+    await new Promise(resolve => setImmediate(resolve));
+    return sent.slice(start);
+  };
+  const text = messages => messages.map(m => m.text || m.caption || '').join('\n');
+
+  // Removido por outra pessoa (admin ou o próprio bot, por telefone ou LID): aviso de remoção e nada da despedida.
+  for (const update of [
+    { author: admin, participants: [member] },
+    { author: bot, participants: [member] },
+    { author: adminLid, authorPn: admin, participants: [{ id: lid, phoneNumber: phone }] },
+  ]) {
+    const messages = await leave(update);
+    assert.equal(messages.length, 1, JSON.stringify(update));
+    assert.match(text(messages), /REMOVIDO DA ALCATEIA/, JSON.stringify(update));
+    assert.doesNotMatch(text(messages), /SAÍDA DA ALCATEIA/, JSON.stringify(update));
+  }
+
+  // Mesma imagem da despedida, com a menção de quem saiu.
+  const kicked = await leave({ author: admin, participants: [member] });
+  assert.ok(fs.readFileSync(image).equals(kicked[0].image), 'mesma imagem da despedida');
+  assert.match(kicked[0].caption, /@5511990000021 foi removido\(a\) do grupo\./);
+  assert.deepEqual(kicked[0].mentions, [member]);
+
+  // Participante como objeto da Baileys 7 (id em LID): o texto mostra o telefone e a menção usa o id.
+  const byLid = await leave({ author: bot, participants: [{ id: lid, phoneNumber: phone }] });
+  assert.match(byLid[0].caption, /@5511990000022 foi removido\(a\) do grupo\./);
+  assert.deepEqual(byLid[0].mentions, [lid]);
+
+  // Se a imagem falhar, cai para texto do mesmo jeito.
+  imageFails = true;
+  const fallback = await leave({ author: admin, participants: [member] });
+  imageFails = false;
+  assert.equal(fallback.length, 1);
+  assert.ok(!fallback[0].image, 'sem imagem no envio de texto');
+  assert.match(fallback[0].text, /REMOVIDO DA ALCATEIA/);
+  assert.deepEqual(fallback[0].mentions, [member]);
+
+  // Saiu sozinho: algum identificador de quem fez (author ou authorPn) é da própria pessoa.
+  for (const update of [
+    { author: member, participants: [member] },
+    { author: lid, authorPn: phone, participants: [{ id: phone }] }, // autor em LID; o authorPn é o telefone da pessoa
+    { author: phone, participants: [{ id: lid, phoneNumber: phone }] }, // autor pelo telefone; participante em LID
+    { author: lid, participants: [{ id: phone, lid }] }, // participante pelo telefone, com o LID junto
+    { author: '5511990000021:7@s.whatsapp.net', participants: [member] }, // autor com o número do aparelho
+    { participants: [member] }, // evento sem autor: despedida, como antes
+  ]) {
+    const messages = await leave(update);
+    assert.equal(messages.length, 1, JSON.stringify(update));
+    assert.match(text(messages), /SAÍDA DA ALCATEIA/, JSON.stringify(update));
+    assert.doesNotMatch(text(messages), /REMOVIDO DA ALCATEIA/, JSON.stringify(update));
+  }
+
+  // Lista negra: quem está nela continua sem mensagem nenhuma, mesmo removido pelo bot.
+  const listed = '5511990000029@s.whatsapp.net';
+  load('./src/security/blacklist').createBlacklist(api.db).add(group, listed, [], admin);
+  assert.equal((await leave({ author: bot, participants: [listed] })).length, 0, 'lista negra sem mensagem');
+
+  // Despedida desligada: nem despedida nem aviso de remoção. (Conta as mensagens: comparar com a imagem junto pesa demais quando falha.)
+  await load('./src/activations/manager').manager.disableFeature(group, 'despedida', { actor: { owner: true } });
+  for (const update of [{ author: admin, participants: [member] }, { author: member, participants: [member] }, { participants: [member] }])
+    assert.equal((await leave(update)).length, 0, JSON.stringify(update));
+});
+}
