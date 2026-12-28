@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Os mundos vao junto na copia de seguranca e na troca de celular. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include
+            domain="file"
+            path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include
+            domain="file"
+            path="." />
+    </device-transfer>
+</data-extraction-rules>

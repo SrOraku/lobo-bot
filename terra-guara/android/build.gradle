@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'br.terraguara.android'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'br.terraguara'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName project.version
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'regras.pro'
+            // Assinado com a chave de desenvolvimento para poder instalar direto no celular.
+            // Para publicar numa loja, troque por uma chave sua.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    buildFeatures {
+        buildConfig false
+    }
+
+    lint {
+        checkDependencies true
+        abortOnError true
+        disable 'GradleDependency', 'AndroidGradlePluginVersion', 'OldTargetApi'
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
+    applicationVariants.configureEach { variante ->
+        variante.outputs.configureEach { outputFileName = "TerraGuara-${variante.name}.apk" }
+    }
+}
+
+dependencies {
+    implementation project(':nucleo')
+}
