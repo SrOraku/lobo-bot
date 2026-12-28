@@ -16,7 +16,7 @@ const WELCOME = caption('BEM-VINDO À ALCATEIA', `🌙 𝐎𝐥𝐚́, #numerode
 
 ────── 𓆩🌹𓆪 ──────
 
-🌹 Que bom ter você com a gente.
+🌹 Seja bem-vindo(a)! Que bom ter você com a gente.
 Para a alcateia te conhecer, faça sua apresentação:
 
 📝 𝐍𝐎𝐌𝐄 / 𝐀𝐏𝐄𝐋𝐈𝐃𝐎:
