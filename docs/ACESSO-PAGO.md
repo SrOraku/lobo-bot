@@ -100,7 +100,7 @@ function gerarChave(privateKeyPem, numeroDoDono, dias) {
 }
 ```
 
-A chave pública que vai no bot pode estar em PEM (`-----BEGIN PUBLIC KEY-----`), nos 32 bytes da chave em base64, base64url ou hex, na SPKI em base64 ou num JWK. Uma chave pública com defeito deixa o bot **parado** (por segurança) e o console mostra o erro.
+A chave pública que vai no bot pode estar em PEM (`-----BEGIN PUBLIC KEY-----`), nos 32 bytes da chave em base64, base64url ou hex, na SPKI em base64 ou num JWK. Com dois painéis gerando chaves, coloque uma lista em `PUBLIC_KEY` (`['pública de um', 'pública do outro']`): o bot aceita a assinatura de qualquer um deles. Uma chave pública com defeito deixa o bot **parado** (por segurança) e o console mostra o erro.
 
 ## Onde a licença fica guardada
 

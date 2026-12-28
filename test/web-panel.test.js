@@ -49,7 +49,7 @@ async function panel(t, { owners = new Set([OWNER]), publicUrl = '', allowHttp =
   const audit = createAudit({ db, logger, now });
   const sampler = createSampler({ now });
   const status = createStatus({ db, sampler, now, logger, pkg: { version: '1.0.0' }, botName: () => 'Lobo de Teste',
-    getConnection: () => ({ state: 'conectado', since: clock.t - 60_000, reconnects: 0 }), readLicense: () => ({ configured: false }), ...statusOptions });
+    getConnection: () => ({ state: 'conectado', since: clock.t - 60_000, reconnects: 0 }), readLicense: () => ({ state: 'off' }), ...statusOptions });
   const server = createPanelServer({ auth, audit, status, publicUrl, allowHttp, trustProxy, logger, now, sessions });
   const address = await server.start({ port: 0, host: '127.0.0.1' });
   t.after(() => server.stop());
@@ -382,7 +382,7 @@ test('limite por sessão: excesso de requisições é 429', async t => {
 test('dashboard: dados reais do banco, sem segredos e com a lista honesta do que ainda não existe', async t => {
   process.env.LOBO_LICENSE_KEY_TESTE = 'CHAVE-SECRETA-NAO-VAZAR';
   t.after(() => { delete process.env.LOBO_LICENSE_KEY_TESTE; });
-  const app = await panel(t, { statusOptions: { readLicense: () => ({ configured: true, lastAuthorizedAt: Date.now() - 60_000 }), updater: { status: async () => ({ baileys: '7.0.0-rc14', installedSha: 'a'.repeat(40), runningSha: 'b'.repeat(40), commitPending: true }) } } });
+  const app = await panel(t, { statusOptions: { readLicense: () => ({ state: 'active', until: '10/01/2027 às 12:00' }), updater: { status: async () => ({ baileys: '7.0.0-rc14', installedSha: 'a'.repeat(40), runningSha: 'b'.repeat(40), commitPending: true }) } } });
   app.db.prepare("INSERT INTO groups(jid,name) VALUES ('1@g.us','Um'),('2@g.us','Dois')").run();
   app.db.prepare("INSERT INTO users(jid) VALUES ('5511900000001@s.whatsapp.net')").run();
   app.db.prepare("INSERT INTO activity_log(jid,group_id,message_count) VALUES ('5511900000001@s.whatsapp.net','1@g.us',3)").run();
@@ -394,7 +394,7 @@ test('dashboard: dados reais do banco, sem segredos e com a lista honesta do que
   assert.equal(d.bot.name, 'Lobo de Teste'); assert.equal(d.bot.version, '1.0.0'); assert.equal(d.bot.commitPending, true);
   assert.deepEqual([d.totals.groups, d.totals.users, d.totals.active24h], [2, 1, 1]);
   assert.equal(d.connection.state, 'conectado');
-  assert.equal(d.license.status, 'ativa'); assert.equal(d.license.configured, true);
+  assert.deepEqual(d.license, { status: 'ativa', detail: 'até 10/01/2027 às 12:00' });
   assert.equal(d.activity.activations.length, 1); assert.equal(d.activity.activations[0].group, 'Um'); assert.equal(d.activity.activations[0].by, maskPhone(OWNER));
   assert.ok(d.resources.rss > 0 && d.resources.limit > 0 && Array.isArray(d.resources.series));
   assert.deepEqual(d.unavailable.map(u => u.id), UNAVAILABLE.map(u => u.id));
@@ -480,13 +480,12 @@ test('recursos: conexões limitadas, amostrador em anel, cache das consultas e l
   assert.ok(app.server.connections() <= 100);
 });
 
-test('licença: estados honestos (nunca mostra a chave, só se há contato recente)', () => {
-  const base = { graceMs: 24 * 3600_000, now: 100 * 3600_000 };
-  assert.equal(licenseView({ ...base, configured: false }).status, 'não configurada');
-  assert.equal(licenseView({ ...base, configured: true, lastAuthorizedAt: 0 }).status, 'sem confirmação registrada');
-  assert.equal(licenseView({ ...base, configured: true, lastAuthorizedAt: base.now - 3600_000 }).status, 'ativa');
-  assert.match(licenseView({ ...base, configured: true, lastAuthorizedAt: base.now - 5 * 3600_000 }).status, /tolerância/);
-  assert.equal(licenseView({ ...base, configured: true, lastAuthorizedAt: base.now - 30 * 3600_000 }).status, 'sem confirmação');
+test('licença: o painel mostra o estado real da chave LOBO2, nunca a chave', () => {
+  assert.deepEqual(licenseView({ state: 'off', until: null, permanent: false }), { status: 'livre para todos', detail: 'trava desligada' });
+  assert.deepEqual(licenseView({ state: 'active', until: null, permanent: true }), { status: 'ativa', detail: 'permanente' });
+  assert.deepEqual(licenseView({ state: 'expired', until: '10/01/2027 às 12:00' }), { status: 'vencida', detail: 'venceu em 10/01/2027 às 12:00' });
+  assert.equal(licenseView({ state: 'none' }).status, 'sem licença');
+  assert.equal(licenseView({}).status, 'desconhecida');
 });
 
 // ───────────────────────── ligação ao bot (reconexão / configuração) ─────────────────────────

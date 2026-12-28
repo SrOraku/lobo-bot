@@ -197,10 +197,9 @@ function entryFixture(t) {
   fs.mkdirSync(EXEC_TEMP, { recursive: true });
   const bin = fs.mkdtempSync(path.join(EXEC_TEMP, 'lobo-npm-'));
   t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(bin, { recursive: true, force: true }); });
-  for (const dir of ['src/licensing', 'src/updater', 'src/config', 'src/utils']) fs.mkdirSync(path.join(root, dir), { recursive: true });
+  for (const dir of ['src/updater', 'src/config', 'src/utils']) fs.mkdirSync(path.join(root, dir), { recursive: true });
   for (const file of ['index.js', 'bootstrap.js', 'config/owner-setup.js', 'utils/terminal-input.js']) fs.copyFileSync(path.join(__dirname, '../src', file), path.join(root, 'src', file));
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'lobo-entry-test', version: '1.0.0', dependencies: { dotenv: '^16.4.5' } }));
-  fs.writeFileSync(path.join(root, 'src/licensing/licenseGuard.js'), "exports.authorizeStartup = async () => { console.log('licença verificada'); if (process.env.FAKE_LICENSE_DENIED === '1') throw Object.assign(new Error('negada'), { code: 'LOBO_LICENSE_DENIED' }); return { enabled: false }; };");
   fs.writeFileSync(path.join(root, 'src/updater/supervisor.js'), "exports.start = () => { require('node:assert/strict').equal(process.env.DOTENV_LOADED, '1'); console.log('supervisor iniciado: ' + process.env.BOT_OWNER); };");
   fs.writeFileSync(path.join(bin, 'npm'), `#!${process.execPath}
 const fs = require('node:fs');
@@ -239,7 +238,6 @@ test('index.js cadastra dono no primeiro início e reutiliza o cadastro com prio
   const first = run({ BOT_OWNER: '' }, '5511987654321\n');
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /supervisor iniciado: 5511987654321/);
-  assert.ok(first.stdout.indexOf('licença verificada') < first.stdout.indexOf('Número do dono'));
   assert.deepEqual(JSON.parse(fs.readFileSync(ownerFile, 'utf8')), { owner: '5511987654321' });
 
   const saved = run({ BOT_OWNER: '' });
@@ -256,16 +254,7 @@ test('index.js não inicia o supervisor quando console fecha sem cadastrar dono'
   const { run, ownerFile } = entryFixture(t);
   const closed = run({ BOT_OWNER: '' });
   assert.equal(closed.status, 1, closed.stderr);
-  assert.match(closed.stdout, /licença verificada/);
   assert.doesNotMatch(closed.stdout, /supervisor iniciado/);
   assert.equal(fs.existsSync(ownerFile), false);
 });
 
-test('index.js exige autorização da licença antes de cadastrar dono', { skip: process.platform === 'win32' }, t => {
-  const { run, ownerFile } = entryFixture(t);
-  const denied = run({ BOT_OWNER: '', FAKE_LICENSE_DENIED: '1' }, '5511987654321\n');
-  assert.equal(denied.status, 1, denied.stderr);
-  assert.match(denied.stderr, /LOBO_LICENSE_DENIED/);
-  assert.doesNotMatch(denied.stdout, /Número do dono|supervisor iniciado/);
-  assert.equal(fs.existsSync(ownerFile), false);
-});

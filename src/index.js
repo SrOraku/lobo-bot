@@ -1,6 +1,6 @@
 'use strict';
 
-// Instale dependências antes de carregar dotenv, a licença e o supervisor.
+// Instale dependências antes de carregar dotenv e o supervisor.
 const { ensureDependencies } = require('./bootstrap');
 if (!ensureDependencies()) process.exit(1);
 
@@ -39,25 +39,10 @@ if (isRender || configuredPort) {
   });
 }
 
-// A validação da licença acontece no processo supervisor, antes de iniciar o runtime WhatsApp.
 require('dotenv').config();
-const licenseGuard = require('./licensing/licenseGuard');
 module.exports = (async () => {
-  let phase = 'LICENÇA';
+  let phase = 'CONFIG';
   try {
-    const license = await licenseGuard.authorizeStartup();
-    if (license.enabled) {
-      if (license.grace) console.warn('[LICENÇA] API indisponível; inicialização permitida dentro da tolerância local de 24h.');
-      else console.log('[LICENÇA] Instalação autorizada pelo LOBO-BOT LICENSE.');
-      licenseGuard.startHeartbeat({
-        log: code => console.error('[LICENÇA] Verificação periódica falhou:', code),
-        onDenied: reason => {
-          console.error('[LICENÇA] Autorização negada. Encerrando o bot:', String(reason).slice(0, 80));
-          process.exit(1);
-        },
-      });
-    }
-    phase = 'CONFIG';
     await require('./config/owner-setup').ensureOwner();
     phase = 'INICIALIZAÇÃO';
     require('./updater/supervisor').start();

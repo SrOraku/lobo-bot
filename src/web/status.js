@@ -44,13 +44,10 @@ function memoryLimit(env = process.env) {
   return { bytes: os.totalmem(), source: 'máquina' };
 }
 
-function licenseView({ configured, lastAuthorizedAt, graceMs, now }) {
-  if (!configured) return { configured: false, status: 'não configurada', lastAuthorizedAt: null };
-  const last = Number(lastAuthorizedAt) || 0;
-  if (!last) return { configured: true, status: 'sem confirmação registrada', lastAuthorizedAt: null };
-  const age = now - last;
-  const status = age <= 2 * 3600_000 ? 'ativa' : age <= graceMs ? 'em tolerância (sem contato recente)' : 'sem confirmação';
-  return { configured: true, status, lastAuthorizedAt: last, ageMs: Math.max(0, age) };
+const LICENSE = { off: ['livre para todos', 'trava desligada'], active: ['ativa'], expired: ['vencida', 'venceu'], none: ['sem licença', 'o dono manda !resgatar CHAVE'], invalid: ['com defeito', 'atualize o bot'] };
+function licenseView({ state, until, permanent } = {}) {
+  const [status, detail = ''] = LICENSE[state] || ['desconhecida'];
+  return { status, detail: permanent ? 'permanente' : until ? `${state === 'expired' ? 'venceu em' : 'até'} ${until}` : detail };
 }
 
 // Funções que o painel ainda NÃO tem. A interface mostra esta lista como está: nada de botão que finge funcionar.
@@ -76,7 +73,7 @@ function countUsers(db) {
 }
 
 function createStatus({ db, getConnection = () => ({ state: 'desconhecido' }), updater = null, pkg = {}, botName = () => '', dbFile = null,
-  readLicense = () => ({ configured: false }), graceMs = 24 * 3600_000, sampler = createSampler(), now = Date.now, logger = null, cacheMs = CACHE_MS } = {}) {
+  readLicense = () => ({}), sampler = createSampler(), now = Date.now, logger = null, cacheMs = CACHE_MS } = {}) {
   let cache = null;
   const warn = (code) => logger?.warn?.({ component: 'panel', code }, 'Leitura do painel não concluída.');
 
@@ -121,7 +118,7 @@ function createStatus({ db, getConnection = () => ({ state: 'desconhecido' }), u
         cpuPercent: lastPoint.cpu, cores: os.cpus().length, load: os.loadavg().map(n => Math.round(n * 100) / 100),
         series: series.map(p => ({ t: p.t, cpu: p.cpu, rss: p.rss })),
       },
-      license: licenseView({ ...readLicense(), graceMs, now: t }),
+      license: licenseView(readLicense()),
       activity: { activations: c.activations },
       unavailable: UNAVAILABLE,
     };
