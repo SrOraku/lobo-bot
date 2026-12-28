@@ -10,56 +10,37 @@ function caption(title, content) {
   return card(title, compact, { formatNumbers: false, tip: '🌹 _A alcateia continua sob a mesma lua._ 🐺' });
 }
 
-const WELCOME = caption('BEM-VINDO À ALCATEIA', `╔════ 🌹🐺🌙🐺🌹 ════╗
+// Bem-vindo padrão, para qualquer grupo: curto, sem ficha de apresentação e sem dados pessoais.
+const WELCOME = caption('BEM-VINDO À ALCATEIA', `🌙 𝐎𝐥𝐚́, #numerodele#!
+𓆩 🐺 #nomedogp# 🐺 𓆪
 
-   𝐁𝐄𝐌-𝐕𝐈𝐍𝐃𝐎(𝐀)#numerodele#
-  𓆩 𝐀̀ #nomedogp# 𓆪
+────── 𓆩🌹𓆪 ──────
 
-╚════ 🌹🐺🌙🐺🌹 ════╝
+🌹 Que bom ter você com a gente.
+Aqui a alcateia conversa, brinca e se ajuda.
 
-🌹 Seja bem-vindo(a)!
+🤝 𝐑𝐄𝐒𝐏𝐄𝐈𝐓𝐎 𝐀𝐂𝐈𝐌𝐀 𝐃𝐄 𝐓𝐔𝐃𝐎
+Cada lobo tem sua história e seu caminho.
 
-Para a alcateia conhecer você melhor, faça uma apresentação simples. Compartilhe somente o que se sentir confortável. 🐺
-
-────── 𓆩🐺𓆪 ──────
-
-🌹 𝐍𝐎𝐌𝐄 / 𝐀𝐏𝐄𝐋𝐈𝐃𝐎
-➥
-
-🎂 𝐈𝐃𝐀𝐃𝐄
-➥
-
-📍 𝐂𝐈𝐃𝐀𝐃𝐄 / 𝐄𝐒𝐓𝐀𝐃𝐎
-➥
-
-🔮 𝐎𝐑𝐈𝐗𝐀́(𝐒)
-➥
-
-♈ 𝐒𝐈𝐆𝐍𝐎
-➥
-
-❤️ 𝐄𝐒𝐓𝐀𝐃𝐎 𝐂𝐈𝐕𝐈𝐋
-➥
-
-🎮 𝐆𝐎𝐒𝐓𝐎 / 𝐇𝐎𝐁𝐁𝐈𝐄𝐒
-➥
-
-🐺 𝐎 𝐐𝐔𝐄 𝐁𝐔𝐒𝐂𝐀 𝐍𝐀 𝐀𝐋𝐂𝐀𝐓𝐄𝐈𝐀?
-➥
+💬 Se quiser, conte um pouco sobre você.
+🛡️ Não compartilhe endereço, documentos nem outros dados pessoais.
 
 ────── 🌹🐺🌹 ──────
 
-🛡️ Não informe endereço, documentos ou outros dados pessoais.
+🌙 𝐀𝐆𝐎𝐑𝐀 𝐕𝐎𝐂𝐄̂ 𝐄𝐒𝐓𝐀́ 𝐒𝐎𝐁 𝐀 𝐍𝐎𝐒𝐒𝐀 𝐋𝐔𝐀 🐺`);
 
-Respeito acima de tudo.
-Cada lobo tem sua história, sua crença e seu próprio caminho.
+// Quando um admin (ou o próprio bot) remove alguém. Quem sai sozinho continua recebendo a despedida (GOODBYE).
+const REMOVED = caption('REMOVIDO DA ALCATEIA', `🚫 #numerodele# foi removido(a) do grupo.
 
-🌹 𝐂𝐇𝐄𝐆𝐎𝐔 𝐂𝐎𝐌 𝐑𝐄𝐒𝐏𝐄𝐈𝐓𝐎?
-🌙 𝐄𝐍𝐓𝐀̃𝐎 𝐉𝐀́ 𝐄𝐒𝐓𝐀́ 𝐒𝐎𝐁 𝐀 𝐍𝐎𝐒𝐒𝐀 𝐋𝐔𝐀. 🐺
+────── 𓆩🐺𓆪 ──────
 
-🌹◥◣━━━━━━ 🐺 ━━━━━━◢◤🌹
-𝐁𝐄𝐌-𝐕𝐈𝐍𝐃𝐎 𝐀̀ #nomedogp#
-🌹◢◤━━━━━━ 🌙 ━━━━━━◥◣🌹`);
+🌹 As regras da alcateia valem para todos.
+🐺 O respeito mantém a matilha unida.
+
+────── 🌹🐺🌹 ──────
+
+🌙 𝐀 𝐌𝐀𝐓𝐈𝐋𝐇𝐀 𝐒𝐄𝐆𝐔𝐄 𝐅𝐎𝐑𝐓𝐄 🐺`);
+
 const GOODBYE = caption('SAÍDA DA ALCATEIA', `╔══════🌹◥◣🐺◢◤🌹══════╗
 
     𝐔𝐌 𝐋𝐎𝐁𝐎 𝐒𝐀𝐈𝐔 𝐃𝐀
@@ -154,4 +135,8 @@ function welcomeCaption(number, groupName) {
   const values = {'#numerodele#':'@'+String(number), '#nomedogp#':String(groupName)};
   return WELCOME.replace(/#numerodele#|#nomedogp#/g, token => values[token]);
 }
-module.exports = { WELCOME, GOODBYE, welcomeCaption };
+function removedCaption(number) {
+  const mention = '@' + String(number);
+  return REMOVED.replace(/#numerodele#/g, () => mention);
+}
+module.exports = { WELCOME, GOODBYE, REMOVED, welcomeCaption, removedCaption };
